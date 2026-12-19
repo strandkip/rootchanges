@@ -372,7 +372,8 @@ ${shareChart(d.signing)}
 <p class="dim">Above, the share of TLDs with a DS. Below, how many have
 a DS of each algorithm, then of each digest type, in the newest revision
 and over time; a TLD rolling from one to another counts under both, so
-the shares can add up to more than 100%.</p>
+the shares can add up to more than 100%. The charts start on the first
+day the root was signed or had a DS; days with neither are gaps.</p>
 <h3>Algorithms</h3>
 ${mixTable(d.signing, "algorithms")}
 ${mixChart(d.signing, "algorithms")}

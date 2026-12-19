@@ -282,3 +282,11 @@ test("Days with no DNSSEC are gaps in its charts, not zeros", () => {
 	/* The tables for robots and people keep every day. */
 	assert.match(signTextPage(pts), /\n\| 2026-12-10 \| 2026121000 \|/);
 });
+
+test("The front page says where the DNSSEC charts start", () => {
+	const d = { revisions: [], count: 0, servers: [], problems: [],
+	    changes: new Map(), coverage: coverage([], 0), size: [],
+	    signing: signPoints([row(2026121900, 3, { 8: 3 })]), keys: [],
+	    now: 0 };
+	assert.match(frontPage(d), /The charts start on the first\nday the root was signed or had a DS; days with neither are gaps\./);
+});
