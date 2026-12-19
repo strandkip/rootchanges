@@ -30,6 +30,12 @@
 import { isoDay } from "./coverage.ts";
 import { thousands } from "./summary.ts";
 
+/* Text for markup: in an element or a quoted attribute. */
+export function esc(s: string): string {
+	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 export const LEFT = 44, PLOT = 600, RIGHT = 172, TOP = 8, BOTTOM = 20;
 const DAY_MS = 86400000;
 
@@ -72,7 +78,29 @@ export function frame(first: number, last: number, top: number,
 		out.push(`<text x="${LEFT - 4}" y="${y(v) + 3}" class="tick" ` +
 		    `text-anchor="end">${thousands(v)}${percent ? "%" : ""}</text>`);
 	}
-	/* The axis: first and last day, and each new year between. */
+	axis(out, x, first, last, TOP + height);
+	return { first, end, ymax, height, x, y, out };
+}
+
+/* A frame for days first to last with no gridlines, height tall. */
+export function timeFrame(first: number, last: number, height: number):
+    Frame {
+	const end = last + 1;
+	const x = (d: number) => +(LEFT + (d - first) / (end - first) * PLOT)
+	    .toFixed(1);
+	const out: string[] = [`<line x1="${LEFT}" x2="${LEFT + PLOT}" ` +
+	    `y1="${TOP + height}" y2="${TOP + height}" class="grid"/>`];
+	axis(out, x, first, last, TOP + height);
+	return { first, end, ymax: height, height, x, y: (v) => v, out };
+}
+
+/*
+ * The time axis, under base: the first and last day, and each new year
+ * between.
+ */
+function axis(out: string[], x: (d: number) => number, first: number,
+    last: number, base: number): void {
+	const end = last + 1;
 	const ticks = new Map<number, string>([[first, isoDay(first)]]);
 	const y0 = new Date(first * DAY_MS).getUTCFullYear();
 	const y1 = new Date(last * DAY_MS).getUTCFullYear();
@@ -99,10 +127,9 @@ export function frame(first: number, last: number, top: number,
 		if (placed.some(([a, b]) => from < b + 6 && from + w > a - 6))
 			continue;
 		placed.push([from, from + w]);
-		out.push(`<text x="${tx}" y="${TOP + height + 14}" class="tick" ` +
+		out.push(`<text x="${tx}" y="${base + 14}" class="tick" ` +
 		    `text-anchor="${anchor}">${label}</text>`);
 	}
-	return { first, end, ymax, height, x, y, out };
 }
 
 export interface Name {
@@ -127,7 +154,7 @@ export function names(f: Frame, list: Name[]): void {
 	sorted.forEach((n, i) => {
 		f.out.push(`<rect x="${lx}" y="${ly[i] - 8}" width="8" height="8" ` +
 		    `rx="2" class="${n.slot}"/><text x="${lx + 12}" y="${ly[i]}" ` +
-		    `class="name">${n.text}</text>`);
+		    `class="name">${esc(n.text)}</text>`);
 	});
 }
 
@@ -138,16 +165,16 @@ export function hits(f: Frame, days: number[], title: (i: number) => string):
 		const x0 = f.x(d), x1 = f.x(days[i + 1] ?? f.end);
 		f.out.push(`<rect x="${x0}" y="${TOP}" width="${+(x1 - x0)
 		    .toFixed(1)}" height="${f.height}" class="hit"><title>` +
-		    `${title(i)}</title></rect>`);
+		    `${esc(title(i))}</title></rect>`);
 	});
 }
 
-/* The finished SVG. The label must hold no markup or quotes. */
+/* The finished SVG, labelled for screen readers. */
 export function svg(f: Frame, cls: string, label: string): string {
 	const width = LEFT + PLOT + RIGHT, height = TOP + f.height + BOTTOM;
 	return `<svg class="chart ${cls}" viewBox="0 0 ${width} ${height}" ` +
 	    `width="${width}" height="${height}" role="img" ` +
-	    `aria-label="${label}" xmlns="http://www.w3.org/2000/svg">\n` +
+	    `aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">\n` +
 	    `${f.out.join("\n")}\n</svg>`;
 }
 
@@ -193,6 +220,10 @@ svg.chart path.line.s6 { stroke: var(--s6); }
 svg.chart path.line.s7 { stroke: var(--s7); }
 svg.chart path.line.s8 { stroke: var(--s8); }
 svg.chart path.line.other { stroke: var(--dim); }
+svg.chart .pale { fill-opacity: 0.35; }
+svg.chart rect.rev { fill: transparent; stroke-width: 1.5; }
+svg.chart rect.rev.s1 { stroke: var(--s1); }
+svg.chart rect.rev.s2 { stroke: var(--s2); }
 svg.chart .hit { fill: transparent; }
 svg.chart .hit:hover { fill: var(--fg); fill-opacity: 0.08; }
 `;

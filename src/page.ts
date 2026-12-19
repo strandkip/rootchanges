@@ -29,9 +29,11 @@
 import { type Coverage, coverageText, isoDay, runText, strip, STRIP_STYLE }
     from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText } from "./size.ts";
-import { CHART_STYLE } from "./chart.ts";
+import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, type SignPoint, seen, shareChart, shareText,
     signSentence } from "./signing.ts";
+import { type KeyPoint, keyChart, keySentence, keySpans, keyText }
+    from "./keys.ts";
 import { type Line } from "./diff.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow } from "./store.ts";
@@ -60,6 +62,7 @@ export interface PageData {
 	coverage: Coverage;
 	size: SizePoint[];
 	signing: SignPoint[];
+	keys: KeyPoint[];
 	now: number;
 }
 
@@ -77,10 +80,7 @@ export const CSP = "default-src 'none'; style-src 'unsafe-inline'; " +
     "img-src 'self'; base-uri 'none'; form-action 'none'; " +
     "frame-ancestors 'none'";
 
-export function esc(s: string): string {
-	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
+export { esc };
 
 function size(n: number): string {
 	return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` :
@@ -197,6 +197,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "", `Day by day, as text: ${SITE}/size.txt`, "",
 	    "## DNSSEC", "", signSentence(d.signing), "",
 	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
+	    "## The root's keys", "", keySentence(d.keys), "",
+	    `Every key, as text: ${SITE}/keys.txt`, "",
 	    "## Coverage", "", coverageText(d.coverage), "",
 	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
 	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
@@ -318,6 +320,15 @@ to another counts under both.</p>
 ${mixChart(d.signing, "algorithms")}
 <h3>Digest types</h3>
 ${mixChart(d.signing, "digests")}
+
+<h2>The root's keys</h2>
+<p>${esc(keySentence(d.keys))} <a href="/keys.txt">Every key</a>.</p>
+${keyChart(d.keys)}
+<p class="dim">A bar for each DNSKEY at the apex, KSKs above and ZSKs
+below: solid while the key signs, pale while it is published but signs
+nothing, outlined once revoked. Each bar runs from the first revision
+held with the key doing that to the next revision held. Hover over a
+bar for its dates.</p>
 
 <h2>Coverage</h2>
 <p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
@@ -554,6 +565,22 @@ export function signTextPage(points: SignPoint[]): string {
 	    ...digs.map((g) => String(p.digests[g] ?? 0))])),
 	    "", points.length === 0 ? "Nothing worked out yet." :
 	    `Newest: ${shareText(points[points.length - 1])}.`, ""].join("\n");
+}
+
+export function keysTextPage(points: KeyPoint[]): string {
+	const spans = keySpans(points);
+	return ["# The root's own keys", "",
+	    "Each DNSKEY at the apex of the root zone, and what it did, from " +
+	    "the first revision in the archive with the key doing that to the " +
+	    "last. A key's tag is given without the REVOKE flag, so a key " +
+	    "keeps its tag once revoked. A KSK has the SEP flag; a ZSK does " +
+	    "not. Signing the zone means signing its SOA.", "",
+	    mdRow(["Key", "Doing", "From", "Serial", "To", "Serial"]),
+	    mdRow(["---", "---", "---", "---", "---", "---"]),
+	    ...spans.map((s) => mdRow([keyText(s.key), s.doing,
+	    isoDay(s.from.day), String(s.from.serial), isoDay(s.to.day),
+	    String(s.to.serial)])),
+	    "", keySentence(points), ""].join("\n");
 }
 
 export function coverageTextPage(c: Coverage): string {

@@ -32,7 +32,8 @@ import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
 import { coverage } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
 import { signPoints } from "./signing.ts";
-import { coveragePage, coverageTextPage, CSP, frontPage, signTextPage, sizeTextPage, type RevisionData,
+import { keyPoints } from "./keys.ts";
+import { coveragePage, coverageTextPage, CSP, frontPage, keysTextPage, signTextPage, sizeTextPage, type RevisionData,
     revisionPage, revisionText, textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
@@ -100,6 +101,7 @@ export default {
 				    h: hist.get(server.address) })),
 				problems, changes, coverage: coverage(held, Date.now()),
 				size: sizePoints(stats), signing: signPoints(stats),
+				keys: keyPoints(stats),
 				now: Date.now(),
 			};
 			return new Response(req.method === "HEAD" ? null : text ?
@@ -155,14 +157,17 @@ export default {
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
 		}
-		if (url.pathname === "/size.txt" || url.pathname === "/dnssec.txt") {
+		if (url.pathname === "/size.txt" || url.pathname === "/dnssec.txt" ||
+		    url.pathname === "/keys.txt") {
 			const h = headers("text/plain; charset=utf-8");
 			h.set("cache-control", "max-age=300");
 			const rows = req.method === "HEAD" ? [] : await store.statRows();
 			return new Response(req.method === "HEAD" ? null :
 			    url.pathname === "/size.txt" ?
 			    sizeTextPage(sizePoints(rows)) :
-			    signTextPage(signPoints(rows)), { headers: h });
+			    url.pathname === "/dnssec.txt" ?
+			    signTextPage(signPoints(rows)) :
+			    keysTextPage(keyPoints(rows)), { headers: h });
 		}
 		if (url.pathname === "/feed") {
 			const h = headers("application/atom+xml; charset=utf-8");
