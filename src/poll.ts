@@ -59,6 +59,7 @@ export interface Revision {
 	zonemd: string | null;	/* the matching ZONEMD's digest, hex */
 	anchor: number | null;	/* the trust anchor's key tag */
 	provenance: string;	/* "fetched", or where an archive came from */
+	origin: string;		/* its source, a name in D1's sources */
 }
 
 export interface Store {
@@ -274,5 +275,6 @@ async function revision(rrs: RR[], body: Uint8Array, kind: "zone" | "axfr",
 		fetchedAt: now, size: body.length, verified: c.verified,
 		detail: c.detail, zonemd: c.zonemd, anchor: c.anchor,
 		provenance: "fetched",
+		origin: "rootchanges",
 	};
 }

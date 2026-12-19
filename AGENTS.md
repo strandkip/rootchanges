@@ -73,6 +73,15 @@ reference: never work in it). Get the DNS exactly right.
   resolver can be a day behind (Joe, 19 December 2026).
 - Never transfer from a server whose SOA is older than the newest seen
   (Joe, 19 December 2026).
+- Public queries read the `shown` view, never `revisions`, and the
+  tables worked out from revisions (`changes`, `tld_changes`, `stats`)
+  only for serials in it: a source's revisions are shown only once
+  its row in `sources` is usable (decision 0005). Our own fetches
+  always are. R2 objects are served only after such a query: zones
+  by `byObject`, diffs by `changes`.
+- Name no one, in the repository, a source's credit, a commit or a
+  pull request, until they have agreed to be named (Joe, 19 December
+  2026). Until then, credit the dataset and where it is.
 - E and F: their addresses are on Cloudflare's edge, so a Worker
   cannot reach them, because Cloudflare provides additional
   infrastructure that supports them. Cloudflare does not run them: E is

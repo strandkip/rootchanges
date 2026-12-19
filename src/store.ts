@@ -28,6 +28,7 @@
 
 import type { SizeRow } from "./size.ts";
 import type { KeyRow } from "./keys.ts";
+import type { SourceHeld, SourceRow } from "./sources.ts";
 import type { SignRow } from "./signing.ts";
 import { type History } from "./servers.ts";
 import { type Held } from "./coverage.ts";
@@ -73,6 +74,7 @@ export interface Row {
 	provenance: string;
 	object: string;
 	quarantined: number;
+	origin: string;		/* its source's name, in sources */
 }
 
 export async function gunzip(b: Uint8Array): Promise<Uint8Array> {
@@ -116,6 +118,7 @@ export class CloudStore implements Store, DeriveStore {
 		this.bucket = bucket;
 	}
 
+	/* The newest serial held from any source, usable or not. */
 	async latest(): Promise<number | null> {
 		const r = await this.db.prepare("SELECT max(serial) AS s FROM " +
 		    "revisions WHERE quarantined = 0").first<{ s: number | null }>();
@@ -165,16 +168,17 @@ export class CloudStore implements Store, DeriveStore {
 				fetchedAt: String(rev.fetchedAt), size: String(rev.size),
 				verified: String(rev.verified), detail: rev.detail,
 				zonemd: rev.zonemd ?? "", anchor: String(rev.anchor ?? ""),
-				provenance: rev.provenance,
+				provenance: rev.provenance, origin: rev.origin,
 			},
 		});
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
-		    "anchor, provenance, object, quarantined) VALUES (?1, ?2, ?3, " +
-		    "?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)").bind(rev.serial,
-		    rev.sha256, rev.kind, rev.source, rev.fetchedAt, rev.size,
-		    rev.verified ? 1 : 0, rev.detail, rev.zonemd, rev.anchor,
-		    rev.provenance, key, quarantined ? 1 : 0).run();
+		    "anchor, provenance, object, quarantined, origin) VALUES (?1, " +
+		    "?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)")
+		    .bind(rev.serial, rev.sha256, rev.kind, rev.source,
+		    rev.fetchedAt, rev.size, rev.verified ? 1 : 0, rev.detail,
+		    rev.zonemd, rev.anchor, rev.provenance, key,
+		    quarantined ? 1 : 0, rev.origin).run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {
@@ -195,7 +199,7 @@ export class CloudStore implements Store, DeriveStore {
 	}
 
 	async revisions(limit: number): Promise<Row[]> {
-		const { results } = await this.db.prepare("SELECT * FROM revisions " +
+		const { results } = await this.db.prepare("SELECT * FROM shown " +
 		    "ORDER BY serial DESC, fetched_at DESC LIMIT ?1").bind(limit)
 		    .all<Row>();
 		return results;
@@ -203,7 +207,7 @@ export class CloudStore implements Store, DeriveStore {
 
 	async count(): Promise<number> {
 		const r = await this.db.prepare("SELECT count(*) AS n FROM " +
-		    "revisions WHERE quarantined = 0").first<{ n: number }>();
+		    "shown WHERE quarantined = 0").first<{ n: number }>();
 		return r?.n ?? 0;
 	}
 
@@ -219,23 +223,24 @@ export class CloudStore implements Store, DeriveStore {
 	}
 
 	async byObject(key: string): Promise<Row | null> {
-		return this.db.prepare("SELECT * FROM revisions WHERE object = ?1")
+		return this.db.prepare("SELECT * FROM shown WHERE object = ?1")
 		    .bind(key).first<Row>();
 	}
 
 	/*
 	 * A serial's checked copy: if there are two, the first fetched. The
 	 * root's serials are dates and will not wrap, so they order as
-	 * numbers.
+	 * numbers. Only revisions that may be shown are worked out, since
+	 * what is worked out is shown.
 	 */
 	async pending(limit: number): Promise<Kept[]> {
 		const { results } = await this.db.prepare("SELECT r.serial, " +
-		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM revisions r " +
+		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM shown r " +
 		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
 		    "ON s.serial = r.serial WHERE r.verified = 1 AND " +
 		    "r.quarantined = 0 AND (c.serial IS NULL OR ((s.serial IS NULL " +
 		    "OR s.keys IS NULL) AND c.error IS NULL)) " +
-		    "AND r.fetched_at = (SELECT min(fetched_at) FROM revisions " +
+		    "AND r.fetched_at = (SELECT min(fetched_at) FROM shown " +
 		    "WHERE serial = r.serial AND verified = 1 AND quarantined = 0) " +
 		    "ORDER BY r.serial LIMIT ?1").bind(limit).all<Kept>();
 		return results;
@@ -243,7 +248,7 @@ export class CloudStore implements Store, DeriveStore {
 
 	async before(serial: number): Promise<Kept | null> {
 		return this.db.prepare("SELECT serial, kind, object, fetched_at " +
-		    "AS fetchedAt FROM revisions WHERE verified = 1 AND " +
+		    "AS fetchedAt FROM shown WHERE verified = 1 AND " +
 		    "quarantined = 0 AND serial < ?1 ORDER BY serial DESC, " +
 		    "fetched_at LIMIT 1").bind(serial).first<Kept>();
 	}
@@ -293,7 +298,8 @@ export class CloudStore implements Store, DeriveStore {
 	}
 
 	async changes(serial: number): Promise<ChangeRow | null> {
-		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1")
+		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1 " +
+		    "AND serial IN (SELECT serial FROM shown)")
 		    .bind(serial).first<ChangeRow>();
 	}
 
@@ -301,14 +307,16 @@ export class CloudStore implements Store, DeriveStore {
 		if (serials.length === 0)
 			return new Map();
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
-		    `WHERE serial IN (${serials.map((_, i) => `?${i + 1}`).join(",")})`)
+		    `WHERE serial IN (${serials.map((_, i) => `?${i + 1}`).join(",")}) ` +
+		    "AND serial IN (SELECT serial FROM shown)")
 		    .bind(...serials).all<ChangeRow>();
 		return new Map(results.map((r) => [r.serial, r]));
 	}
 
 	async recentChanges(limit: number): Promise<ChangeRow[]> {
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
-		    "WHERE error IS NULL ORDER BY serial DESC LIMIT ?1").bind(limit)
+		    "WHERE error IS NULL AND serial IN (SELECT serial FROM shown) " +
+		    "ORDER BY serial DESC LIMIT ?1").bind(limit)
 		    .all<ChangeRow>();
 		return results;
 	}
@@ -324,7 +332,8 @@ export class CloudStore implements Store, DeriveStore {
 	    Promise<{ serial: number; text: string; fetched_at: number }[]> {
 		const { results } = await this.db.prepare("SELECT t.serial, " +
 		    "t.text, c.fetched_at FROM tld_changes t JOIN changes c ON " +
-		    "c.serial = t.serial WHERE t.tld = ?1 ORDER BY t.serial DESC " +
+		    "c.serial = t.serial WHERE t.tld = ?1 AND t.serial IN (SELECT " +
+		    "serial FROM shown) ORDER BY t.serial DESC " +
 		    "LIMIT ?2").bind(tld, limit)
 		    .all<{ serial: number; text: string; fetched_at: number }>();
 		return results;
@@ -334,10 +343,10 @@ export class CloudStore implements Store, DeriveStore {
 	async neighbours(serial: number):
 	    Promise<{ older: number | null; newer: number | null }> {
 		const [o, n] = await Promise.all([
-			this.db.prepare("SELECT max(serial) AS s FROM revisions " +
+			this.db.prepare("SELECT max(serial) AS s FROM shown " +
 			    "WHERE quarantined = 0 AND serial < ?1").bind(serial)
 			    .first<{ s: number | null }>(),
-			this.db.prepare("SELECT min(serial) AS s FROM revisions " +
+			this.db.prepare("SELECT min(serial) AS s FROM shown " +
 			    "WHERE quarantined = 0 AND serial > ?1").bind(serial)
 			    .first<{ s: number | null }>(),
 		]);
@@ -346,7 +355,7 @@ export class CloudStore implements Store, DeriveStore {
 
 	async copies(serial: number): Promise<Row[]> {
 		const { results } = await this.db.prepare("SELECT * FROM " +
-		    "revisions WHERE serial = ?1 ORDER BY fetched_at").bind(serial)
+		    "shown WHERE serial = ?1 ORDER BY fetched_at").bind(serial)
 		    .all<Row>();
 		return results;
 	}
@@ -355,15 +364,33 @@ export class CloudStore implements Store, DeriveStore {
 	async statRows(): Promise<(SizeRow & SignRow & KeyRow)[]> {
 		const { results } = await this.db.prepare("SELECT serial, tlds, " +
 		    "cc, generic, special, test, idn, signed, algorithms, digests, " +
-		    "keys FROM stats ORDER BY serial")
+		    "keys FROM stats WHERE serial IN (SELECT serial FROM shown) " +
+		    "ORDER BY serial")
 		    .all<SizeRow & SignRow & KeyRow>();
+		return results;
+	}
+
+	/* The sources that may be shown, ours first. */
+	async sources(): Promise<SourceRow[]> {
+		const { results } = await this.db.prepare("SELECT name, title, " +
+		    "url, credit FROM sources WHERE usable = 1 ORDER BY name != " +
+		    "'rootchanges', name").all<SourceRow>();
+		return results;
+	}
+
+	/* How many serials each shown source holds on each day. */
+	async sourceHeld(): Promise<SourceHeld[]> {
+		const { results } = await this.db.prepare("SELECT origin, serial " +
+		    "/ 100 AS date, count(DISTINCT serial) AS n, min(serial) AS " +
+		    "first, max(serial) AS last FROM shown WHERE quarantined = 0 " +
+		    "GROUP BY origin, date ORDER BY origin, date").all<SourceHeld>();
 		return results;
 	}
 
 	/* How many revisions are held for each serial's date. */
 	async held(): Promise<Held[]> {
 		const { results } = await this.db.prepare("SELECT serial / 100 " +
-		    "AS date, count(DISTINCT serial) AS n FROM revisions WHERE " +
+		    "AS date, count(DISTINCT serial) AS n FROM shown WHERE " +
 		    "quarantined = 0 GROUP BY date ORDER BY date").all<Held>();
 		return results;
 	}

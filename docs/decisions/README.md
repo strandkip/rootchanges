@@ -10,3 +10,4 @@ why.
 | [0002](0002-design.md) | The design | Accepted |
 | [0003](0003-the-archive-is-kept-for-ever.md) | The archive is kept for ever | Accepted |
 | [0004](0004-tests-on-plain-node.md) | Tests on plain Node.js, so they run on OpenBSD | Accepted |
+| [0005](0005-sources-must-be-allowed.md) | A source's revisions are shown only once it is allowed | Accepted |

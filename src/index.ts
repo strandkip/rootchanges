@@ -33,7 +33,8 @@ import { coverage } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
 import { signPoints } from "./signing.ts";
 import { keyPoints } from "./keys.ts";
-import { coveragePage, coverageTextPage, CSP, frontPage, keysTextPage, signTextPage, sizeTextPage, type RevisionData,
+import { sourceStats } from "./sources.ts";
+import { coveragePage, coverageTextPage, CSP, frontPage, keysTextPage, signTextPage, sizeTextPage, sourcesPage, sourcesTextPage, type RevisionData,
     revisionPage, revisionText, textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
@@ -156,6 +157,19 @@ export default {
 			h.set("cache-control", "max-age=300");
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
+		}
+		if (url.pathname === "/sources" || url.pathname === "/sources.txt") {
+			const text = url.pathname === "/sources.txt";
+			const h = headers(text ? "text/plain; charset=utf-8" :
+			    "text/html; charset=utf-8");
+			h.set("cache-control", "max-age=300");
+			if (req.method === "HEAD")
+				return new Response(null, { headers: h });
+			const [list, held] = await Promise.all([store.sources(),
+			    store.sourceHeld()]);
+			const s = sourceStats(list, held);
+			return new Response(text ? sourcesTextPage(s) : sourcesPage(s),
+			    { headers: h });
 		}
 		if (url.pathname === "/size.txt" || url.pathname === "/dnssec.txt" ||
 		    url.pathname === "/keys.txt") {

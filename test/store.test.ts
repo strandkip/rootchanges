@@ -130,3 +130,155 @@ test("Revisions worked out before there were numbers are done again",
 		    digests: '{"2":1}', keys: "[]" },
 	]);
 });
+
+test("Revisions from a source not yet usable are held but never shown",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin) VALUES (?, ?, 'zone', " +
+	    "'s', ?, 1, 1, '', NULL, NULL, 'p', ?, 0, ?)");
+	add.run(2015010100, "a", 1, "zones/2015/2015010100.zone.gz", "saveroot");
+	add.run(2026121900, "b", 2, "zones/2026/2026121900.zone.gz",
+	    "rootchanges");
+	/* Our own fetches need no origin: they are the default. */
+	d.db.prepare("INSERT INTO revisions (serial, sha256, kind, source, " +
+	    "fetched_at, size, verified, detail, zonemd, anchor, provenance, " +
+	    "object, quarantined) VALUES (2026121901, 'c', 'zone', 's', 3, 1, " +
+	    "1, '', NULL, NULL, 'p', 'zones/2026/2026121901.zone.gz', 0)").run();
+	/*
+	 * What was worked out from a revision stays if its source is taken
+	 * back out (decision 0005), so the public queries of it check too.
+	 */
+	d.db.prepare("INSERT INTO changes (serial, previous, fetched_at, " +
+	    "computed_at, tlds, changed, apex, added, removed, rrsig_added, " +
+	    "rrsig_removed, nsec_added, nsec_removed, summary, error) VALUES " +
+	    "(2015010100, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', NULL)").run();
+	d.db.prepare("INSERT INTO tld_changes (tld, serial, ord, text) " +
+	    "VALUES ('nl', 2015010100, 0, 'nl: x')").run();
+	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +
+	    "test, idn, signed, algorithms, digests, keys) VALUES (2015010100, " +
+	    "0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')").run();
+	const store = new CloudStore(d.d1, {} as any);
+	const shown = async () => ({
+		changes: (await store.changes(2015010100))?.serial ?? null,
+		changesFor: (await store.changesFor([2015010100])).size,
+		recent: (await store.recentChanges(10)).length,
+		tld: (await store.tldLines("nl", 10)).length,
+		stats: (await store.statRows()).length,
+		revisions: (await store.revisions(10)).map((r) => r.serial),
+		count: await store.count(),
+		held: (await store.held()).map((h) => h.date),
+		pending: (await store.pending(10)).map((k) => k.serial),
+		before: (await store.before(2026121900))?.serial ?? null,
+		older: (await store.neighbours(2026121900)).older,
+		newer: (await store.neighbours(2010010100)).newer,
+		copies: (await store.copies(2015010100)).length,
+		download: (await store.byObject("zones/2015/2015010100.zone.gz"))
+		    ?.serial ?? null,
+	});
+	assert.deepEqual(await shown(), {
+		revisions: [2026121901, 2026121900], count: 2,
+		held: [20261219], pending: [2026121900, 2026121901],
+		before: null, older: null, newer: 2026121900, copies: 0,
+		download: null, changes: null, changesFor: 0, recent: 0, tld: 0,
+		stats: 0,
+	});
+	/*
+	 * The poller's newest serial counts held revisions too, on purpose:
+	 * a newer one from any source means a server behind it is behind.
+	 */
+	add.run(2026121902, "d", 4, "zones/2026/2026121902.zone.gz", "saveroot");
+	assert.equal(await store.latest(), 2026121902, "latest sees every source");
+	d.db.prepare("DELETE FROM revisions WHERE serial = 2026121902").run();
+	assert.deepEqual((await store.sources()).map((s) => s.name),
+	    ["rootchanges"]);
+	assert.deepEqual((await store.sourceHeld()).map((r) => r.origin),
+	    ["rootchanges"]);
+	assert.deepEqual((await store.revisions(10)).map((r) => r.origin),
+	    ["rootchanges", "rootchanges"]);
+	/* Once the source is allowed, its revisions are shown like ours. */
+	d.db.prepare("UPDATE sources SET usable = 1 WHERE name = 'saveroot'")
+	    .run();
+	assert.deepEqual(await shown(), {
+		revisions: [2026121901, 2026121900, 2015010100], count: 3,
+		held: [20150101, 20261219],
+		pending: [2026121900, 2026121901],	/* 2015010100 is done */
+		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
+		download: 2015010100, changes: 2015010100, changesFor: 1, recent: 1,
+		tld: 1, stats: 1,
+	});
+	assert.deepEqual((await store.sources()).map((s) => s.name),
+	    ["rootchanges", "saveroot"], "ours first, then usable ones");
+	assert.deepEqual((await store.sourceHeld()).map((r) => ({ ...r })), [
+		{ origin: "rootchanges", date: 20261219, n: 2, first: 2026121900,
+		    last: 2026121901 },
+		{ origin: "saveroot", date: 20150101, n: 1, first: 2015010100,
+		    last: 2015010100 },
+	]);
+	const sources = d.db.prepare("SELECT name, usable FROM sources ORDER " +
+	    "BY name").all().map((r: any) => `${r.name} ${r.usable}`);
+	assert.deepEqual(sources, ["rootchanges 1", "saveroot 1",
+	    "saveroot-journal 0"]);
+});
+
+test("A revision saved with an archive's origin is held, not shown",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const put: string[] = [];
+	const store = new CloudStore(d.d1, {
+		put: async (_k: string, _b: unknown, o: any) => {
+			put.push(o.customMetadata.origin);
+		},
+	} as any);
+	const rev = (serial: number, origin: string) => ({
+		serial, sha256: String(serial), kind: "zone" as const, source: "s",
+		fetchedAt: 1, size: 1, verified: true, detail: "", zonemd: null,
+		anchor: null, provenance: "p", origin,
+	});
+	await store.save(rev(2015010100, "saveroot"), new Uint8Array(1));
+	await store.save(rev(2026121900, "rootchanges"), new Uint8Array(1));
+	assert.deepEqual(put, ["saveroot", "rootchanges"]);
+	assert.deepEqual((await store.revisions(10)).map((r) => r.serial),
+	    [2026121900]);
+	assert.equal(await store.latest(), 2026121900);
+	assert.deepEqual(d.db.prepare("SELECT origin FROM revisions ORDER BY " +
+	    "serial").all().map((r: any) => r.origin),
+	    ["saveroot", "rootchanges"]);
+});
+
+test("Revisions are worked out only from a usable source's copy",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin) VALUES (?, ?, 'zone', " +
+	    "'s', ?, 1, 1, '', NULL, NULL, 'p', ?, 0, ?)");
+	/* Held copy first: the earliest usable copy is still ours. */
+	add.run(2026121900, "a", 1, "held-a", "saveroot");
+	add.run(2026121900, "b", 5, "ours-b", "rootchanges");
+	/* Fetched at the same moment: ours alone, and only once. */
+	add.run(2026121901, "c", 7, "held-c", "saveroot");
+	add.run(2026121901, "d", 7, "ours-d", "rootchanges");
+	const store = new CloudStore(d.d1, {} as any);
+	assert.deepEqual((await store.pending(10)).map((k) => k.object),
+	    ["ours-b", "ours-d"]);
+});
