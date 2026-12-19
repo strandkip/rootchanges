@@ -21,44 +21,39 @@
 
 /*
  * The numbers behind the pictures, one row per revision: how many TLDs
- * of each kind, and how many have a DS, by algorithm and digest type.
- * The kinds come from the names alone, so they can be worked out for
- * any revision, however old:
+ * of each of IANA's types, how many are IDNs, and how many have a DS, by
+ * algorithm and digest type.
  *
- * - IDN: a label in its ASCII form, xn--, whether a country's or not.
- * - ccTLD: two ASCII letters, as ISO 3166-1 codes are.
- * - legacy gTLD: those that were there before the 2012 round: the
- *   originals, arpa, and those of the 2000 and 2004 rounds, with post
- *   and xxx.
- * - new gTLD: the rest, nearly all from the 2012 round.
+ * The types are those of IANA's root zone database: Country Code,
+ * Generic, Special Use (arpa) and Test (the IDN test TLDs of 2007 to
+ * 2013). A two-letter TLD is a ccTLD and any other is generic, except
+ * those listed in src/tlds.ts, a snapshot of the database: the IDN
+ * ccTLDs and the special and test ones. A TLD the snapshot does not
+ * know goes by its name. Being an IDN, xn--, cuts across the types, so
+ * it is counted on its own.
  */
 
 import type { RR } from "./zone.ts";
+import { TLD_TYPES, type TldType } from "./tlds.ts";
 
 const NS = 2, DS = 43;
 
-export type Kind = "cc" | "legacy" | "gtld" | "idn";
-export const KINDS: Kind[] = ["cc", "legacy", "gtld", "idn"];
+export type Kind = TldType;
+export const KINDS: Kind[] = ["cc", "generic", "special", "test"];
 export const KIND_NAMES: Record<Kind, string> = {
-	cc: "ccTLDs", legacy: "legacy gTLDs", gtld: "new gTLDs", idn: "IDN TLDs",
+	cc: "ccTLDs", generic: "gTLDs", special: "special use", test: "test",
 };
 
-export const LEGACY = new Set(["com", "net", "org", "edu", "gov", "mil",
-    "int", "arpa", "aero", "biz", "coop", "info", "museum", "name", "pro",
-    "asia", "cat", "jobs", "mobi", "tel", "travel", "post", "xxx"]);
-
 export function kindOf(tld: string): Kind {
-	if (tld.startsWith("xn--"))
-		return "idn";
-	if (/^[a-z]{2}$/.test(tld))
-		return "cc";
-	return LEGACY.has(tld) ? "legacy" : "gtld";
+	return Object.hasOwn(TLD_TYPES, tld) ? TLD_TYPES[tld] :
+	    /^[a-z]{2}$/.test(tld) ? "cc" : "generic";
 }
 
 export interface Stats {
 	serial: number;
 	tlds: number;
 	kinds: Record<Kind, number>;
+	idn: number;			/* TLDs that are xn-- */
 	signed: number;			/* TLDs with a DS */
 	/* TLDs with a DS of each algorithm, and of each digest type. */
 	algorithms: Record<string, number>;
@@ -86,9 +81,14 @@ export function zoneStats(serial: number, rrs: RR[]): Stats {
 			e.d.add(r.rdata[3]);
 		}
 	}
-	const kinds: Record<Kind, number> = { cc: 0, legacy: 0, gtld: 0, idn: 0 };
-	for (const t of tlds)
+	const kinds: Record<Kind, number> = { cc: 0, generic: 0, special: 0,
+	    test: 0 };
+	let idn = 0;
+	for (const t of tlds) {
 		kinds[kindOf(t)]++;
+		if (t.startsWith("xn--"))
+			idn++;
+	}
 	const algorithms: Record<string, number> = {};
 	const digests: Record<string, number> = {};
 	let signed = 0;
@@ -102,5 +102,6 @@ export function zoneStats(serial: number, rrs: RR[]): Stats {
 		for (const d of e.d)
 			digests[d] = (digests[d] ?? 0) + 1;
 	}
-	return { serial, tlds: tlds.size, kinds, signed, algorithms, digests };
+	return { serial, tlds: tlds.size, kinds, idn, signed, algorithms,
+	    digests };
 }

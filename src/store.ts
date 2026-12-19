@@ -269,10 +269,10 @@ export class CloudStore implements Store, DeriveStore {
 		const s = d.stats;
 		if (s !== null)
 			stmts.push(this.db.prepare("INSERT OR REPLACE INTO stats " +
-			    "(serial, tlds, cc, legacy, gtld, idn, signed, algorithms, " +
-			    "digests) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
-			    .bind(s.serial, s.tlds, s.kinds.cc, s.kinds.legacy,
-			    s.kinds.gtld, s.kinds.idn, s.signed,
+			    "(serial, tlds, cc, generic, special, test, idn, signed, " +
+			    "algorithms, digests) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, " +
+			    "?8, ?9, ?10)").bind(s.serial, s.tlds, s.kinds.cc,
+			    s.kinds.generic, s.kinds.special, s.kinds.test, s.idn, s.signed,
 			    JSON.stringify(s.algorithms), JSON.stringify(s.digests)));
 		for (let i = 0; i < stmts.length; i += BATCH)
 			await this.db.batch(stmts.slice(i, i + BATCH));
@@ -351,7 +351,8 @@ export class CloudStore implements Store, DeriveStore {
 	/* The numbers for the size of the root, in serial order. */
 	async sizes(): Promise<SizeRow[]> {
 		const { results } = await this.db.prepare("SELECT serial, cc, " +
-		    "legacy, gtld, idn FROM stats ORDER BY serial").all<SizeRow>();
+		    "generic, special, test, idn FROM stats ORDER BY serial")
+		    .all<SizeRow>();
 		return results;
 	}
 

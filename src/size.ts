@@ -20,9 +20,9 @@
  */
 
 /*
- * The size of the root: how many TLDs of each kind, day by day, as a
+ * The size of the root: how many TLDs of each type, day by day, as a
  * stacked step chart in SVG, with no JavaScript. Each day shows its
- * last revision. The kinds are in src/stats.ts.
+ * last revision. The types are IANA's, as src/stats.ts has them.
  */
 
 import { type Kind, KINDS, KIND_NAMES } from "./stats.ts";
@@ -32,8 +32,9 @@ import { thousands } from "./summary.ts";
 export interface SizeRow {
 	serial: number;
 	cc: number;
-	legacy: number;
-	gtld: number;
+	generic: number;
+	special: number;
+	test: number;
 	idn: number;
 }
 
@@ -41,6 +42,7 @@ export interface SizePoint {
 	day: number;
 	serial: number;
 	kinds: Record<Kind, number>;
+	idn: number;
 	total: number;
 }
 
@@ -51,10 +53,10 @@ export function sizePoints(rows: SizeRow[]): SizePoint[] {
 		const day = dayOf(r.serial);
 		if (day === null)
 			continue;
-		const kinds = { cc: r.cc, legacy: r.legacy, gtld: r.gtld,
-		    idn: r.idn };
-		const p = { day, serial: r.serial, kinds,
-		    total: r.cc + r.legacy + r.gtld + r.idn };
+		const kinds = { cc: r.cc, generic: r.generic, special: r.special,
+		    test: r.test };
+		const p = { day, serial: r.serial, kinds, idn: r.idn,
+		    total: r.cc + r.generic + r.special + r.test };
 		if (out.length > 0 && out[out.length - 1].day === day)
 			out[out.length - 1] = p;
 		else
@@ -63,12 +65,17 @@ export function sizePoints(rows: SizeRow[]): SizePoint[] {
 	return out;
 }
 
-/* "1,435 TLDs: 248 ccTLDs, 23 legacy gTLDs, … and 151 IDN TLDs" */
+/*
+ * "1,435 TLDs: 309 ccTLDs, 1,125 gTLDs and 1 special use; 152 are IDNs",
+ * leaving out the types with none.
+ */
 export function sizeText(p: SizePoint): string {
-	const parts = KINDS.map((k) => `${thousands(p.kinds[k])} ` +
-	    KIND_NAMES[k]);
-	return `${thousands(p.total)} TLDs: ${parts.slice(0, -1).join(", ")} ` +
-	    `and ${parts[parts.length - 1]}`;
+	const parts = KINDS.filter((k) => p.kinds[k] > 0).map((k) =>
+	    `${thousands(p.kinds[k])} ${KIND_NAMES[k]}`);
+	const list = parts.length < 2 ? parts.join("") :
+	    `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
+	return `${thousands(p.total)} TLDs${list === "" ? "" : `: ${list}`}` +
+	    `; ${p.idn === 1 ? "1 is an IDN" : `${thousands(p.idn)} are IDNs`}`;
 }
 
 /* At most this many steps are drawn; more are thinned evenly. */
@@ -159,23 +166,28 @@ export function sizeChart(all: SizePoint[]): string {
 		out.push(`<text x="${tx}" y="${TOP + HEIGHT + 14}" class="tick" ` +
 		    `text-anchor="${anchor}">${label}</text>`);
 	}
-	/* Names at the right, by their bands, pushed apart to be legible. */
+	/*
+	 * Names at the right, by their bands, pushed apart to be legible:
+	 * every type that the chart shows at all, with its latest count.
+	 */
 	const last = pts[pts.length - 1];
+	const shown = KINDS.filter((k) => all.some((p) => p.kinds[k] > 0));
 	let acc = 0;
-	const want = KINDS.map((k) => {
+	const want = KINDS.flatMap((k) => {
 		const mid = acc + last.kinds[k] / 2;
 		acc += last.kinds[k];
-		return y(mid) + 4;
+		return shown.includes(k) ? [y(mid) + 4] : [];
 	});
 	const ly = want.slice();
 	for (let i = 1; i < ly.length; i++)
 		ly[i] = Math.min(ly[i], ly[i - 1] - 13);
 	for (let i = ly.length - 1; i >= 0; i--)
 		ly[i] = Math.max(ly[i], TOP + 9 + (ly.length - 1 - i) * 13);
-	KINDS.forEach((k, ki) => {
+	shown.forEach((k, i) => {
 		const lx = LEFT + PLOT + 6;
-		out.push(`<rect x="${lx}" y="${ly[ki] - 8}" width="8" height="8" ` +
-		    `rx="2" class="s${ki + 1}"/><text x="${lx + 12}" y="${ly[ki]}" ` +
+		out.push(`<rect x="${lx}" y="${ly[i] - 8}" width="8" height="8" ` +
+		    `rx="2" class="s${KINDS.indexOf(k) + 1}"/><text x="${lx + 12}" ` +
+		    `y="${ly[i]}" ` +
 		    `class="name">${thousands(last.kinds[k])} ${KIND_NAMES[k]}` +
 		    `</text>`);
 	});

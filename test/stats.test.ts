@@ -30,16 +30,19 @@ import { MAX_STEPS, niceStep, sizeChart, sizePoints, sizeText, thin }
 import { sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 
-test("Kinds of TLD, by their names", () => {
+test("Types of TLD, as IANA has them", () => {
 	assert.equal(kindOf("nl"), "cc");
-	assert.equal(kindOf("com"), "legacy");
-	assert.equal(kindOf("arpa"), "legacy");
-	assert.equal(kindOf("museum"), "legacy");
-	assert.equal(kindOf("xxx"), "legacy");
-	assert.equal(kindOf("bank"), "gtld");
-	assert.equal(kindOf("co1"), "gtld");
-	assert.equal(kindOf("xn--p1ai"), "idn");
-	assert.equal(kindOf("xn--3e0b707e"), "idn");
+	assert.equal(kindOf("yu"), "cc", "retired, but still two letters");
+	assert.equal(kindOf("com"), "generic");
+	assert.equal(kindOf("bank"), "generic");
+	assert.equal(kindOf("arpa"), "special");
+	assert.equal(kindOf("xn--p1ai"), "cc", ".рф");
+	assert.equal(kindOf("xn--3e0b707e"), "cc", ".한국");
+	assert.equal(kindOf("xn--zckzah"), "test", ".テスト");
+	assert.equal(kindOf("xn--ngbc5azd"), "generic", ".شبكة");
+	assert.equal(kindOf("xn--unknown"), "generic", "not in the snapshot");
+	assert.equal(kindOf("constructor"), "generic", "not the prototype's");
+	assert.equal(kindOf("co1"), "generic");
 });
 
 const ZONE = [
@@ -52,6 +55,8 @@ const ZONE = [
 	"com.\t172800\tIN\tNS\ta.gtld-servers.net.",
 	"com.\t86400\tIN\tDS\t19718 13 2 " + "AD".repeat(32),
 	"bank.\t172800\tIN\tNS\ta.nic.bank.",
+	"arpa.\t172800\tIN\tNS\ta.ns.arpa.",
+	"xn--zckzah.\t172800\tIN\tNS\tns.example.",
 	"bank.\t86400\tIN\tDS\t1 8 1 " + "AE".repeat(20),
 	"bank.\t86400\tIN\tDS\t1 8 2 " + "AF".repeat(32),
 	"xn--p1ai.\t172800\tIN\tNS\ta.dns.ripn.net.",
@@ -63,32 +68,38 @@ const ZONE = [
 test("A revision's numbers", () => {
 	const s = zoneStats(2026121900, parseZone(ZONE));
 	assert.deepEqual(s, {
-		serial: 2026121900, tlds: 4,
-		kinds: { cc: 1, legacy: 1, gtld: 1, idn: 1 },
+		serial: 2026121900, tlds: 6,
+		kinds: { cc: 2, generic: 2, special: 1, test: 1 }, idn: 2,
 		signed: 3,
 		algorithms: { 8: 2, 13: 2 },
 		digests: { 1: 1, 2: 3 },
 	});
 });
 
-const row = (serial: number, cc: number, legacy = 23, gtld = 1000,
-    idn = 150) => ({ serial, cc, legacy, gtld, idn });
+const row = (serial: number, cc: number, generic = 1000, special = 1,
+    test = 0, idn = 150) => ({ serial, cc, generic, special, test, idn });
 
 test("Each day shows its last revision; serials that are not dates are left out",
     () => {
 	const p = sizePoints([row(2026121800, 1), row(2026121900, 2),
 	    row(2026121901, 3), row(42, 4), row(2026122100, 5)]);
 	assert.deepEqual(p.map((x) => [x.serial, x.kinds.cc, x.total]), [
-		[2026121800, 1, 1174], [2026121901, 3, 1176],
-		[2026122100, 5, 1178],
+		[2026121800, 1, 1002], [2026121901, 3, 1004],
+		[2026122100, 5, 1006],
 	]);
 	assert.equal(p[1].day, dayOf(2026121901));
-	assert.equal(sizeText(p[2]), "1,178 TLDs: 5 ccTLDs, 23 legacy " +
-	    "gTLDs, 1,000 new gTLDs and 150 IDN TLDs");
-	assert.equal(sizeSentence(p), "2026122100 has 1,178 TLDs: 5 ccTLDs, " +
-	    "23 legacy gTLDs, 1,000 new gTLDs and 150 IDN TLDs.");
+	assert.equal(sizeText(p[2]), "1,006 TLDs: 5 ccTLDs, 1,000 gTLDs and " +
+	    "1 special use; 150 are IDNs");
+	assert.equal(sizeSentence(p), "2026122100 has 1,006 TLDs: 5 ccTLDs, " +
+	    "1,000 gTLDs and 1 special use; 150 are IDNs.");
 	assert.equal(sizeSentence([]), "Nothing worked out yet.");
-	assert.match(sizeTextPage(p), /\n\| 2026-12-19 \| 2026121901 \| 1176 \| 3 \| 23 \| 1000 \| 150 \|\n/);
+	assert.match(sizeTextPage(p), /\n\| 2026-12-19 \| 2026121901 \| 1004 \| 3 \| 1000 \| 1 \| 0 \| 150 \|\n/);
+	const [a, b, c] = sizePoints([row(2008010100, 240, 20, 1, 11, 11),
+	    row(2008010200, 0, 0, 0, 0, 0), row(2008010300, 2, 0, 0, 0, 1)]);
+	assert.equal(sizeText(a), "272 TLDs: 240 ccTLDs, 20 gTLDs, 1 special " +
+	    "use and 11 test; 11 are IDNs");
+	assert.equal(sizeText(b), "0 TLDs; 0 are IDNs");
+	assert.equal(sizeText(c), "2 TLDs: 2 ccTLDs; 1 is an IDN");
 });
 
 test("Thinning keeps the first and last and spreads the rest", () => {
@@ -115,22 +126,31 @@ test("Gridlines fall on round numbers", () => {
 
 test("The chart stacks the kinds and names each at the right", () => {
 	assert.equal(sizeChart([]), "");
-	const one = sizeChart(sizePoints([row(2026121900, 248)]));
+	const one = sizeChart(sizePoints([row(2026121900, 248, 1125)]));
 	assert.equal((one.match(/<path /g) ?? []).length, 4);
 	assert.match(one, /<text x="44" y="[0-9.]+" class="tick" text-anchor="start">2026-12-19<\/text>/);
-	assert.match(one, /class="hit"><title>2026-12-19 \(2026121900\): 1,421 TLDs: 248 ccTLDs/);
+	assert.match(one, /class="hit"><title>2026-12-19 \(2026121900\): 1,374 TLDs: 248 ccTLDs/);
 	const ys = [...one.matchAll(/class="name">[^<]*/g)].map((m) => m[0]);
 	assert.deepEqual(ys, ['class="name">248 ccTLDs',
-	    'class="name">23 legacy gTLDs', 'class="name">1,000 new gTLDs',
-	    'class="name">150 IDN TLDs']);
-	/* Labels never closer than 13 units, though legacy is a sliver. */
+	    'class="name">1,125 gTLDs', 'class="name">1 special use'],
+	    "test is never above nought, so not named");
+	assert.match(one, /class="s3"\/><text [^>]*>1 special use</,
+	    "the swatch has its type's colour");
+	/* Labels never closer than 13 units, though special is a sliver. */
 	const ly = [...one.matchAll(/<text x="[0-9.]+" y="([0-9.]+)" class="name">/g)]
 	    .map((m) => Number(m[1]));
 	for (let i = 1; i < ly.length; i++)
 		assert.ok(ly[i - 1] - ly[i] >= 13, `labels ${ly}`);
 	assert.ok(Math.min(...ly) >= 8, "inside the top");
-	assert.match(one, /<path d="M44,17\.5L644,17\.5L644,35\.5L44,35\.5Z" class="s4">/,
-	    "IDN on top of the rest");
+	assert.match(one, /<path d="M44,23\.1L644,23\.1L644,23\.2L44,23\.2Z" class="s3">/,
+	    "special use on top of the rest");
+	const was = sizeChart(sizePoints([row(2008010100, 240, 20, 1, 11),
+	    row(2026121900, 248, 1125)]));
+	assert.match(was, /class="s4"\/><text [^>]*>0 test</,
+	    "a type once there is named, at nought");
+	const gap = sizeChart(sizePoints([row(2008010100, 240, 20, 0, 11)]));
+	assert.match(gap, /class="s4"\/><text [^>]*>11 test</,
+	    "test keeps its colour with no special use before it");
 	/* Two slivers at the bottom are pushed apart upwards. */
 	const thin2 = sizeChart(sizePoints([row(2026121900, 5, 5)]));
 	const ty = [...thin2.matchAll(/<text x="[0-9.]+" y="([0-9.]+)" class="name">/g)]

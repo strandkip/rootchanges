@@ -294,9 +294,9 @@ two-octet length, as on the wire.</p>
 <h2>Size of the root</h2>
 <p>${esc(sizeSentence(d.size))} <a href="/size.txt">Day by day</a>.</p>
 ${sizeChart(d.size)}
-<p class="dim">Kinds go by the names alone: two letters for a country,
-xn-- for an IDN, and the gTLDs from before 2012 as legacy. Hover over
-the chart for a day's numbers.</p>
+<p class="dim">By the types in IANA's root zone database: country code,
+generic, special use (arpa) and test. Hover over the chart for a day's
+numbers.</p>
 
 <h2>Coverage</h2>
 <p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
@@ -500,17 +500,18 @@ export function sizeSentence(size: SizePoint[]): string {
 /* Every day's numbers, as text: the chart's table. */
 export function sizeTextPage(size: SizePoint[]): string {
 	return ["# Size of the root zone, day by day", "",
-	    "How many TLDs of each kind the root zone held, from each day's " +
-	    "last revision in the archive. Kinds go by the names alone: " +
-	    "ccTLDs are two letters, IDN TLDs start xn--, legacy gTLDs are " +
-	    "those from before the 2012 round (and arpa), and new gTLDs are " +
-	    "the rest.", "",
-	    mdRow(["Day", "Serial", "TLDs", "ccTLDs", "legacy gTLDs",
-	    "new gTLDs", "IDN TLDs"]),
-	    mdRow(["---", "---", "---", "---", "---", "---", "---"]),
+	    "How many TLDs of each type the root zone held, from each day's " +
+	    "last revision in the archive. The types are those of IANA's " +
+	    "root zone database: Country Code, Generic, Special Use and " +
+	    "Test. IDNs, whose names start xn--, are of any type, and are " +
+	    "counted among them too.", "",
+	    mdRow(["Day", "Serial", "TLDs", "ccTLDs", "gTLDs", "Special use",
+	    "Test", "IDNs"]),
+	    mdRow(["---", "---", "---", "---", "---", "---", "---", "---"]),
 	    ...size.map((p) => mdRow([isoDay(p.day), String(p.serial),
-	    String(p.total), String(p.kinds.cc), String(p.kinds.legacy),
-	    String(p.kinds.gtld), String(p.kinds.idn)])), ""].join("\n");
+	    String(p.total), String(p.kinds.cc), String(p.kinds.generic),
+	    String(p.kinds.special), String(p.kinds.test), String(p.idn)])),
+	    ""].join("\n");
 }
 
 export function coverageTextPage(c: Coverage): string {
