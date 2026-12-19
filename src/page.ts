@@ -217,12 +217,6 @@ function mixTable(points: SignPoint[], which: Which): string {
 	    .join("")) + "</table>";
 }
 
-/*
- * The pages that change as the archive grows reload themselves each
- * minute, as often as the cron can change them, with no script.
- */
-const REFRESH = '<meta http-equiv="refresh" content="60">';
-
 /* What the confidence column means. */
 const CONFIDENCE = "Confidence runs from 1 to 5: 5 when a revision's " +
     "ZONEMD and DNSSEC check, 4 when every signature checks but there " +
@@ -344,7 +338,6 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${REFRESH}
 <title>rootchanges</title>
 <link rel="alternate" type="text/plain" href="/llms.txt">
 <link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
@@ -585,7 +578,6 @@ export function coveragePage(c: Coverage, contact = CONTACT): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${REFRESH}
 <title>Coverage - rootchanges</title>
 <link rel="alternate" type="text/plain" href="/coverage.txt">
 <style>${STYLE}</style>
@@ -625,7 +617,6 @@ export function sourcesPage(list: SourceStats[], contact = CONTACT):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-${REFRESH}
 <title>Sources - rootchanges</title>
 <link rel="alternate" type="text/plain" href="/sources.txt">
 <style>${STYLE}</style>
