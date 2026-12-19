@@ -26,7 +26,7 @@ import { test } from "node:test";
 import { dayOf } from "../src/coverage.ts";
 import { kindOf, zoneStats } from "../src/stats.ts";
 import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
-import { MAX_STEPS, niceStep, thin } from "../src/chart.ts";
+import { MAX_STEPS, frame, niceStep, thin } from "../src/chart.ts";
 import { sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 
@@ -112,6 +112,18 @@ test("Thinning keeps the first and last and spreads the rest", () => {
 	assert.equal(t[t.length - 1], many[many.length - 1]);
 	assert.equal(new Set(t).size, MAX_STEPS);
 	assert.equal(thin(many.slice(0, 10)).length, 10);
+});
+
+test("A year's label is left out where it would touch an end's", () => {
+	const labels = (first: string, last: string) => frame(
+	    Date.parse(first) / 86400000, Date.parse(last) / 86400000, 10).out
+	    .filter((l) => l.includes('y="202"')).map((l) => l.replace(/<[^>]*>/g, ""));
+	/* 2026 falls 4 days, 2027 2 days, from an end of a year's axis. */
+	assert.deepEqual(labels("2025-12-28", "2027-01-03"),
+	    ["2025-12-28", "2027-01-03"]);
+	/* Mid-year ends leave room for both years. */
+	assert.deepEqual(labels("2025-06-01", "2027-06-01"),
+	    ["2025-06-01", "2027-06-01", "2026", "2027"]);
 });
 
 test("Gridlines fall on round numbers", () => {

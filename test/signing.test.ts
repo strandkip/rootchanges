@@ -84,6 +84,11 @@ test("The numbers as words", () => {
 	assert.equal(mixText(one, "algorithms"), "DSA 1, RSASHA1 1",
 	    "ties in number order");
 	assert.equal(mixText(one, "digests"), "none");
+	const [odd] = signPoints([row(2026121900, 2, { 99: 2 }, { 77: 2 })]);
+	assert.equal(mixText(odd, "algorithms"), "algorithm 99 2",
+	    "a number the registry lacks");
+	assert.equal(mixText(odd, "digests"), "digest 77 2");
+	assert.match(mixChart([odd], "algorithms"), />algorithm 99</);
 });
 
 test("The share chart is a step line over a light area", () => {
@@ -133,4 +138,6 @@ test("The table has a column for every algorithm and digest type seen", () => {
 	assert.match(t, /\n\| Day \| Serial \| TLDs \| With a DS \| RSASHA256 \(8\) \| ECDSAP256SHA256 \(13\) \| ECC-GOST \(12\) \| SHA-256 \(2\) \| SHA-1 \(1\) \|\n/);
 	assert.match(t, /\n\| 2026-12-18 \| 2026121800 \| 1435 \| 3 \| 2 \| 0 \| 1 \| 3 \| 0 \|\n/);
 	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n$/);
+	const none = signTextPage([]);
+	assert.match(none, /\n\| Day \| Serial \| TLDs \| With a DS \|\n\| --- \| --- \| --- \| --- \|\n\nNothing worked out yet\.\n$/);
 });

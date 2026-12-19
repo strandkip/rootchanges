@@ -552,8 +552,8 @@ export function signTextPage(points: SignPoint[]): string {
 	    String(p.tlds), String(p.signed),
 	    ...algs.map((a) => String(p.algorithms[a] ?? 0)),
 	    ...digs.map((g) => String(p.digests[g] ?? 0))])),
-	    "", ...points.slice(-1).map((p) => `Newest: ${shareText(p)}.`),
-	    ""].join("\n");
+	    "", points.length === 0 ? "Nothing worked out yet." :
+	    `Newest: ${shareText(points[points.length - 1])}.`, ""].join("\n");
 }
 
 export function coverageTextPage(c: Coverage): string {
