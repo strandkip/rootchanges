@@ -18,12 +18,12 @@
 		{ "binding": "ARCHIVE", "bucket_name": "rootchanges" }
 	],
 	// The index of the archive, the servers' history and recent
-	// problems. database_id comes from the dashboard: docs/setup.md.
+	// problems. database_id is from the dashboard: docs/setup.md.
 	"d1_databases": [
 		{
 			"binding": "DB",
 			"database_name": "rootchanges",
-			"database_id": "00000000-0000-0000-0000-000000000000",
+			"database_id": "dfa5c118-1b3b-4e57-a7a2-9a5aa344aa63",
 			"migrations_dir": "migrations"
 		}
 	],
