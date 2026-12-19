@@ -1,0 +1,143 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/* DNSSEC in the root, day by day, and its charts. */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { mixChart, mixText, percent, seen, shareChart, shareText,
+    signPoints, signSentence, slotOf } from "../src/signing.ts";
+import { signTextPage } from "../src/page.ts";
+
+const row = (serial: number, signed: number, algorithms: object | string,
+    digests: object | string = { 2: signed }, tlds = 1435) => ({
+	serial, tlds, signed,
+	algorithms: typeof algorithms === "string" ? algorithms :
+	    JSON.stringify(algorithms),
+	digests: typeof digests === "string" ? digests :
+	    JSON.stringify(digests),
+});
+
+test("Rows become a point a day, and bad mixes read as nothing", () => {
+	const p = signPoints([
+		row(2026121800, 1, { 8: 1 }),
+		row(2026121900, 2, "not json"),
+		row(2026121901, 3, { 8: 2, 13: 1, x: 4, 5: -1, 7: 1.5, 10: 0 }),
+		row(42, 4, { 8: 4 }),
+		row(2026122000, 5, [8, 13], "null"),
+	]);
+	assert.deepEqual(p.map((x) => [x.serial, x.signed]), [
+		[2026121800, 1], [2026121901, 3], [2026122000, 5]]);
+	assert.deepEqual(p[1].algorithms, { 8: 2, 13: 1 });
+	assert.deepEqual(p[2].algorithms, {});
+	assert.deepEqual(p[2].digests, {});
+});
+
+test("Each algorithm and digest type keeps its colour", () => {
+	assert.equal(slotOf("algorithms", 8), "s1");
+	assert.equal(slotOf("algorithms", 13), "s2");
+	assert.equal(slotOf("algorithms", 16), "s8");
+	assert.equal(slotOf("algorithms", 12), "other");
+	assert.equal(slotOf("digests", 2), "s1");
+	assert.equal(slotOf("digests", 1), "s2");
+	assert.equal(slotOf("digests", 3), "s4");
+	assert.equal(slotOf("digests", 99), "other");
+	const p = signPoints([row(2026121800, 3, { 12: 1, 13: 1 }),
+	    row(2026121900, 3, { 8: 1, 3: 1 })]);
+	assert.deepEqual(seen(p, "algorithms"), [8, 13, 3, 12]);
+});
+
+test("The numbers as words", () => {
+	const [p] = signPoints([row(2026121900, 1370,
+	    { 8: 1034, 13: 320, 15: 16 }, { 2: 1360, 1: 12, 4: 3 })]);
+	assert.equal(percent(1370, 1435), "95.5%");
+	assert.equal(percent(0, 0), "0%");
+	assert.equal(shareText(p), "1,370 of 1,435 TLDs have a DS (95.5%)");
+	assert.equal(mixText(p, "algorithms"),
+	    "RSASHA256 1,034, ECDSAP256SHA256 320, ED25519 16");
+	assert.equal(mixText(p, "digests"), "SHA-256 1,360, SHA-1 12, SHA-384 3");
+	assert.equal(signSentence([p]), "In 2026121900, 1,370 of 1,435 TLDs " +
+	    "have a DS (95.5%). TLDs with a DS of each algorithm: RSASHA256 " +
+	    "1,034, ECDSAP256SHA256 320, ED25519 16; of each digest type: " +
+	    "SHA-256 1,360, SHA-1 12, SHA-384 3.");
+	assert.equal(signSentence([]), "Nothing worked out yet.");
+	const [one] = signPoints([row(1999010100, 1, { 5: 1, 3: 1 }, {}, 250)]);
+	assert.equal(shareText(one), "1 of 250 TLDs has a DS (0.4%)");
+	assert.equal(mixText(one, "algorithms"), "DSA 1, RSASHA1 1",
+	    "ties in number order");
+	assert.equal(mixText(one, "digests"), "none");
+	const [odd] = signPoints([row(2026121900, 2, { 99: 2 }, { 77: 2 })]);
+	assert.equal(mixText(odd, "algorithms"), "algorithm 99 2",
+	    "a number the registry lacks");
+	assert.equal(mixText(odd, "digests"), "digest 77 2");
+	assert.match(mixChart([odd], "algorithms"), />algorithm 99</);
+});
+
+test("The share chart is a step line over a light area", () => {
+	assert.equal(shareChart([]), "");
+	const s = shareChart(signPoints([row(2026121800, 0, {}, {}, 4),
+	    row(2026121900, 2, { 8: 2 }, { 2: 2 }, 4)]));
+	assert.match(s, /^<svg class="chart share" /);
+	assert.match(s, />100%<\/text>/);
+	assert.match(s, />25%<\/text>/);
+	/* 0% then 50%, each for its day: y runs 108 (0%) to 8 (100%). */
+	assert.match(s, /<path d="M44,108H344V58H644" class="line s1"\/>/);
+	assert.match(s, /<path d="M44,108H344V58H644V108H44Z" class="s1 area"\/>/);
+	assert.match(s, /<title>2026-12-19 \(2026121900\): 2 of 4 TLDs have a DS \(50\.0%\)<\/title>/);
+	assert.doesNotMatch(s, /class="name"/, "one line needs no names");
+});
+
+test("The mix charts draw a line for each, named at the right", () => {
+	assert.equal(mixChart([], "algorithms"), "");
+	assert.equal(mixChart(signPoints([row(2026121900, 0, {})]),
+	    "algorithms"), "", "nothing signed, nothing drawn");
+	const pts = signPoints([row(2026121800, 3, { 8: 2, 12: 1 }),
+	    row(2026121900, 3, { 8: 1, 13: 2 })]);
+	const s = mixChart(pts, "algorithms");
+	assert.match(s, /^<svg class="chart algorithms" /);
+	const lines = [...s.matchAll(/<path d="([^"]+)" class="line ([a-z0-9]+)"><title>([^<]+)<\/title>/g)]
+	    .map((m) => [m[3], m[2]]);
+	assert.deepEqual(lines, [["RSASHA256", "s1"],
+	    ["ECDSAP256SHA256", "s2"], ["ECC-GOST", "other"]]);
+	const names = [...s.matchAll(/class="([a-z0-9]+)"\/><text [^>]*class="name">([^<]+)</g)]
+	    .map((m) => [m[1], m[2]]);
+	assert.deepEqual(names.sort(), [["other", "0 ECC-GOST"],
+	    ["s1", "1 RSASHA256"], ["s2", "2 ECDSAP256SHA256"]]);
+	/* Each name by its line's end: 2 highest, 0 lowest. */
+	const at = Object.fromEntries([...s.matchAll(/<text x="[0-9.]+" y="([0-9.]+)" class="name">([^<]+)</g)]
+	    .map((m) => [m[2], Number(m[1])]));
+	assert.ok(at["2 ECDSAP256SHA256"] < at["1 RSASHA256"]);
+	assert.ok(at["1 RSASHA256"] < at["0 ECC-GOST"]);
+	assert.equal(at["0 ECC-GOST"], 172, "at nought, which is y 168");
+	assert.match(s, /<title>2026-12-18 \(2026121800\): RSASHA256 2, ECC-GOST 1<\/title>/);
+	const d = mixChart(pts, "digests");
+	assert.match(d, /class="line s1"><title>SHA-256<\/title>/);
+});
+
+test("The table has a column for every algorithm and digest type seen", () => {
+	const t = signTextPage(signPoints([row(2026121800, 3, { 8: 2, 12: 1 }),
+	    row(2026121900, 3, { 8: 1, 13: 2 }, { 2: 3, 1: 1 })]));
+	assert.match(t, /\n\| Day \| Serial \| TLDs \| With a DS \| RSASHA256 \(8\) \| ECDSAP256SHA256 \(13\) \| ECC-GOST \(12\) \| SHA-256 \(2\) \| SHA-1 \(1\) \|\n/);
+	assert.match(t, /\n\| 2026-12-18 \| 2026121800 \| 1435 \| 3 \| 2 \| 0 \| 1 \| 3 \| 0 \|\n/);
+	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n$/);
+	const none = signTextPage([]);
+	assert.match(none, /\n\| Day \| Serial \| TLDs \| With a DS \|\n\| --- \| --- \| --- \| --- \|\n\nNothing worked out yet\.\n$/);
+});

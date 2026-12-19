@@ -27,6 +27,7 @@
 
 import { type Kind, KINDS, KIND_NAMES } from "./stats.ts";
 import { dayOf, isoDay } from "./coverage.ts";
+import { frame, hits, names, span, svg, thin } from "./chart.ts";
 import { thousands } from "./summary.ts";
 
 export interface SizeRow {
@@ -79,144 +80,44 @@ export function sizeText(p: SizePoint): string {
 	    `${thousands(p.idn)} are IDNs`}`;
 }
 
-/* At most this many steps are drawn; more are thinned evenly. */
-export const MAX_STEPS = 620;
-
-export function thin(points: SizePoint[], max = MAX_STEPS): SizePoint[] {
-	if (points.length <= max)
-		return points;
-	const out: SizePoint[] = [];
-	for (let i = 0; i < max - 1; i++)
-		out.push(points[Math.floor(i * (points.length - 1) / (max - 1))]);
-	out.push(points[points.length - 1]);
-	return out;
-}
-
-/* A round step for about n gridlines up to max. */
-export function niceStep(max: number, n = 4): number {
-	const raw = Math.max(max, 1) / n;
-	const p = 10 ** Math.floor(Math.log10(raw));
-	for (const m of [1, 2, 2.5, 5, 10])
-		if (m * p >= raw)
-			return m * p;
-	return 10 * p;
-}
-
-const LEFT = 44, PLOT = 600, RIGHT = 132, TOP = 8, HEIGHT = 180,
-    BOTTOM = 20;
-
 /*
- * The chart: the kinds stacked, ccTLDs at the bottom, each step lasting
- * until the next point and the last for one day; each kind named at
- * the right with its latest count; a title on every step for hover.
+ * The chart: the types stacked, ccTLDs at the bottom, each step lasting
+ * until the next point and the last for one day; each type that appears
+ * at all named at the right with its latest count; a title on every
+ * step for hover.
  */
 export function sizeChart(all: SizePoint[]): string {
 	if (all.length === 0)
 		return "";
 	const pts = thin(all);
-	const first = pts[0].day, end = pts[pts.length - 1].day + 1;
-	const top = Math.max(...pts.map((p) => p.total));
-	const step = niceStep(top);
-	const ymax = Math.ceil(top / step) * step || step;
-	const x = (d: number) => +(LEFT + (d - first) / (end - first) * PLOT)
-	    .toFixed(1);
-	const y = (v: number) => +(TOP + HEIGHT - v / ymax * HEIGHT).toFixed(1);
-	const out: string[] = [];
-	for (let v = 0; v <= ymax; v += step) {
-		out.push(`<line x1="${LEFT}" x2="${LEFT + PLOT}" y1="${y(v)}" ` +
-		    `y2="${y(v)}" class="grid"/>`);
-		out.push(`<text x="${LEFT - 4}" y="${y(v) + 3}" class="tick" ` +
-		    `text-anchor="end">${thousands(v)}</text>`);
-	}
-	/* Each kind's band, from the stack below it to its own top. */
+	const last = pts[pts.length - 1];
+	const f = frame(pts[0].day, last.day,
+	    Math.max(...pts.map((p) => p.total)));
+	const { x, y } = f;
+	/* Each type's band, from the stack below it to its own top. */
 	const below = pts.map(() => 0);
 	KINDS.forEach((k, ki) => {
 		const upper: string[] = [], lower: string[] = [];
 		pts.forEach((p, i) => {
-			const x0 = x(p.day), x1 = x(pts[i + 1]?.day ?? end);
+			const x0 = x(p.day), x1 = x(pts[i + 1]?.day ?? f.end);
 			const lo = below[i], hi = lo + p.kinds[k];
 			upper.push(`${x0},${y(hi)}`, `${x1},${y(hi)}`);
 			lower.unshift(`${x1},${y(lo)}`, `${x0},${y(lo)}`);
 			below[i] = hi;
 		});
-		out.push(`<path d="M${[...upper, ...lower].join("L")}Z" ` +
+		f.out.push(`<path d="M${[...upper, ...lower].join("L")}Z" ` +
 		    `class="s${ki + 1}"><title>${KIND_NAMES[k]}</title></path>`);
 	});
-	/* The axis: first and last day, and each new year between. */
-	const ticks = new Map<number, string>([[first, isoDay(first)]]);
-	const y0 = new Date(first * 86400000).getUTCFullYear();
-	const y1 = new Date((end - 1) * 86400000).getUTCFullYear();
-	const every = Math.max(1, Math.ceil((y1 - y0) / 8));
-	for (let yr = y0 + 1; yr <= y1; yr++)
-		if ((yr - y0) % every === 0)
-			ticks.set(Date.UTC(yr, 0, 1) / 86400000, String(yr));
-	if (end - 1 !== first)
-		ticks.set(end - 1, isoDay(end - 1));
-	const placed: number[] = [];
-	for (const [d, label] of [...ticks].sort((a, b) => a[0] - b[0])) {
-		/* The last day's label ends where its step does. */
-		const tx = d === end - 1 && d !== first ? x(end) : x(d), w = label.length * 6;
-		const anchor = d === first ? "start" : d === end - 1 ? "end" :
-		    "middle";
-		const from = anchor === "start" ? tx : anchor === "end" ? tx - w :
-		    tx - w / 2;
-		if (placed.some((p) => Math.abs(p - from) < w + 6) &&
-		    d !== end - 1)
-			continue;
-		placed.push(from);
-		out.push(`<text x="${tx}" y="${TOP + HEIGHT + 14}" class="tick" ` +
-		    `text-anchor="${anchor}">${label}</text>`);
-	}
-	/*
-	 * Names at the right, by their bands, pushed apart to be legible:
-	 * every type that the chart shows at all, with its latest count.
-	 */
-	const last = pts[pts.length - 1];
-	const shown = KINDS.filter((k) => all.some((p) => p.kinds[k] > 0));
 	let acc = 0;
-	const want = KINDS.flatMap((k) => {
+	names(f, KINDS.flatMap((k, ki) => {
 		const mid = acc + last.kinds[k] / 2;
 		acc += last.kinds[k];
-		return shown.includes(k) ? [y(mid) + 4] : [];
-	});
-	const ly = want.slice();
-	for (let i = 1; i < ly.length; i++)
-		ly[i] = Math.min(ly[i], ly[i - 1] - 13);
-	for (let i = ly.length - 1; i >= 0; i--)
-		ly[i] = Math.max(ly[i], TOP + 9 + (ly.length - 1 - i) * 13);
-	shown.forEach((k, i) => {
-		const lx = LEFT + PLOT + 6;
-		out.push(`<rect x="${lx}" y="${ly[i] - 8}" width="8" height="8" ` +
-		    `rx="2" class="s${KINDS.indexOf(k) + 1}"/><text x="${lx + 12}" ` +
-		    `y="${ly[i]}" ` +
-		    `class="name">${thousands(last.kinds[k])} ${KIND_NAMES[k]}` +
-		    `</text>`);
-	});
-	/* Hover: one transparent column per step, saying what it holds. */
-	pts.forEach((p, i) => {
-		const x0 = x(p.day), x1 = x(pts[i + 1]?.day ?? end);
-		out.push(`<rect x="${x0}" y="${TOP}" width="${+(x1 - x0)
-		    .toFixed(1)}" height="${HEIGHT}" class="hit"><title>` +
-		    `${isoDay(p.day)} (${p.serial}): ${sizeText(p)}</title></rect>`);
-	});
-	const width = LEFT + PLOT + RIGHT, height = TOP + HEIGHT + BOTTOM;
-	return `<svg class="size" viewBox="0 0 ${width} ${height}" ` +
-	    `width="${width}" height="${height}" role="img" aria-label="TLDs ` +
-	    `in the root by kind, ${isoDay(first)}` +
-	    `${end - 1 === first ? "" : ` to ${isoDay(end - 1)}`}; ` +
-	    `latest ${sizeText(last)}" xmlns="http://www.w3.org/2000/svg">\n` +
-	    `${out.join("\n")}\n</svg>`;
+		return all.some((p) => p.kinds[k] > 0) ? [{ want: y(mid) + 4,
+		    slot: `s${ki + 1}`,
+		    text: `${thousands(last.kinds[k])} ${KIND_NAMES[k]}` }] : [];
+	}));
+	hits(f, pts.map((p) => p.day), (i) =>
+	    `${isoDay(pts[i].day)} (${pts[i].serial}): ${sizeText(pts[i])}`);
+	return svg(f, "size", `TLDs in the root by type, ${span(f)}; ` +
+	    `latest ${sizeText(last)}`);
 }
-
-/* The categorical colours, light and dark, checked for colour blindness. */
-export const SIZE_STYLE = `
-svg.size { max-width: 100%; height: auto; display: block; }
-svg.size .tick, svg.size .name { font: 10px system-ui, sans-serif;
-  fill: var(--dim); }
-svg.size .name { fill: var(--fg); }
-svg.size .grid { stroke: var(--line); stroke-width: 1; }
-svg.size .s1 { fill: var(--s1); } svg.size .s2 { fill: var(--s2); }
-svg.size .s3 { fill: var(--s3); } svg.size .s4 { fill: var(--s4); }
-svg.size .hit { fill: transparent; }
-svg.size .hit:hover { fill: var(--fg); fill-opacity: 0.08; }
-`;

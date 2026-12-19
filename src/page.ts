@@ -28,7 +28,10 @@
 
 import { type Coverage, coverageText, isoDay, runText, strip, STRIP_STYLE }
     from "./coverage.ts";
-import { type SizePoint, SIZE_STYLE, sizeChart, sizeText } from "./size.ts";
+import { type SizePoint, sizeChart, sizeText } from "./size.ts";
+import { CHART_STYLE } from "./chart.ts";
+import { mixChart, mixName, type SignPoint, seen, shareChart, shareText,
+    signSentence } from "./signing.ts";
 import { type Line } from "./diff.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow } from "./store.ts";
@@ -56,6 +59,7 @@ export interface PageData {
 	changes: Map<number, ChangeRow>;
 	coverage: Coverage;
 	size: SizePoint[];
+	signing: SignPoint[];
 	now: number;
 }
 
@@ -87,16 +91,19 @@ const STYLE = `
 :root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fdfdfb;
   --dim: #6b6b70; --line: #ddd; --bad: #b3261e; --gap: #f4c7c3;
   --h1: #9ec5e8; --h2: #3d85c6; --h3: #1c4587;
-  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; }
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600;
+  --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2; --s8: #ec4647; }
 @media (prefers-color-scheme: dark) { :root { --fg: #e8e8ea;
   --bg: #161618; --dim: #9a9aa0; --line: #333; --bad: #f2b8b5;
   --gap: #6e2a25; --h1: #2c4a66; --h2: #4f8fca; --h3: #a8cdf0;
-  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; } }
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05;
+  --s5: #e24d8b; --s6: #0aac23; --s7: #9887ef; --s8: #eb6263; } }
 body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg);
   background: var(--bg); max-width: 60rem; margin: 2rem auto;
   padding: 0 1rem; }
 h1 { font-size: 1.6rem; margin-bottom: 0.2rem; }
 h2 { font-size: 1.15rem; margin-top: 2rem; }
+h3 { font-size: 1rem; margin: 1rem 0 0.3rem; font-weight: 600; }
 p.lede { color: var(--dim); margin-top: 0; }
 table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { text-align: left; padding: 0.3rem 0.6rem 0.3rem 0;
@@ -107,7 +114,7 @@ td.num { font-variant-numeric: tabular-nums; }
 summary { cursor: pointer; margin: 1rem 0 0.5rem; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
-${STRIP_STYLE}${SIZE_STYLE}`;
+${STRIP_STYLE}${CHART_STYLE}`;
 
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "jabley@strandkip.nl";
@@ -188,6 +195,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "the server sent them, each after its two-octet length, as on " +
 	    "the wire.", "", "## Size of the root", "", sizeSentence(d.size),
 	    "", `Day by day, as text: ${SITE}/size.txt`, "",
+	    "## DNSSEC", "", signSentence(d.signing), "",
+	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
 	    "## Coverage", "", coverageText(d.coverage), "",
 	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
 	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
@@ -297,6 +306,18 @@ ${sizeChart(d.size)}
 <p class="dim">By the types in IANA's root zone database: country code,
 generic, special use (arpa) and test. Hover over the chart for a day's
 numbers.</p>
+
+<h2>DNSSEC</h2>
+<p>${esc(signSentence(d.signing))} <a href="/dnssec.txt">Day by
+day</a>.</p>
+${shareChart(d.signing)}
+<p class="dim">Above, the share of TLDs with a DS. Below, how many have
+a DS of each algorithm, then of each digest type; a TLD rolling from one
+to another counts under both.</p>
+<h3>Algorithms</h3>
+${mixChart(d.signing, "algorithms")}
+<h3>Digest types</h3>
+${mixChart(d.signing, "digests")}
 
 <h2>Coverage</h2>
 <p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
@@ -512,6 +533,27 @@ export function sizeTextPage(size: SizePoint[]): string {
 	    String(p.total), String(p.kinds.cc), String(p.kinds.generic),
 	    String(p.kinds.special), String(p.kinds.test), String(p.idn)])),
 	    ""].join("\n");
+}
+
+/* Every day's DNSSEC numbers, as text: the charts' table. */
+export function signTextPage(points: SignPoint[]): string {
+	const algs = seen(points, "algorithms");
+	const digs = seen(points, "digests");
+	const head = ["Day", "Serial", "TLDs", "With a DS",
+	    ...algs.map((a) => `${mixName("algorithms", a)} (${a})`),
+	    ...digs.map((g) => `${mixName("digests", g)} (${g})`)];
+	return ["# DNSSEC in the root zone, day by day", "",
+	    "How many TLDs had a DS in the root zone, and how many had a DS " +
+	    "of each algorithm and of each digest type, from each day's last " +
+	    "revision in the archive. A TLD with DS records of two algorithms " +
+	    "or digest types counts under both.", "",
+	    mdRow(head), mdRow(head.map(() => "---")),
+	    ...points.map((p) => mdRow([isoDay(p.day), String(p.serial),
+	    String(p.tlds), String(p.signed),
+	    ...algs.map((a) => String(p.algorithms[a] ?? 0)),
+	    ...digs.map((g) => String(p.digests[g] ?? 0))])),
+	    "", points.length === 0 ? "Nothing worked out yet." :
+	    `Newest: ${shareText(points[points.length - 1])}.`, ""].join("\n");
 }
 
 export function coverageTextPage(c: Coverage): string {
