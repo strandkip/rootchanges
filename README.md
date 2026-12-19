@@ -31,14 +31,22 @@ is, mercifully, not written in awk.
   DNS messages of a transfer, each after its two-octet length. A
   revision that fails its checks is kept too, apart, and listed on the
   front page as a problem.
+- **Says what changed** in each checked revision since the one before:
+  one line per delegation that changed (TLDs added or removed, name
+  servers, glue, DS) and one for the apex (keys, SOA fields, the root
+  servers, ZONEMD). Signatures, NSEC and the serial change every time,
+  and are counted rather than listed. The first revision in the
+  archive is a baseline, not twenty thousand additions.
 
-The front page lists the newest revisions, with links to download
-them, how each server last answered, and recent problems. `/llms.txt`
-says the same as Markdown text, for robots and agents.
+The front page lists the newest revisions, how each server last
+answered, and recent problems. `/llms.txt` says the same as Markdown
+text, for robots and agents. Each revision has a page, `/SERIAL`, its
+text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.
+The Atom feed `/feed` has every revision's summary, and
+`/tld/NAME/feed` one TLD's changes.
 
-What comes next, in order: what changed in each revision, and an Atom
-feed of it; pictures; back-filling from older archives; webhooks; an
-MCP interface. The design and its reasons are in
+What comes next, in order: pictures; back-filling from older archives;
+webhooks; an MCP interface. The design and its reasons are in
 [docs/decisions/0002-design.md](docs/decisions/0002-design.md).
 
 E and F are not expected to answer: their addresses are on Cloudflare's

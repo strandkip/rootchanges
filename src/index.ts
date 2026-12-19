@@ -20,16 +20,20 @@
  */
 
 /*
- * The Worker: a cron trigger polls every fifteen minutes; the front
- * page, its text form for robots, and the archive's files are served
- * from fetch().
+ * The Worker: a cron trigger polls every fifteen minutes, and then
+ * works out what changed in anything new; the front page, each
+ * revision's page, the feeds, their text forms for robots, and the
+ * archive's files are served from fetch().
  */
 
 import { workersNet } from "./net.ts";
-import { CSP, frontPage, textPage } from "./page.ts";
+import { derive } from "./derive.ts";
+import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
+import { CSP, frontPage, type RevisionData, revisionPage, revisionText,
+    textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
-import { CloudStore } from "./store.ts";
+import { CloudStore, diffKey, type Row } from "./store.ts";
 
 interface Env {
 	DB: D1Database;
@@ -39,6 +43,24 @@ interface Env {
 const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
     "quarantine)/[0-9]+(?:-[0-9a-f]{16}|-[0-9a-f]{64})?" +
     "\\.(?:zone|axfr)\\.gz)$");
+
+/* A revision's page, its text, and its full diff. */
+const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff)?$/;
+
+/* One TLD's feed: a label as the root zone has them, lower case. */
+const TLD_FEED = /^\/tld\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/feed$/;
+
+function page(r: Row) {
+	return { serial: r.serial, kind: r.kind, source: r.source,
+	    fetchedAt: r.fetched_at, size: r.size, verified: r.verified === 1,
+	    detail: r.detail, object: r.object, quarantined: r.quarantined === 1,
+	    sha256: r.sha256 };
+}
+
+function notFound(): Response {
+	return new Response("Not found\n", { status: 404,
+	    headers: headers("text/plain; charset=utf-8") });
+}
 
 function headers(type: string): Headers {
 	return new Headers({
@@ -62,24 +84,65 @@ export default {
 				store.revisions(50), store.problems(10), store.history(),
 				store.count(),
 			]);
+			const changes = await store.changesFor([...new Set(
+			    revisions.map((r) => r.serial))]);
 			const text = url.pathname === "/llms.txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");
 			h.set("cache-control", "max-age=60");
 			const data = {
-				revisions: revisions.map((r) => ({ serial: r.serial,
-				    kind: r.kind, source: r.source, fetchedAt: r.fetched_at,
-				    size: r.size, verified: r.verified === 1,
-				    detail: r.detail, object: r.object,
-				    quarantined: r.quarantined === 1 })),
+				revisions: revisions.map(page),
 				count,
 				servers: SERVERS.map((server) => ({ server,
 				    h: hist.get(server.address) })),
-				problems, now: Date.now(),
+				problems, changes, now: Date.now(),
 			};
 			return new Response(req.method === "HEAD" ? null : text ?
 			    textPage(data) : frontPage(data),
 			    { headers: h });
+		}
+		const rv = REVISION.exec(url.pathname);
+		if (rv !== null) {
+			const serial = Number(rv[1]);
+			if (rv[2] === ".diff") {
+				const o = await store.object(diffKey(serial));
+				if (o === null)
+					return notFound();
+				const h = headers("text/plain; charset=utf-8");
+				h.set("cache-control", "max-age=3600");
+				return new Response(req.method === "HEAD" ? null :
+				    o.body.pipeThrough(new DecompressionStream("gzip")),
+				    { headers: h });
+			}
+			const copies = await store.copies(serial);
+			if (copies.length === 0)
+				return notFound();
+			const [changes, lines, near] = await Promise.all([
+				store.changes(serial), store.lines(serial),
+				store.neighbours(serial),
+			]);
+			const d: RevisionData = { serial, copies: copies.map(page),
+			    changes, lines, older: near.older, newer: near.newer };
+			const text = rv[2] === ".txt";
+			const h = headers(text ? "text/plain; charset=utf-8" :
+			    "text/html; charset=utf-8");
+			h.set("cache-control", "max-age=60");
+			return new Response(req.method === "HEAD" ? null : text ?
+			    revisionText(d) : revisionPage(d), { headers: h });
+		}
+		if (url.pathname === "/feed") {
+			const h = headers("application/atom+xml; charset=utf-8");
+			h.set("cache-control", "max-age=300");
+			return new Response(req.method === "HEAD" ? null :
+			    revisionsFeed(await store.recentChanges(FEED_ENTRIES)),
+			    { headers: h });
+		}
+		const tf = TLD_FEED.exec(url.pathname);
+		if (tf !== null) {
+			const h = headers("application/atom+xml; charset=utf-8");
+			h.set("cache-control", "max-age=300");
+			return new Response(req.method === "HEAD" ? null : tldFeed(tf[1],
+			    await store.tldLines(tf[1], FEED_ENTRIES)), { headers: h });
 		}
 		const m = OBJECT.exec(url.pathname);
 		if (m !== null) {
@@ -104,7 +167,8 @@ export default {
 
 	async scheduled(_c: ScheduledController, env: Env,
 	    ctx: ExecutionContext): Promise<void> {
-		ctx.waitUntil(poll(workersNet, new CloudStore(env.DB, env.ARCHIVE),
-		    Date.now()).then(() => {}));
+		const store = new CloudStore(env.DB, env.ARCHIVE);
+		ctx.waitUntil(poll(workersNet, store, Date.now())
+		    .then(() => derive(store, Date.now())).then(() => {}));
 	},
 };

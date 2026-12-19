@@ -1,0 +1,102 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/* The Atom feeds, and each revision's page. */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { revisionsFeed, tldFeed, xml } from "../src/feed.ts";
+import { revisionPage, revisionText, type RevisionData } from "../src/page.ts";
+import { type ChangeRow } from "../src/store.ts";
+
+const row: ChangeRow = {
+	serial: 2026121901, previous: 2026121900,
+	fetched_at: Date.UTC(2026, 11, 19, 12, 3, 4, 567),
+	computed_at: 0, tlds: 1442, changed: 1, apex: 0, added: 40,
+	removed: 39, rrsig_added: 30, rrsig_removed: 30, nsec_added: 2,
+	nsec_removed: 2, summary: "Root zone 2026121901 <&> \u0001 changed\n",
+	error: null,
+};
+
+test("The feed has one entry per revision, escaped", () => {
+	const f = revisionsFeed([row, { ...row, serial: 2026121900,
+	    previous: null, fetched_at: 0 }]);
+	assert.match(f, /^<\?xml version="1.0" encoding="utf-8"\?>\n<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
+	assert.match(f, /<id>https:\/\/rootchanges.strandkip.nl\/feed<\/id>/);
+	assert.match(f, /<updated>2026-12-19T12:03:04Z<\/updated>\n<author>/);
+	assert.equal((f.match(/<entry>/g) ?? []).length, 2);
+	assert.match(f, /<title>Root zone 2026121901: 1 delegation changed<\/title>/);
+	assert.match(f, /<title>Root zone 2026121900: the first in the archive<\/title>/);
+	assert.match(f, /<content type="text">Root zone 2026121901 &lt;&amp;&gt; \uFFFD changed\n<\/content>/);
+	assert.ok(!/[\u0000-\u0008]/.test(f));
+	assert.match(revisionsFeed([]), /<updated>1970-01-01T00:00:00Z<\/updated>/);
+});
+
+test("A TLD's feed has its own lines", () => {
+	const f = tldFeed("xn--p1ai", [{ serial: 2026121901,
+	    text: "NS a.example removed.", fetched_at: 0 }]);
+	assert.match(f, /<id>https:\/\/rootchanges.strandkip.nl\/tld\/xn--p1ai\/feed<\/id>/);
+	assert.match(f, /<title>Root zone changes for xn--p1ai<\/title>/);
+	assert.match(f, /<id>https:\/\/rootchanges.strandkip.nl\/2026121901#xn--p1ai<\/id>/);
+	assert.match(f, /<content type="text">xn--p1ai: NS a.example removed \(root zone 2026121901\).<\/content>/);
+	assert.equal(xml("\"'\t\n"), "&quot;'\t\n");
+});
+
+const copy = { serial: 2026121901, kind: "axfr", source: "AXFR from " +
+    "lax.xfr.dns.icann.org (192.0.32.132)", fetchedAt: 0, size: 1,
+    verified: true, detail: "", object: "zones/2026/2026121901.axfr.gz",
+    quarantined: false, sha256: "ab".repeat(32) };
+const data: RevisionData = { serial: 2026121901, copies: [copy],
+    changes: row, lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
+    { tld: "example", text: "<b>DS</b> removed." }], older: 2026121900,
+    newer: null };
+
+test("A revision's page lists its changes, its neighbours and its files", () => {
+	const p = revisionPage(data);
+	assert.match(p, /<h1>Root zone 2026121901: 1 delegation changed<\/h1>/);
+	assert.match(p, /<a href="\/2026121900">&larr; 2026121900<\/a>/);
+	assert.ok(!/&rarr;/.test(p));
+	assert.match(p, /<td>root apex<\/td><td>SOA refresh 1800 to 3600.<\/td>/);
+	assert.match(p, /&lt;b&gt;DS&lt;\/b&gt; removed/);
+	assert.match(p, /<a href="\/2026121901.diff">The full diff<\/a>/);
+	assert.match(p, /<a href="\/zones\/2026\/2026121901.axfr.gz">AXFR<\/a>/);
+	assert.match(p, /In all, 40 records were added and 39 removed, among them 30 and 30 RRSIGs and 2 and 2 NSECs\./);
+	assert.ok(!/<script/i.test(p));
+	const t = revisionText(data);
+	assert.match(t, /^Root zone 2026121901 <&> \u0001 changed\n\nIn all,/);
+	assert.match(t, /https:\/\/rootchanges.strandkip.nl\/2026121901.diff/);
+});
+
+test("A revision's page says when there is nothing to show yet", () => {
+	const none = { ...data, changes: null, lines: [] };
+	assert.match(revisionPage(none), /has not been worked out yet/);
+	assert.match(revisionPage({ ...none, copies: [{ ...copy,
+	    quarantined: true, detail: "ZONEMD <mismatch>" }] }),
+	    /Every copy of this revision failed its checks[\s\S]*failed its checks<\/span>: ZONEMD &lt;mismatch&gt;/);
+	const err = { ...data, lines: [], changes: { ...row, error: "line 7: bad" } };
+	assert.match(revisionPage(err), /could not be worked out: line 7: bad/);
+	assert.ok(!/full diff/.test(revisionPage(err)));
+	const quiet = { ...data, lines: [] };
+	assert.match(revisionPage(quiet), /Nothing but signatures changed since 2026121900/);
+	const first = { ...data, lines: [], changes: { ...row, previous: null } };
+	assert.match(revisionPage(first), /The first revision in the archive, with 1,442 TLDs/);
+	assert.ok(!/full diff/.test(revisionPage(first)));
+});

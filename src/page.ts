@@ -26,7 +26,12 @@
  * at /llms.txt, for robots.
  */
 
+import { type Line } from "./diff.ts";
 import { type History, type Server } from "./servers.ts";
+import { type ChangeRow } from "./store.ts";
+import { SITE, thousands, title, when, where } from "./summary.ts";
+
+export { SITE, when };
 
 export interface PageRevision {
 	serial: number;
@@ -45,7 +50,18 @@ export interface PageData {
 	count: number;
 	servers: { server: Server; h: History | undefined }[];
 	problems: { at: number; text: string }[];
+	changes: Map<number, ChangeRow>;
 	now: number;
+}
+
+/* What a revision's page shows. */
+export interface RevisionData {
+	serial: number;
+	copies: (PageRevision & { sha256: string })[];
+	changes: ChangeRow | null;
+	lines: Line[];
+	older: number | null;
+	newer: number | null;
 }
 
 export const CSP = "default-src 'none'; style-src 'unsafe-inline'; " +
@@ -55,11 +71,6 @@ export const CSP = "default-src 'none'; style-src 'unsafe-inline'; " +
 export function esc(s: string): string {
 	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
 	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
-
-export function when(ms: number): string {
-	return new Date(ms).toISOString().replace("T", " ").slice(0, 16) +
-	    " UTC";
 }
 
 function size(n: number): string {
@@ -92,14 +103,22 @@ a { color: inherit; }
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "jabley@strandkip.nl";
 const REPO = "https://github.com/strandkip/rootchanges";
-/* Fixed, not taken from the request, so no Host header can change it. */
-export const SITE = "https://rootchanges.strandkip.nl";
 const ZONE_URL = "https://www.internic.net/domain/root.zone";
 
 const EF = "E and F are not expected to answer: their addresses are " +
     "on Cloudflare's edge, where a Cloudflare Worker such as this cannot " +
     "reach them, because Cloudflare provides additional infrastructure " +
     "that supports them. E is run by NASA, F by ISC.";
+
+/* What changed in a revision, briefly: its title without the serial. */
+export function changedText(c: ChangeRow | null | undefined): string {
+	if (c === null || c === undefined)
+		return "not worked out yet";
+	if (c.error !== null)
+		return "could not be worked out";
+	return title({ serial: c.serial, previous: c.previous,
+	    changed: c.changed, apex: c.apex === 1 }).replace(/^[^:]*: /, "");
+}
 
 function checked(r: PageRevision): string {
 	return r.quarantined ? "failed its checks" :
@@ -135,15 +154,23 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "DNSSEC signatures over it, and keeps it, byte for byte, for " +
 	    `good. ${d.count} revision${d.count === 1 ? "" : "s"} so far.`, "",
 	    `The same as HTML, for people: ${SITE}/`, "",
+	    "Each revision's page says what changed in it: " +
+	    `${SITE}/SERIAL as HTML, ${SITE}/SERIAL.txt as text, and ` +
+	    `${SITE}/SERIAL.diff for every record added or removed. ` +
+	    `Atom feeds: ${SITE}/feed for every revision, and ` +
+	    `${SITE}/tld/NAME/feed for one TLD's changes.`, "",
 	    "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
 	else {
-		l.push(mdRow(["Serial", "Fetched", "Checked", "From", "Octets",
-		    "File"]), mdRow(["---", "---", "---", "---", "---", "---"]));
+		l.push(mdRow(["Serial", "Fetched", "Checked", "Changes", "From",
+		    "Octets", "Page", "File"]),
+		    mdRow(["---", "---", "---", "---", "---", "---", "---", "---"]));
 		for (const r of d.revisions)
 			l.push(mdRow([String(r.serial), when(r.fetchedAt),
-			    checked(r), r.source, String(r.size),
+			    checked(r), r.quarantined ? "" :
+			    changedText(d.changes.get(r.serial)), r.source,
+			    String(r.size), `${SITE}/${r.serial}.txt`,
 			    `${SITE}/${r.object}`]));
 		l.push("");
 	}
@@ -191,12 +218,13 @@ export function lastAnswered(servers: PageData["servers"]):
 
 export function frontPage(d: PageData, contact = CONTACT): string {
 	const revs = d.revisions.map((r) => `<tr>
-<td class="num"><a href="/${esc(r.object)}">${r.serial}</a></td>
+<td class="num"><a href="/${r.serial}">${r.serial}</a></td>
 <td>${when(r.fetchedAt)}</td>
 <td>${r.quarantined ? `<span class="bad">${checked(r)}</span>` :
 	    r.verified ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
+<td>${r.quarantined ? "" : esc(changedText(d.changes.get(r.serial)))}</td>
 <td>${esc(r.source)}</td>
-<td class="num">${size(r.size)}</td>
+<td class="num"><a href="/${esc(r.object)}">${size(r.size)}</a></td>
 </tr>`).join("\n");
 	const row = ({ server: s, h }: PageData["servers"][number]) => {
 		const st = serverState(h);
@@ -222,6 +250,7 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>rootchanges</title>
 <link rel="alternate" type="text/plain" href="/llms.txt">
+<link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
 <style>${STYLE}</style>
 </head>
 <body>
@@ -233,16 +262,20 @@ published, and in time what changed in each.</p>
 servers for the root zone's serial. When a new one appears it fetches
 the zone, from <a href="https://www.internic.net/domain/root.zone">the
 file IANA publishes</a> or by zone transfer, checks its ZONEMD and the
-DNSSEC signatures over it, and keeps it, byte for byte, for good.
-${d.count} revision${d.count === 1 ? "" : "s"} so far. Pictures of how
-the root has changed, and summaries of each revision, are to come.</p>
+DNSSEC signatures over it, keeps it, byte for byte, for good, and
+works out what changed since the revision before.
+${d.count} revision${d.count === 1 ? "" : "s"} so far. Follow along
+with the <a href="/feed">Atom feed</a>, or one TLD's at
+<code>/tld/NAME/feed</code>. Pictures of how the root has changed are
+to come.</p>
 
 <h2>Newest revisions</h2>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
-<tr><th>Serial</th><th>Fetched</th><th>Checked</th><th>From</th><th>Size</th></tr>
+<tr><th>Serial</th><th>Fetched</th><th>Checked</th><th>Changes</th><th>From</th><th>File</th></tr>
 ${revs}
 </table>`}
-<p class="dim">Each file is gzipped. A zone file is as IANA served it;
+<p class="dim">Each serial links to what changed in it, and each size
+to its file. Each file is gzipped. A zone file is as IANA served it;
 an AXFR is the DNS messages as the server sent them, each after its
 two-octet length, as on the wire.</p>
 
@@ -265,15 +298,131 @@ ${d.servers.map(row).join("\n")}
 <h2>Recent problems</h2>
 ${problems}
 
-<footer>
+${footer(contact, "/llms.txt")}
+</body>
+</html>
+`;
+}
+
+function footer(contact: string, text: string): string {
+	return `<footer>
 <p>The root zone is published by IANA; this is not an IANA or ICANN
 service. Source and design:
 <a href="${REPO}">github.com/strandkip/rootchanges</a>. Problems or
 suggestions: <a href="${REPO}/issues">an issue</a>${contact === "" ? "" :
 	    `, or e-mail <a href="mailto:${esc(contact)}">${esc(contact)}</a>`}.
-For robots, the same as text: <a href="/llms.txt">llms.txt</a>.</p>
-</footer>
+For robots, the same as text: <a href="${esc(text)}">${esc(text.slice(1))}</a>.</p>
+</footer>`;
+}
+
+/* The counts kept out of the summary, in a sentence. */
+function churn(c: ChangeRow): string {
+	return `In all, ${thousands(c.added)} record` +
+	    `${c.added === 1 ? " was" : "s were"} added and ` +
+	    `${thousands(c.removed)} removed, among them ` +
+	    `${thousands(c.rrsig_added)} and ${thousands(c.rrsig_removed)} ` +
+	    `RRSIGs and ${thousands(c.nsec_added)} and ` +
+	    `${thousands(c.nsec_removed)} NSECs.`;
+}
+
+/* What a revision's page says about its changes, as text. */
+function changesProse(d: RevisionData): string {
+	const c = d.changes;
+	if (c === null)
+		return d.copies.some((r) => !r.quarantined) ?
+		    "What changed has not been worked out yet; it will be " +
+		    "within fifteen minutes." :
+		    "Every copy of this revision failed its checks, so " +
+		    "nothing is worked out from it.";
+	if (c.error !== null)
+		return `What changed could not be worked out: ${c.error}`;
+	if (c.previous === null)
+		return "The first revision in the archive, with " +
+		    `${thousands(c.tlds)} TLDs: nothing to compare it with.`;
+	if (d.lines.length === 0)
+		return `Nothing but signatures changed since ${c.previous}. ` +
+		    churn(c);
+	return "";
+}
+
+export function revisionPage(d: RevisionData, contact = CONTACT): string {
+	const c = d.changes;
+	const nav = [d.older === null ? "" :
+	    `<a href="/${d.older}">&larr; ${d.older}</a>`,
+	    d.newer === null ? "" : `<a href="/${d.newer}">${d.newer} &rarr;</a>`]
+	    .filter((x) => x !== "").join(" &middot; ");
+	const prose = changesProse(d);
+	const lines = d.lines.length === 0 ? "" : `<table>
+<tr><th>Where</th><th>What changed</th></tr>
+${d.lines.map((l) => `<tr><td>${esc(where(l.tld))}</td><td>${esc(l.text)}</td></tr>`).join("\n")}
+</table>
+<p class="dim">${esc(c === null ? "" : churn(c))}</p>`;
+	const full = c !== null && c.error === null && c.previous !== null ?
+	    `<p><a href="/${d.serial}.diff">The full diff</a>: every record
+added or removed, as text.</p>` : "";
+	const copies = d.copies.map((r) => `<tr>
+<td><a href="/${esc(r.object)}">${r.kind === "axfr" ? "AXFR" : "zone file"}</a></td>
+<td>${when(r.fetchedAt)}</td>
+<td>${esc(r.source)}</td>
+<td>${r.quarantined ? `<span class="bad">failed its checks</span>: ${esc(r.detail)}` :
+	    r.verified ? "ZONEMD and DNSSEC" : '<span class="dim">unchecked</span>'}</td>
+<td class="num">${size(r.size)}</td>
+</tr>`).join("\n");
+	const heading = c !== null && c.error === null ? title({
+	    serial: c.serial, previous: c.previous, changed: c.changed,
+	    apex: c.apex === 1 }) : `Root zone ${d.serial}`;
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(heading)} - rootchanges</title>
+<link rel="alternate" type="text/plain" href="/${d.serial}.txt">
+<link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
+<style>${STYLE}</style>
+</head>
+<body>
+<p class="dim"><a href="/">rootchanges</a>${nav === "" ? "" : ` &middot; ${nav}`}</p>
+<h1>${esc(heading)}</h1>
+
+<h2>${c !== null && c.previous !== null && c.error === null ?
+	    `What changed since <a href="/${c.previous}">${c.previous}</a>` :
+	    "What changed"}</h2>
+${prose === "" ? "" : `<p>${esc(prose)}</p>`}
+${lines}
+${full}
+
+<h2>Files</h2>
+<table>
+<tr><th>File</th><th>Fetched</th><th>From</th><th>Checked</th><th>Size</th></tr>
+${copies}
+</table>
+<p class="dim">Each file is gzipped, and is the revision as it was
+received.</p>
+
+${footer(contact, `/${d.serial}.txt`)}
 </body>
 </html>
 `;
+}
+
+/* The same as text: the summary, or what stands in for it. */
+export function revisionText(d: RevisionData): string {
+	const c = d.changes;
+	const l: string[] = [];
+	if (c !== null && c.error === null)
+		l.push(c.summary.replace(/\n$/, ""));
+	else
+		l.push(`Root zone ${d.serial}`, "", changesProse(d));
+	if (c !== null && c.error === null && c.previous !== null) {
+		if (d.lines.length > 0)
+			l.push("", churn(c));
+		l.push("", `Every record added or removed: ${SITE}/${d.serial}.diff`);
+	}
+	l.push("", "Files, each gzipped:");
+	for (const r of d.copies)
+		l.push(`  ${SITE}/${r.object} (${r.kind}, from ${r.source}, ` +
+		    `${r.quarantined ? "failed its checks" : r.verified ?
+		    "ZONEMD and DNSSEC checked" : "unchecked"})`);
+	return l.join("\n") + "\n";
 }

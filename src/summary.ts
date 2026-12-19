@@ -1,0 +1,111 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/*
+ * The text summary of a revision: a heading, one line per delegation
+ * that changed, and a footing. The first revision of the archive is a
+ * baseline in one line, never twenty thousand additions, and a
+ * revision that changed only signatures says so in one line too.
+ */
+
+import { type Line } from "./diff.ts";
+
+export const SITE = "https://rootchanges.strandkip.nl";
+
+export interface Changes {
+	serial: number;
+	previous: number | null;	/* null for a baseline */
+	fetchedAt: number;
+	tlds: number;
+	lines: Line[];
+	rrsig: { added: number; removed: number };
+	nsec: { added: number; removed: number };
+}
+
+export function when(ms: number): string {
+	return new Date(ms).toISOString().replace("T", " ").slice(0, 16) +
+	    " UTC";
+}
+
+/* 1442 as 1,442. */
+export function thousands(n: number): string {
+	return String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+}
+
+/* The name a line goes under: the TLD, or the apex. */
+export function where(tld: string): string {
+	return tld === "." ? "root apex" : tld;
+}
+
+/* One line standing alone, for a feed or a chat message. */
+export function lineText(l: Line, serial: number): string {
+	return `${where(l.tld)}: ${l.text.replace(/\.$/, "")} ` +
+	    `(root zone ${serial}).`;
+}
+
+export function delegationsChanged(c: Changes): number {
+	return c.lines.filter((l) => l.tld !== ".").length;
+}
+
+/* What a revision's title needs, as worked out or as kept in D1. */
+export interface Headline {
+	serial: number;
+	previous: number | null;
+	changed: number;	/* delegations changed */
+	apex: boolean;
+}
+
+export function headline(c: Changes): Headline {
+	return { serial: c.serial, previous: c.previous,
+	    changed: delegationsChanged(c), apex: c.lines.some((l) =>
+	    l.tld === ".") };
+}
+
+/* A one-line title, for a feed entry or a page. */
+export function title(h: Headline): string {
+	if (h.previous === null)
+		return `Root zone ${h.serial}: the first in the archive`;
+	if (h.changed === 0 && !h.apex)
+		return `Root zone ${h.serial}: signatures only`;
+	const parts: string[] = [];
+	if (h.changed > 0)
+		parts.push(`${thousands(h.changed)} delegation` +
+		    `${h.changed === 1 ? "" : "s"} changed`);
+	if (h.apex)
+		parts.push("the apex changed");
+	return `Root zone ${h.serial}: ${parts.join(", ")}`;
+}
+
+export function summaryText(c: Changes): string {
+	const link = `${SITE}/${c.serial}`;
+	const head = `Root zone ${c.serial} (fetched ${when(c.fetchedAt)}, ` +
+	    "ZONEMD and DNSSEC checked)";
+	if (c.previous === null)
+		return `${head}: the first in the archive, with ` +
+		    `${thousands(c.tlds)} TLDs. ${link}\n`;
+	if (c.lines.length === 0)
+		return `${head}: signatures only since ${c.previous}. ${link}\n`;
+	const n = delegationsChanged(c);
+	return `${head}, changes since ${c.previous}:\n\n` +
+	    c.lines.map((l) => `  ${where(l.tld)}: ${l.text}\n`).join("") +
+	    `\n${thousands(n)} delegation${n === 1 ? "" : "s"} changed; ` +
+	    `${thousands(c.tlds)} TLDs. ${link}\n`;
+}

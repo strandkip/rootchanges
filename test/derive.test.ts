@@ -1,0 +1,163 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/* Working out what changed, from the archive, and saying it. */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { derive, type Derived, type DeriveStore, type Kept, loadZone }
+    from "../src/derive.ts";
+import { lineText, summaryText, thousands, title } from "../src/summary.ts";
+import { WireError } from "../src/wire.ts";
+import { parseZone } from "../src/zone.ts";
+import { baseZone, enc, message, NOW } from "./helpers.ts";
+
+class Archive implements DeriveStore {
+	kept: (Kept & { verified: boolean; bytes: Uint8Array | null })[] = [];
+	derived = new Map<number, Derived>();
+	problems: string[] = [];
+
+	async pending(limit: number): Promise<Kept[]> {
+		return this.kept.filter((k) => k.verified &&
+		    !this.derived.has(k.serial)).sort((a, b) => a.serial - b.serial)
+		    .slice(0, limit);
+	}
+	async before(serial: number): Promise<Kept | null> {
+		const older = this.kept.filter((k) => k.verified &&
+		    k.serial < serial).sort((a, b) => b.serial - a.serial);
+		return older[0] ?? null;
+	}
+	async read(object: string): Promise<Uint8Array | null> {
+		return this.kept.find((k) => k.object === object)?.bytes ?? null;
+	}
+	async saveDerived(d: Derived): Promise<void> {
+		this.derived.set(d.changes.serial, d);
+	}
+	async problem(_at: number, text: string): Promise<void> {
+		this.problems.push(text);
+	}
+	add(serial: number, kind: string, bytes: Uint8Array | null,
+	    verified = true): void {
+		this.kept.push({ serial, kind, object: `${serial}.${kind}`,
+		    fetchedAt: NOW, verified, bytes });
+	}
+}
+
+/* An AXFR as kept: each message after its two-octet length. */
+function axfr(text: string, id = 7): Uint8Array {
+	const rrs = parseZone(text);
+	const soa = rrs.find((r) => r.type === 6)!;
+	const rest = rrs.filter((r) => r !== soa);
+	const msgs = [message(id, 0x8400, [soa, ...rest.slice(0, 3)]),
+	    message(id, 0x8400, [...rest.slice(3), soa])];
+	const out: number[] = [];
+	for (const m of msgs)
+		out.push(m.length >> 8, m.length & 0xff, ...m);
+	return Uint8Array.from(out);
+}
+
+test("AXFRs as kept read back as the zone", () => {
+	const text = baseZone(2026121900);
+	const rrs = loadZone("axfr", axfr(text));
+	assert.equal(rrs.length, parseZone(text).length);
+	assert.throws(() => loadZone("axfr", axfr(text).slice(0, -3)),
+	    WireError);
+	assert.throws(() => loadZone("axfr", new Uint8Array(0)), WireError);
+	assert.throws(() => loadZone("tape", new Uint8Array(0)), /unknown/);
+});
+
+test("The first revision is a baseline, the next says what changed", async () => {
+	const a = new Archive();
+	a.add(2026121900, "zone", enc(baseZone(2026121900)));
+	a.add(2026121901, "axfr", axfr(baseZone(2026121901,
+	    "new.\t172800\tIN\tNS\tns1.example.")));
+	a.add(2026121902, "zone", enc(baseZone(2026121902)), false);
+	assert.equal(await derive(a, NOW, 1), 1);
+	const first = a.derived.get(2026121900)!;
+	assert.equal(first.changes.previous, null);
+	assert.deepEqual(first.changes.lines, []);
+	assert.equal(first.added, 0);
+	assert.equal(first.full, null);
+	assert.match(first.summary, /: the first in the archive, with 2 TLDs\. https:\/\/rootchanges\.strandkip\.nl\/2026121900\n$/);
+	assert.equal(await derive(a, NOW), 1);
+	const second = a.derived.get(2026121901)!;
+	assert.equal(second.changes.previous, 2026121900);
+	assert.deepEqual(second.changes.lines, [{ tld: "new",
+	    text: "TLD added: NS ns1.example; unsigned." }]);
+	assert.match(second.full!, /^\+new\.\t172800\tIN\tNS\tns1\.example\.$/m);
+	assert.equal(second.added, 2);
+	assert.equal(second.removed, 1);
+	/* Nothing left: the unchecked revision is never worked out. */
+	assert.equal(await derive(a, NOW), 0);
+	assert.deepEqual(a.problems, []);
+});
+
+test("A revision that cannot be read is noted, and saved only if it never will be", async () => {
+	const a = new Archive();
+	a.add(1, "zone", enc("this is not a zone\n"));
+	a.add(2, "zone", null);
+	assert.equal(await derive(a, NOW), 2);
+	assert.match(a.derived.get(1)!.error!, /line 1/);
+	assert.equal(a.derived.has(2), false);
+	assert.equal(a.problems.length, 2);
+	assert.match(a.problems[1], /could not work out what changed in 2: 2\.zone is missing/);
+});
+
+const changes = {
+	serial: 2026121901, previous: 2026121900, fetchedAt: Date.UTC(2026, 11,
+	    19, 12, 3), tlds: 1442,
+	lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
+	    { tld: "example", text: "DS added: 12345 13 2 (ECDSAP256SHA256, " +
+	    "SHA-256), now signed." }],
+	rrsig: { added: 3, removed: 3 }, nsec: { added: 0, removed: 0 },
+};
+
+test("Summaries: a heading, a line for each change, and the counts", () => {
+	assert.equal(summaryText(changes),
+	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
+	    "DNSSEC checked), changes since 2026121900:\n\n" +
+	    "  root apex: SOA refresh 1800 to 3600.\n" +
+	    "  example: DS added: 12345 13 2 (ECDSAP256SHA256, SHA-256), now " +
+	    "signed.\n\n" +
+	    "1 delegation changed; 1,442 TLDs. " +
+	    "https://rootchanges.strandkip.nl/2026121901\n");
+	assert.equal(summaryText({ ...changes, lines: [] }),
+	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
+	    "DNSSEC checked): signatures only since 2026121900. " +
+	    "https://rootchanges.strandkip.nl/2026121901\n");
+	assert.equal(lineText(changes.lines[1], 2026121901),
+	    "example: DS added: 12345 13 2 (ECDSAP256SHA256, SHA-256), now " +
+	    "signed (root zone 2026121901).");
+});
+
+test("Titles", () => {
+	const h = { serial: 5, previous: 4, changed: 0, apex: false };
+	assert.equal(title(h), "Root zone 5: signatures only");
+	assert.equal(title({ ...h, previous: null }),
+	    "Root zone 5: the first in the archive");
+	assert.equal(title({ ...h, changed: 1 }),
+	    "Root zone 5: 1 delegation changed");
+	assert.equal(title({ ...h, changed: 1500, apex: true }),
+	    "Root zone 5: 1,500 delegations changed, the apex changed");
+	assert.equal(title({ ...h, apex: true }), "Root zone 5: the apex changed");
+	assert.deepEqual([0, 999, 1000, 1234567].map(thousands),
+	    ["0", "999", "1,000", "1,234,567"]);
+});

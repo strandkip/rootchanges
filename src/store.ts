@@ -27,6 +27,8 @@
  */
 
 import { type History } from "./servers.ts";
+import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
+import { type Line } from "./diff.ts";
 import { type Revision, type Store } from "./poll.ts";
 
 export const PROBLEMS_KEPT = 100;
@@ -69,7 +71,39 @@ export interface Row {
 	quarantined: number;
 }
 
-export class CloudStore implements Store {
+export async function gunzip(b: Uint8Array): Promise<Uint8Array> {
+	const out = new Response(new Blob([b.slice().buffer as ArrayBuffer])
+	    .stream().pipeThrough(new DecompressionStream("gzip")));
+	return new Uint8Array(await out.arrayBuffer());
+}
+
+/* Where a revision's full diff is kept: derived, so not under zones/. */
+export function diffKey(serial: number): string {
+	return `derived/diffs/${serial}.diff.gz`;
+}
+
+export interface ChangeRow {
+	serial: number;
+	previous: number | null;
+	fetched_at: number;
+	computed_at: number;
+	tlds: number;
+	changed: number;
+	apex: number;
+	added: number;
+	removed: number;
+	rrsig_added: number;
+	rrsig_removed: number;
+	nsec_added: number;
+	nsec_removed: number;
+	summary: string;
+	error: string | null;
+}
+
+/* How many lines go into D1 in one batch. */
+const BATCH = 50;
+
+export class CloudStore implements Store, DeriveStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
 
@@ -183,5 +217,122 @@ export class CloudStore implements Store {
 	async byObject(key: string): Promise<Row | null> {
 		return this.db.prepare("SELECT * FROM revisions WHERE object = ?1")
 		    .bind(key).first<Row>();
+	}
+
+	/*
+	 * A serial's checked copy: if there are two, the first fetched. The
+	 * root's serials are dates and will not wrap, so they order as
+	 * numbers.
+	 */
+	async pending(limit: number): Promise<Kept[]> {
+		const { results } = await this.db.prepare("SELECT r.serial, " +
+		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM revisions r " +
+		    "LEFT JOIN changes c ON c.serial = r.serial WHERE " +
+		    "r.verified = 1 AND r.quarantined = 0 AND c.serial IS NULL " +
+		    "AND r.fetched_at = (SELECT min(fetched_at) FROM revisions " +
+		    "WHERE serial = r.serial AND verified = 1 AND quarantined = 0) " +
+		    "ORDER BY r.serial LIMIT ?1").bind(limit).all<Kept>();
+		return results;
+	}
+
+	async before(serial: number): Promise<Kept | null> {
+		return this.db.prepare("SELECT serial, kind, object, fetched_at " +
+		    "AS fetchedAt FROM revisions WHERE verified = 1 AND " +
+		    "quarantined = 0 AND serial < ?1 ORDER BY serial DESC, " +
+		    "fetched_at LIMIT 1").bind(serial).first<Kept>();
+	}
+
+	async read(object: string): Promise<Uint8Array | null> {
+		const o = await this.bucket.get(object);
+		if (o === null)
+			return null;
+		return gunzip(new Uint8Array(await o.arrayBuffer()));
+	}
+
+	async saveDerived(d: Derived, at: number): Promise<void> {
+		const c = d.changes;
+		if (d.full !== null)
+			await this.bucket.put(diffKey(c.serial),
+			    await gzip(new TextEncoder().encode(d.full)),
+			    { httpMetadata: { contentType: "application/gzip" } });
+		const stmts = [
+			this.db.prepare("DELETE FROM tld_changes WHERE serial = ?1")
+			    .bind(c.serial),
+			...c.lines.map((l, i) => this.db.prepare("INSERT INTO " +
+			    "tld_changes (tld, serial, ord, text) VALUES (?1, ?2, ?3, ?4)")
+			    .bind(l.tld, c.serial, i, l.text)),
+		];
+		for (let i = 0; i < stmts.length; i += BATCH)
+			await this.db.batch(stmts.slice(i, i + BATCH));
+		/* The row last, so that a run cut short is done again. */
+		await this.db.prepare("INSERT OR REPLACE INTO changes (serial, " +
+		    "previous, fetched_at, computed_at, tlds, changed, apex, added, " +
+		    "removed, rrsig_added, rrsig_removed, nsec_added, nsec_removed, " +
+		    "summary, error) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, " +
+		    "?10, ?11, ?12, ?13, ?14, ?15)").bind(c.serial, c.previous,
+		    c.fetchedAt, at, c.tlds,
+		    c.lines.filter((l) => l.tld !== ".").length,
+		    c.lines.some((l) => l.tld === ".") ? 1 : 0, d.added, d.removed,
+		    c.rrsig.added, c.rrsig.removed, c.nsec.added, c.nsec.removed,
+		    d.summary, d.error).run();
+	}
+
+	async changes(serial: number): Promise<ChangeRow | null> {
+		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1")
+		    .bind(serial).first<ChangeRow>();
+	}
+
+	async changesFor(serials: number[]): Promise<Map<number, ChangeRow>> {
+		if (serials.length === 0)
+			return new Map();
+		const { results } = await this.db.prepare("SELECT * FROM changes " +
+		    `WHERE serial IN (${serials.map((_, i) => `?${i + 1}`).join(",")})`)
+		    .bind(...serials).all<ChangeRow>();
+		return new Map(results.map((r) => [r.serial, r]));
+	}
+
+	async recentChanges(limit: number): Promise<ChangeRow[]> {
+		const { results } = await this.db.prepare("SELECT * FROM changes " +
+		    "WHERE error IS NULL ORDER BY serial DESC LIMIT ?1").bind(limit)
+		    .all<ChangeRow>();
+		return results;
+	}
+
+	async lines(serial: number): Promise<Line[]> {
+		const { results } = await this.db.prepare("SELECT tld, text FROM " +
+		    "tld_changes WHERE serial = ?1 ORDER BY ord").bind(serial)
+		    .all<Line>();
+		return results;
+	}
+
+	async tldLines(tld: string, limit: number):
+	    Promise<{ serial: number; text: string; fetched_at: number }[]> {
+		const { results } = await this.db.prepare("SELECT t.serial, " +
+		    "t.text, c.fetched_at FROM tld_changes t JOIN changes c ON " +
+		    "c.serial = t.serial WHERE t.tld = ?1 ORDER BY t.serial DESC " +
+		    "LIMIT ?2").bind(tld, limit)
+		    .all<{ serial: number; text: string; fetched_at: number }>();
+		return results;
+	}
+
+	/* The serials either side of one, among revisions kept. */
+	async neighbours(serial: number):
+	    Promise<{ older: number | null; newer: number | null }> {
+		const [o, n] = await Promise.all([
+			this.db.prepare("SELECT max(serial) AS s FROM revisions " +
+			    "WHERE quarantined = 0 AND serial < ?1").bind(serial)
+			    .first<{ s: number | null }>(),
+			this.db.prepare("SELECT min(serial) AS s FROM revisions " +
+			    "WHERE quarantined = 0 AND serial > ?1").bind(serial)
+			    .first<{ s: number | null }>(),
+		]);
+		return { older: o?.s ?? null, newer: n?.s ?? null };
+	}
+
+	async copies(serial: number): Promise<Row[]> {
+		const { results } = await this.db.prepare("SELECT * FROM " +
+		    "revisions WHERE serial = ?1 ORDER BY fetched_at").bind(serial)
+		    .all<Row>();
+		return results;
 	}
 }

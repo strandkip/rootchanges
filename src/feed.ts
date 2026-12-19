@@ -1,0 +1,97 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/*
+ * Atom feeds (RFC 4287): every revision with its summary at /feed, and
+ * each TLD's own changes at /tld/NAME/feed.
+ */
+
+import { type ChangeRow } from "./store.ts";
+import { lineText, SITE, title, where } from "./summary.ts";
+
+export const FEED_ENTRIES = 50;
+
+/* XML 1.0 text: escaped, and without the characters it forbids. */
+export function xml(s: string): string {
+	return s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD]/g, "\uFFFD")
+	    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
+	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
+const stamp = (ms: number) => new Date(ms).toISOString()
+    .replace(/\.\d{3}Z$/, "Z");
+
+interface Entry {
+	id: string;
+	title: string;
+	link: string;
+	updated: number;
+	content: string;
+}
+
+function atom(id: string, name: string, self: string, alternate: string,
+    entries: Entry[]): string {
+	const updated = Math.max(0, ...entries.map((e) => e.updated));
+	return `<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+<id>${xml(id)}</id>
+<title>${xml(name)}</title>
+<updated>${stamp(updated)}</updated>
+<author><name>rootchanges</name></author>
+<link rel="self" type="application/atom+xml" href="${xml(self)}"/>
+<link rel="alternate" type="text/html" href="${xml(alternate)}"/>
+${entries.map((e) => `<entry>
+<id>${xml(e.id)}</id>
+<title>${xml(e.title)}</title>
+<link rel="alternate" type="text/html" href="${xml(e.link)}"/>
+<updated>${stamp(e.updated)}</updated>
+<content type="text">${xml(e.content)}</content>
+</entry>
+`).join("")}</feed>
+`;
+}
+
+/* Every revision, newest first, with its summary. */
+export function revisionsFeed(rows: ChangeRow[]): string {
+	return atom(`${SITE}/feed`, "Root zone changes", `${SITE}/feed`,
+	    `${SITE}/`, rows.map((r) => ({
+		id: `${SITE}/${r.serial}`,
+		title: title({ serial: r.serial, previous: r.previous,
+		    changed: r.changed, apex: r.apex === 1 }),
+		link: `${SITE}/${r.serial}`,
+		updated: r.fetched_at,
+		content: r.summary,
+	    })));
+}
+
+/* One TLD's changes, newest first. */
+export function tldFeed(tld: string,
+    rows: { serial: number; text: string; fetched_at: number }[]): string {
+	const self = `${SITE}/tld/${tld}/feed`;
+	return atom(self, `Root zone changes for ${where(tld)}`, self,
+	    `${SITE}/`, rows.map((r) => ({
+		id: `${SITE}/${r.serial}#${tld}`,
+		title: `${where(tld)} in root zone ${r.serial}`,
+		link: `${SITE}/${r.serial}`,
+		updated: r.fetched_at,
+		content: lineText({ tld, text: r.text }, r.serial),
+	    })));
+}
