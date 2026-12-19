@@ -207,6 +207,11 @@ test("Days with no revision show as gaps, not as the day before", () => {
 	/* One day missing in seven years is narrower than a pixel: left out. */
 	daily.splice(1000, 1);
 	assert.doesNotMatch(sizeChart(sizePoints(daily)), /class="gap"/);
+	/* Over 600 days a day is a pixel, and a missing one is drawn. */
+	const days600 = daily.slice(0, 600);
+	days600.splice(300, 1);
+	assert.match(sizeChart(sizePoints(days600)),
+	    /<rect x="[0-9.]+" y="8" width="1" height="180" class="gap">/);
 });
 
 /* The root's keys on 19 December 2026, as the root servers had them. */

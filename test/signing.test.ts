@@ -206,3 +206,20 @@ test("A line starts afresh after a gap, not from the gap's edge", () => {
 	    /<path d="M44,[0-9.]+H164V[0-9.]+H284M524,[0-9.]+H644" class="line s1"\/>/);
 	assert.match(shareChart(pts), /<path d="M44,[0-9.]+H164V[0-9.]+H524V[0-9.]+H644V108H44Z" class="s1 area"\/>/);
 });
+
+test("A thinned chart still breaks its lines at each gap", () => {
+	const rows = [];
+	for (let d = Date.UTC(2020, 0, 1); d < Date.UTC(2020, 0, 1) + 2000 *
+	    86400000; d += 86400000) {
+		const i = (d - Date.UTC(2020, 0, 1)) / 86400000;
+		if ((i >= 500 && i < 510) || (i >= 1500 && i < 1510))
+			continue;
+		rows.push(row(Number(new Date(d).toISOString().slice(0, 10)
+		    .replaceAll("-", "")) * 100, 2, { 8: 2 }));
+	}
+	const c = mixChart(signPoints(rows), "algorithms");
+	const line = /<path d="([^"]*)" class="line s1">/.exec(c)![1];
+	assert.equal(line.split("M").length - 1, 3);
+	assert.equal(shareChart(signPoints(rows)).split('class="gap"').length - 1,
+	    2);
+});
