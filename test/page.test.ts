@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CSP, frontPage } from "../src/page.ts";
+import { CSP, frontPage, textPage } from "../src/page.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -53,7 +53,7 @@ test("gzip round trips", async () => {
 	assert.deepEqual(new Uint8Array(gunzipSync(await gzip(b))), b);
 });
 
-const page = frontPage({
+const data = {
 	revisions: [{ serial: 2026121900, kind: "zone",
 	    source: "<script>alert(1)</script>", fetchedAt: Date.UTC(2026, 11,
 	    19, 12), size: 2_300_000, verified: true, detail: "",
@@ -62,7 +62,11 @@ const page = frontPage({
 	servers: SERVERS.map((server) => ({ server, h: undefined })),
 	problems: [{ at: 0, text: "a & b" }],
 	now: 0,
-});
+};
+const page = frontPage(data);
+const text = textPage({ ...data, revisions: [{ ...data.revisions[0],
+    source: "a|b\nc" }], problems: [{ at: 0, text: "x\ny" }] },
+    "https://rootchanges.example");
 
 test("The front page escapes what it shows and runs no script", () => {
 	assert.ok(!/<script/i.test(page));
@@ -77,4 +81,15 @@ test("The front page gets E and F right", () => {
 	assert.match(page, /Cloudflare provides additional infrastructure that\s+supports them/);
 	assert.match(page, /E is run by NASA, F by ISC/);
 	assert.ok(!/Cloudflare (runs|operates)/.test(page));
+});
+
+test("The text page says the same, for robots", () => {
+	assert.match(page, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
+	assert.match(text, /^# rootchanges\n/);
+	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| ZONEMD and DNSSEC \| a b c \| 2300000 \| https:\/\/rootchanges.example\/zones\/2026\/2026121900.zone.gz \|/);
+	assert.match(text, /^- 1970-01-01 00:00 UTC: x y$/m);
+	assert.match(text, /\| a.root-servers.net \| 198.41.0.4 \|  \| not yet asked \|/);
+	assert.match(text, /Cloudflare provides additional infrastructure\s+that supports them/);
+	assert.match(text, /E is run by NASA, F by ISC/);
+	assert.match(text, /github.com\/strandkip\/rootchanges\/issues/);
 });

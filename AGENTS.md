@@ -29,7 +29,7 @@ reference: never work in it). Get the DNS exactly right.
 - `src/poll.ts`: one poll, with the network and the archive passed in.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
-  front page. `src/index.ts`: the Worker.
+  front page, and the same as text at `/llms.txt`. `src/index.ts`: the Worker.
 - `migrations/`: D1's schema, applied by CI before each deploy.
 - `test/helpers.ts`: a root zone signed with keys made on the spot, a
   fake network, an archive in memory. `test/rfc8976/`: RFC 8976's

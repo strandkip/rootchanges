@@ -33,7 +33,8 @@ is, mercifully, not written in awk.
   front page as a problem.
 
 The front page lists the newest revisions, with links to download
-them, how each server last answered, and recent problems.
+them, how each server last answered, and recent problems. `/llms.txt`
+says the same as Markdown text, for robots and agents.
 
 What comes next, in order: what changed in each revision, and an Atom
 feed of it; pictures; back-filling from older archives; webhooks; an
