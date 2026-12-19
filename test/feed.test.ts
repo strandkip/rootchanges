@@ -114,7 +114,7 @@ test("A revision's files say how each was checked and what it holds", () => {
 	assert.match(p, /<th>Confidence<\/th><th>Content<\/th>/);
 	const t = revisionText({ ...data, copies: [{ ...copy, checks: 1,
 	    confidence: 4, content: c }] });
-	assert.match(t, /\(axfr, from AXFR from [^)]*\), DNSSEC checked, confidence 4 of 5, content 0123456789ab\)/);
+	assert.match(t, /\(axfr, from AXFR from [^)]*\), confidence 4 \(DNSSEC\), content 0123456789ab\)/);
 });
 
 test("A file its source's terms keep back is named, not linked", () => {

@@ -557,9 +557,8 @@ export function revisionText(d: RevisionData): string {
 	for (const r of d.copies)
 		l.push(`  ${r.object === null ? NOT_OFFERED :
 		    `${SITE}/${r.object}`} (${r.kind}, from ${r.source}, ` +
-		    `${r.quarantined ? "failed its checks" : r.checks > 0 ?
-		    `${checked(r)} checked, confidence ${r.confidence} of 5` :
-		    `unchecked, confidence ${r.confidence} of 5`}, content ` +
+		    `${r.quarantined ? "failed its checks" :
+		    `confidence ${graded(r)}`}, content ` +
 		    `${contentText(r)})`);
 	return l.join("\n") + "\n";
 }
