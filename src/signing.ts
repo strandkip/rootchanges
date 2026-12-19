@@ -28,7 +28,7 @@
 
 import { algorithmName, digestName } from "./registry.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { frame, hits, names, span, svg, thin } from "./chart.ts";
+import { esc, frame, hits, names, span, svg, thin } from "./chart.ts";
 import { thousands } from "./summary.ts";
 
 export interface SignRow {
@@ -189,7 +189,7 @@ export function mixChart(all: SignPoint[], which: Which): string {
 	for (const k of keys)
 		f.out.push(`<path d="${stepLine(xs, pts.map((p) =>
 		    f.y(p[which][k] ?? 0)), f.x(f.end))}" class="line ` +
-		    `${slotOf(which, k)}"><title>${mixName(which, k)}</title></path>`);
+		    `${slotOf(which, k)}"><title>${esc(mixName(which, k))}</title></path>`);
 	names(f, keys.map((k) => ({ want: f.y(last[which][k] ?? 0) + 4,
 	    slot: slotOf(which, k),
 	    text: `${thousands(last[which][k] ?? 0)} ${mixName(which, k)}` })));

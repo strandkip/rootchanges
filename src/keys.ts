@@ -29,7 +29,7 @@
 
 import { algorithmName } from "./registry.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { LEFT, names, span, svg, TOP, timeFrame } from "./chart.ts";
+import { esc, LEFT, names, span, svg, TOP, timeFrame } from "./chart.ts";
 import type { ApexKey } from "./stats.ts";
 
 export interface KeyRow {
@@ -42,6 +42,9 @@ export interface KeyPoint {
 	serial: number;
 	keys: ApexKey[];
 }
+
+/* The same key across revisions, revoked or not. */
+const idOf = (k: ApexKey) => `${k.ksk ? "K" : "Z"}${k.algorithm}-${k.tag}`;
 
 const isKey = (k: unknown): k is ApexKey => {
 	if (typeof k !== "object" || k === null)
@@ -73,10 +76,18 @@ export function keyPoints(rows: KeyRow[]): KeyPoint[] {
 		}
 		if (!Array.isArray(v) || !v.every(isKey))
 			continue;
-		out.push({ day, serial: r.serial, keys: v.map((k: ApexKey) => ({
-		    tag: k.tag, ksk: k.ksk, revoked: k.revoked,
-		    algorithm: k.algorithm, bits: k.bits, signsKeys: k.signsKeys,
-		    signsZone: k.signsZone })) });
+		/* A key twice over, revoked and not, counts once: as the first
+		 * listed, which apexKeys makes the unrevoked. */
+		const ids = new Set<string>();
+		const keys: ApexKey[] = [];
+		for (const k of v as ApexKey[])
+			if (!ids.has(idOf(k))) {
+				ids.add(idOf(k));
+				keys.push({ tag: k.tag, ksk: k.ksk, revoked: k.revoked,
+				    algorithm: k.algorithm, bits: k.bits,
+				    signsKeys: k.signsKeys, signsZone: k.signsZone });
+			}
+		out.push({ day, serial: r.serial, keys });
 	}
 	return out;
 }
@@ -112,9 +123,6 @@ function state(k: ApexKey): State {
 	    "published";
 }
 
-/* The same key across revisions, revoked or not. */
-const idOf = (k: ApexKey) => `${k.ksk ? "K" : "Z"}${k.algorithm}-${k.tag}`;
-
 export interface KeySpan {
 	id: string;
 	key: ApexKey;		/* as in the span's first revision */
@@ -133,8 +141,6 @@ export function keySpans(points: KeyPoint[]): KeySpan[] {
 		const here = new Set<string>();
 		for (const k of p.keys) {
 			const id = idOf(k);
-			if (here.has(id))
-				continue;	/* a key twice over: the first */
 			here.add(id);
 			const s = open.get(id);
 			if (s !== undefined && s.doing === doing(k)) {
@@ -239,9 +245,9 @@ export function keyChart(points: KeyPoint[]): string {
 		const joined = spans.some((t) => t.id === s.id &&
 		    t.from.serial > s.to.serial && t.from.day === s.next);
 		const w = Math.max(x1 - x0 - (joined ? 2 : 0), 1.5);
-		f.out.push(`<g><title>${keyText(s.key)}, ${s.doing}: ` +
+		f.out.push(`<g><title>${esc(`${keyText(s.key)}, ${s.doing}: ` +
 		    `${isoDay(s.from.day)} (${s.from.serial}) to ` +
-		    `${isoDay(s.to.day)} (${s.to.serial})</title>` +
+		    `${isoDay(s.to.day)} (${s.to.serial})`)}</title>` +
 		    `<rect x="${x0}" y="${y}" width="${+w.toFixed(1)}" ` +
 		    `height="${BAR}" rx="2" class="${cls(s.key)}"/>` +
 		    `<rect x="${+(x0 - 1).toFixed(1)}" y="${y - 2}" ` +

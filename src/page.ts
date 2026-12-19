@@ -29,7 +29,7 @@
 import { type Coverage, coverageText, isoDay, runText, strip, STRIP_STYLE }
     from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText } from "./size.ts";
-import { CHART_STYLE } from "./chart.ts";
+import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, type SignPoint, seen, shareChart, shareText,
     signSentence } from "./signing.ts";
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText }
@@ -80,10 +80,7 @@ export const CSP = "default-src 'none'; style-src 'unsafe-inline'; " +
     "img-src 'self'; base-uri 'none'; form-action 'none'; " +
     "frame-ancestors 'none'";
 
-export function esc(s: string): string {
-	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
-	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-}
+export { esc };
 
 function size(n: number): string {
 	return n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` :

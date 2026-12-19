@@ -30,6 +30,12 @@
 import { isoDay } from "./coverage.ts";
 import { thousands } from "./summary.ts";
 
+/* Text for markup: in an element or a quoted attribute. */
+export function esc(s: string): string {
+	return s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+
 export const LEFT = 44, PLOT = 600, RIGHT = 172, TOP = 8, BOTTOM = 20;
 const DAY_MS = 86400000;
 
@@ -148,7 +154,7 @@ export function names(f: Frame, list: Name[]): void {
 	sorted.forEach((n, i) => {
 		f.out.push(`<rect x="${lx}" y="${ly[i] - 8}" width="8" height="8" ` +
 		    `rx="2" class="${n.slot}"/><text x="${lx + 12}" y="${ly[i]}" ` +
-		    `class="name">${n.text}</text>`);
+		    `class="name">${esc(n.text)}</text>`);
 	});
 }
 
@@ -159,16 +165,16 @@ export function hits(f: Frame, days: number[], title: (i: number) => string):
 		const x0 = f.x(d), x1 = f.x(days[i + 1] ?? f.end);
 		f.out.push(`<rect x="${x0}" y="${TOP}" width="${+(x1 - x0)
 		    .toFixed(1)}" height="${f.height}" class="hit"><title>` +
-		    `${title(i)}</title></rect>`);
+		    `${esc(title(i))}</title></rect>`);
 	});
 }
 
-/* The finished SVG. The label must hold no markup or quotes. */
+/* The finished SVG, labelled for screen readers. */
 export function svg(f: Frame, cls: string, label: string): string {
 	const width = LEFT + PLOT + RIGHT, height = TOP + f.height + BOTTOM;
 	return `<svg class="chart ${cls}" viewBox="0 0 ${width} ${height}" ` +
 	    `width="${width}" height="${height}" role="img" ` +
-	    `aria-label="${label}" xmlns="http://www.w3.org/2000/svg">\n` +
+	    `aria-label="${esc(label)}" xmlns="http://www.w3.org/2000/svg">\n` +
 	    `${f.out.join("\n")}\n</svg>`;
 }
 

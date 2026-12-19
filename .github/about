@@ -3,12 +3,14 @@
 # true: change it in the same pull request as the work that changes it.
 # The keys are described in tools/profile in strandkip/conventions.
 rank: 80
-description: Every revision of the DNS root zone, kept as published and checked with ZONEMD and DNSSEC; diffs, pictures and webhooks to come.
+description: Every revision of the DNS root zone, kept as published and checked with ZONEMD and DNSSEC, with what changed in each and pictures; webhooks to come.
 state: new
 homepage: https://rootchanges.strandkip.nl
 agents: An archive of every revision of the DNS root zone from
 agents: December 2026 on, older ones to be back-filled, each checked
 agents: with ZONEMD and DNSSEC and kept as received, downloadable from
 agents: https://rootchanges.strandkip.nl.
-agents: Summaries of changes, pictures, webhooks and an MCP interface
-agents: are planned.
+agents: Each revision has a summary and a diff, with Atom feeds; the
+agents: front page charts the root's size, DNSSEC in the TLDs and the
+agents: root's own keys, each with a text version. Webhooks and an MCP
+agents: interface are planned.

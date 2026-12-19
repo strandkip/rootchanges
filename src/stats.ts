@@ -96,6 +96,7 @@ export function rsaBits(key: Uint8Array): number | null {
 
 /* The apex's DNSKEYs, in key tag order, and what each signs. */
 export function apexKeys(rrs: RR[]): ApexKey[] {
+	/* Types covered, by algorithm and key tag together. */
 	const sigs = new Map<number, Set<number>>();
 	const keys: { rd: Uint8Array; flags: number }[] = [];
 	for (const r of rrs) {
@@ -103,9 +104,12 @@ export function apexKeys(rrs: RR[]): ApexKey[] {
 			continue;
 		if (r.type === DNSKEY && r.rdata.length >= 5)
 			keys.push({ rd: r.rdata, flags: (r.rdata[0] << 8) | r.rdata[1] });
-		else if (r.type === RRSIG && r.rdata.length >= 18) {
+		else if (r.type === RRSIG && r.rdata.length >= 19 &&
+		    r.rdata[18] === 0) {
+			/* By the root itself: its signer is the root name. */
 			const covered = (r.rdata[0] << 8) | r.rdata[1];
-			const tag = (r.rdata[16] << 8) | r.rdata[17];
+			const tag = (r.rdata[2] << 16) | (r.rdata[16] << 8) |
+			    r.rdata[17];
 			let e = sigs.get(tag);
 			if (e === undefined) {
 				e = new Set();
@@ -118,7 +122,7 @@ export function apexKeys(rrs: RR[]): ApexKey[] {
 		const tag = keyTag(rd);
 		const plain = rd.slice();
 		plain[1] &= ~REVOKE;
-		const signs = sigs.get(tag);
+		const signs = sigs.get((rd[3] << 16) | tag);
 		return { tag: keyTag(plain), ksk: (flags & SEP) !== 0,
 		    revoked: (flags & REVOKE) !== 0, algorithm: rd[3],
 		    bits: RSA.has(rd[3]) ? rsaBits(rd.subarray(4)) : null,

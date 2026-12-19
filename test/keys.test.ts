@@ -19,14 +19,16 @@
  * above applies to it too.
  */
 
-/* DNSSEC in the root, day by day, and its charts. */
+/* The root's own keys, and their chart. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyChart, keyPoints, keySentence, keySpans, keyText }
     from "../src/keys.ts";
 import { keysTextPage } from "../src/page.ts";
-import type { ApexKey } from "../src/stats.ts";
+import { type ApexKey, apexKeys } from "../src/stats.ts";
+import { svg, timeFrame } from "../src/chart.ts";
+import { parseZone } from "../src/zone.ts";
 
 const key = (tag: number, ksk: boolean, does = "", revoked = false,
     algorithm = 8, bits: number | null = 2048): ApexKey => ({ tag, ksk,
@@ -87,10 +89,15 @@ test("Each key's runs of doing the same thing", () => {
 		    true],
 	]);
 	assert.deepEqual(keySpans([]), []);
-	/* A key twice in one revision, revoked and not: the first counts. */
-	const two = keySpans(keyPoints([row(2026101000, [key(1, true, "k"),
-	    key(1, true, "k", true)])]));
-	assert.deepEqual(two.map((s) => s.doing), ["signing the DNSKEY RRset"]);
+	/* A key twice in one revision, revoked and not, as apexKeys lists
+	 * them: one key, the unrevoked, in the spans and the words alike. */
+	const twice = keyPoints([row(2026101000, apexKeys(parseZone(
+	    `.\t1\tIN\tDNSKEY\t385 3 8 AwEAAQ==\n` +
+	    `.\t1\tIN\tDNSKEY\t257 3 8 AwEAAQ==\n`)))]);
+	assert.deepEqual(twice[0].keys.map((k) => k.revoked), [false]);
+	assert.deepEqual(keySpans(twice).map((s) => s.doing),
+	    ["published, not signing"]);
+	assert.match(keySentence(twice), /holds 1 key: KSK/);
 });
 
 test("The keys in words", () => {
@@ -163,4 +170,9 @@ test("The text page lists every run", () => {
 	assert.match(t, /\n\| KSK 20326 \(RSASHA256, 2048 bits\) \| revoked \| 2026-10-13 \| 2026101300 \| 2026-10-13 \| 2026101300 \|\n/);
 	assert.match(t, /\nIn 2026101400, the root's DNSKEY RRset holds 2 keys: KSK 38696 .*\.\n$/);
 	assert.match(keysTextPage([]), /\|\n\nNothing worked out yet\.\n$/);
+});
+
+test("Text in a chart's markup is escaped", () => {
+	const f = timeFrame(0, 0, 10);
+	assert.match(svg(f, "x", 'a"b<c&'), /aria-label="a&quot;b&lt;c&amp;"/);
 });

@@ -193,6 +193,8 @@ test("The root's own keys, and what each signs", () => {
 		`.\t172800\tIN\tDNSKEY\t257 3 8 ${KSK2017}`,
 		`.\t172800\tIN\tDNSKEY\t256 3 8 ${ZSK}`,
 		sig("DNSKEY", 38696), sig("SOA", 8763), sig("NS", 20326),
+		sig("DNSKEY", 8763).replace("DNSKEY 8 ", "DNSKEY 13 "),
+		sig("DNSKEY", 20326).replace(" . ", " nl. "),
 		"nl.\t86400\tIN\tRRSIG\tDNSKEY 8 1 86400 20261231000000 " +
 		    `20261210000000 20326 . ${"AAAA".repeat(64)}`,
 		".\t86400\tIN\tSOA\ta.root-servers.net. nstld.verisign-grs.com. " +
@@ -204,7 +206,8 @@ test("The root's own keys, and what each signs", () => {
 		{ tag: 20326, ksk: true, ...rsa, signsKeys: false,
 		    signsZone: false },
 		{ tag: 38696, ksk: true, ...rsa, signsKeys: true, signsZone: false },
-	], "a signature below the apex, or over other RRsets, does not count");
+	], "a signature below the apex, over other RRsets, by another " +
+	    "algorithm or by another signer does not count");
 	/* Revoked, KSK-2017 has another tag, and signs the keys with it. */
 	const revoked = parseZone(`.\t172800\tIN\tDNSKEY\t385 3 8 ${KSK2017}\n`)[0];
 	const rtag = keyTag(revoked.rdata);
