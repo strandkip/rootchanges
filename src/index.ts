@@ -78,7 +78,7 @@ export default {
 				problems, now: Date.now(),
 			};
 			return new Response(req.method === "HEAD" ? null : text ?
-			    textPage(data, url.origin) : frontPage(data),
+			    textPage(data) : frontPage(data),
 			    { headers: h });
 		}
 		const m = OBJECT.exec(url.pathname);

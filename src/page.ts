@@ -91,6 +91,8 @@ a { color: inherit; }
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "";
 const REPO = "https://github.com/strandkip/rootchanges";
+/* Fixed, not taken from the request, so no Host header can change it. */
+export const SITE = "https://rootchanges.strandkip.nl";
 const ZONE_URL = "https://www.internic.net/domain/root.zone";
 
 const EF = "E and F are not expected to answer: their addresses are " +
@@ -121,7 +123,7 @@ function mdRow(cells: string[]): string {
 }
 
 /* The front page as Markdown text, for /llms.txt. */
-export function textPage(d: PageData, origin: string): string {
+export function textPage(d: PageData, contact = CONTACT): string {
 	const l: string[] = ["# rootchanges", "",
 	    "> Every revision of the DNS root zone, kept as it was published, " +
 	    "and in time what changed in each.", "",
@@ -131,7 +133,7 @@ export function textPage(d: PageData, origin: string): string {
 	    `(${ZONE_URL}) or by zone transfer, checks its ZONEMD and the ` +
 	    "DNSSEC signatures over it, and keeps it, byte for byte, for " +
 	    `good. ${d.count} revision${d.count === 1 ? "" : "s"} so far.`, "",
-	    `The same as HTML, for people: ${origin}/`, "",
+	    `The same as HTML, for people: ${SITE}/`, "",
 	    "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
@@ -141,7 +143,7 @@ export function textPage(d: PageData, origin: string): string {
 		for (const r of d.revisions)
 			l.push(mdRow([String(r.serial), when(r.fetchedAt),
 			    checked(r), r.source, String(r.size),
-			    `${origin}/${r.object}`]));
+			    `${SITE}/${r.object}`]));
 		l.push("");
 	}
 	l.push("Each file is gzipped; octets are counted before gzip. A " +
@@ -167,11 +169,11 @@ export function textPage(d: PageData, origin: string): string {
 	    "The root zone is published by IANA; this is not an IANA or " +
 	    `ICANN service. Source and design: ${REPO}. Problems or ` +
 	    `suggestions: ${REPO}/issues` +
-	    (CONTACT === "" ? "." : `, or e-mail ${CONTACT}.`), "");
+	    (contact === "" ? "." : `, or e-mail ${contact}.`), "");
 	return l.join("\n");
 }
 
-export function frontPage(d: PageData): string {
+export function frontPage(d: PageData, contact = CONTACT): string {
 	const revs = d.revisions.map((r) => `<tr>
 <td class="num"><a href="/${esc(r.object)}">${r.serial}</a></td>
 <td>${when(r.fetchedAt)}</td>
@@ -239,8 +241,8 @@ ${problems}
 <p>The root zone is published by IANA; this is not an IANA or ICANN
 service. Source and design:
 <a href="${REPO}">github.com/strandkip/rootchanges</a>. Problems or
-suggestions: <a href="${REPO}/issues">an issue</a>${CONTACT === "" ? "" :
-	    `, or e-mail <a href="mailto:${esc(CONTACT)}">${esc(CONTACT)}</a>`}.
+suggestions: <a href="${REPO}/issues">an issue</a>${contact === "" ? "" :
+	    `, or e-mail <a href="mailto:${esc(contact)}">${esc(contact)}</a>`}.
 For robots, the same as text: <a href="/llms.txt">llms.txt</a>.</p>
 </footer>
 </body>

@@ -65,8 +65,7 @@ const data = {
 };
 const page = frontPage(data);
 const text = textPage({ ...data, revisions: [{ ...data.revisions[0],
-    source: "a|b\nc" }], problems: [{ at: 0, text: "x\ny" }] },
-    "https://rootchanges.example");
+    source: "a|b\nc" }], problems: [{ at: 0, text: "x\ny" }] });
 
 test("The front page escapes what it shows and runs no script", () => {
 	assert.ok(!/<script/i.test(page));
@@ -86,10 +85,19 @@ test("The front page gets E and F right", () => {
 test("The text page says the same, for robots", () => {
 	assert.match(page, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
 	assert.match(text, /^# rootchanges\n/);
-	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| ZONEMD and DNSSEC \| a b c \| 2300000 \| https:\/\/rootchanges.example\/zones\/2026\/2026121900.zone.gz \|/);
+	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| ZONEMD and DNSSEC \| a b c \| 2300000 \| https:\/\/rootchanges.strandkip.nl\/zones\/2026\/2026121900.zone.gz \|/);
 	assert.match(text, /^- 1970-01-01 00:00 UTC: x y$/m);
 	assert.match(text, /\| a.root-servers.net \| 198.41.0.4 \|  \| not yet asked \|/);
 	assert.match(text, /Cloudflare provides additional infrastructure\s+that supports them/);
 	assert.match(text, /E is run by NASA, F by ISC/);
 	assert.match(text, /github.com\/strandkip\/rootchanges\/issues/);
+});
+
+test("An e-mail address appears only when there is one", () => {
+	const html = frontPage(data, "someone@example.org");
+	assert.match(html, /e-mail <a href="mailto:someone@example.org">someone@example.org<\/a>\./);
+	assert.match(textPage(data, "someone@example.org"),
+	    /\/issues, or e-mail someone@example.org\.$/m);
+	assert.ok(!/mailto:/.test(frontPage(data, "")));
+	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
