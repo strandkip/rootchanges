@@ -55,7 +55,7 @@ of those three is a table, newest first for the two by day, and the
 same table as text at `/size.txt`, `/dnssec.txt` and `/keys.txt`. Days the archive holds
 no revision for are left blank in every chart, not filled from the day
 before. The longest such gap, if it is a month or more and a tenth of
-the span, is squeezed into a break in the time axis, so that the days
+the chart's span, from its first day to its last, is squeezed into a break in the time axis, so that the days
 held get the room.
 `/sources` lists where the revisions come from, with credit to those
 who kept them, how much of the root's history each holds, and what

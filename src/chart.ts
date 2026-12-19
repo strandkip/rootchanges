@@ -154,9 +154,13 @@ function axis(out: string[], x: (d: number) => number, first: number,
 	const ticks = new Map<number, string>([[first, isoDay(first)]]);
 	const y0 = new Date(first * DAY_MS).getUTCFullYear();
 	const y1 = new Date(last * DAY_MS).getUTCFullYear();
-	/* Years inside the break take no room, so they do not count. */
-	const cut = brk === null ? 0 :
-	    Math.floor((brk.next - brk.from) / 365.25);
+	/* The new years inside the break take no room, so they do not count. */
+	let cut = 0;
+	for (let yr = y0 + 1; brk !== null && yr <= y1; yr++) {
+		const d = Date.UTC(yr, 0, 1) / DAY_MS;
+		if (d >= brk.from && d < brk.next)
+			cut++;
+	}
 	const every = Math.max(1, Math.ceil((y1 - y0 - cut) / 8));
 	for (let yr = y0 + 1; yr <= y1; yr++) {
 		const d = Date.UTC(yr, 0, 1) / DAY_MS;

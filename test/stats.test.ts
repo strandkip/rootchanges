@@ -27,7 +27,7 @@ import { dayOf } from "../src/coverage.ts";
 import { apexKeys, kindOf, rsaBits, zoneStats } from "../src/stats.ts";
 import { keyTag } from "../src/dnssec.ts";
 import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
-import { MAX_STEPS, frame, niceStep, pickBreak, thin } from "../src/chart.ts";
+import { MAX_STEPS, frame, gapSpan, niceStep, pickBreak, thin } from "../src/chart.ts";
 import { sizePage, sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 
@@ -312,4 +312,38 @@ test("The longest gap, if long enough, breaks the time axis", () => {
 	assert.match(c, />2023<\/text>/);
 	/* 1999-2004 is five years of the eleven held: over 40% of the room. */
 	assert.ok(Number(brk[1]) > 44 + 0.4 * 588, `${brk[1]}`);
+});
+
+test("Years inside the break do not thin out the years outside it", () => {
+	/*
+	 * 2010 to mid-2019 is nine new years; the break, a year from July
+	 * 2014, holds one of them. Eight left, every one labelled.
+	 */
+	const rows = [];
+	for (let d = Date.UTC(2010, 0, 1); d <= Date.UTC(2019, 5, 1);
+	    d += 86400000)
+		if (d < Date.UTC(2014, 6, 1) || d >= Date.UTC(2015, 5, 26))
+			rows.push(row(Number(new Date(d).toISOString().slice(0, 10)
+			    .replaceAll("-", "")) * 100, 248));
+	const c = sizeChart(sizePoints(rows));
+	assert.match(c, /class="brk"/);
+	assert.match(c, />2013<\/text>/);
+	assert.doesNotMatch(c, />2015<\/text>/);
+});
+
+test("A lone day just after the break keeps a pixel", () => {
+	/* 0..99 held, the break to 1500, held alone, then 1600..6000. */
+	const held = [];
+	for (let d = 0; d <= 99; d++)
+		held.push(d);
+	held.push(1500);
+	for (let d = 1600; d <= 6000; d++)
+		held.push(d);
+	const f = frame(0, 6000, 0, 180, false, held);
+	assert.notEqual(f.brk, null);
+	assert.equal(f.brk?.next, 1500);
+	const before = gapSpan(f, 99, 1500), after = gapSpan(f, 1500, 1600);
+	assert.ok(before !== null && after !== null);
+	assert.ok(after[0] - before[1] >= 1,
+	    `day 1500 has ${after[0] - before[1]}px`);
 });
