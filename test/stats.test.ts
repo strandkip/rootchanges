@@ -98,7 +98,7 @@ test("Each day shows its last revision; serials that are not dates are left out"
 	    row(2008010200, 0, 0, 0, 0, 0), row(2008010300, 2, 0, 0, 0, 1)]);
 	assert.equal(sizeText(a), "272 TLDs: 240 ccTLDs, 20 gTLDs, 1 special " +
 	    "use and 11 test; 11 are IDNs");
-	assert.equal(sizeText(b), "0 TLDs; 0 are IDNs");
+	assert.equal(sizeText(b), "0 TLDs; none are IDNs");
 	assert.equal(sizeText(c), "2 TLDs: 2 ccTLDs; 1 is an IDN");
 });
 

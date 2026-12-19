@@ -75,7 +75,8 @@ export function sizeText(p: SizePoint): string {
 	const list = parts.length < 2 ? parts.join("") :
 	    `${parts.slice(0, -1).join(", ")} and ${parts[parts.length - 1]}`;
 	return `${thousands(p.total)} TLDs${list === "" ? "" : `: ${list}`}` +
-	    `; ${p.idn === 1 ? "1 is an IDN" : `${thousands(p.idn)} are IDNs`}`;
+	    `; ${p.idn === 0 ? "none are IDNs" : p.idn === 1 ? "1 is an IDN" :
+	    `${thousands(p.idn)} are IDNs`}`;
 }
 
 /* At most this many steps are drawn; more are thinned evenly. */
