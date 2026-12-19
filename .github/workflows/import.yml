@@ -51,6 +51,8 @@ jobs:
     concurrency: import
     steps:
       - uses: actions/checkout@v5
+      # Without file contents: tools/import fetches only the years
+      # asked for, in one go.
       - name: Clone the source
         env:
           SOURCE: ${{ inputs.source }}
@@ -61,7 +63,8 @@ jobs:
               ;;
 
           esac
-          git clone -q --depth 1 --no-checkout "$url" "$RUNNER_TEMP/source"
+          git clone -q --filter=blob:none --depth 1 --no-checkout "$url" \
+            "$RUNNER_TEMP/source"
       - name: Import
         env:
           SOURCE: ${{ inputs.source }}
