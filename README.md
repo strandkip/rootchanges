@@ -49,7 +49,7 @@ ISC. They stay on the list in case that changes.
 ## Problems and suggestions
 
 Open an [issue](https://github.com/strandkip/rootchanges/issues) or a
-pull request.
+pull request, or e-mail jabley@strandkip.nl.
 
 ## What is kept, and for how long
 
