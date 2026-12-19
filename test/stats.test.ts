@@ -366,3 +366,23 @@ test("Each year's start has a mark on the axis, its label just after", () => {
 	assert.match(c, new RegExp(`<text x="${+(y21 + 2).toFixed(1)}" ` +
 	    `y="[0-9.]+" class="tick" text-anchor="start">2021</text>`));
 });
+
+test("Years with no label get a shorter mark", () => {
+	/* 2000 to 2025: labels every few years, a mark every year. */
+	const rows = [];
+	for (let d = Date.UTC(2000, 0, 1); d <= Date.UTC(2025, 11, 31);
+	    d += 7 * 86400000)
+		rows.push(row(Number(new Date(d).toISOString().slice(0, 10)
+		    .replaceAll("-", "")) * 100, 248));
+	const c = sizeChart(sizePoints(rows));
+	const marks = /<path d="([^"]*)" class="mark"\/>/.exec(c)?.[1] ?? "";
+	const long = [...marks.matchAll(/M([0-9.]+),[0-9.]+v5/g)].map((m) => Number(m[1]));
+	const short = (marks.match(/v3/g) ?? []).length;
+	assert.equal(long.length - 2 + short, 25, "one a year, and the ends");
+	assert.ok(short > 0, marks);
+	const labels = [...c.matchAll(/<text x="([0-9.]+)" y="[0-9.]+" class="tick" text-anchor="start">(20[0-9][0-9])<\/text>/g)]
+	    .map((m) => Number(m[1]) - 2);
+	assert.ok(labels.length > 1);
+	for (const x of labels)
+		assert.ok(long.some((l) => Math.abs(l - x) < 0.11), `${x} in ${long}`);
+});

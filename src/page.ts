@@ -761,7 +761,9 @@ function signTable(points: SignPoint[]): Tabled {
 	    about: "How many TLDs had a DS in the root zone, and how many " +
 	    "had a DS of each algorithm and of each digest type, from each " +
 	    "day's last revision in the archive. A TLD with DS records of " +
-	    "two algorithms or digest types counts under both.",
+	    "two algorithms or digest types counts under both. Every day " +
+	    "is here, those before the root was signed included; the " +
+	    "front page's charts leave those out.",
 	    head: ["Day", "Serial", "TLDs", "With a DS",
 	    ...algs.map((a) => `${mixName("algorithms", a)} (${a})`),
 	    ...digs.map((g) => `${mixName("digests", g)} (${g})`)],

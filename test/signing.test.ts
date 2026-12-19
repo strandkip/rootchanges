@@ -290,3 +290,14 @@ test("The front page says where the DNSSEC charts start", () => {
 	    now: 0 };
 	assert.match(frontPage(d), /The charts start on the first\nday the root was signed or had a DS; days with neither are gaps\./);
 });
+
+test("An unsigned day between two with DNSSEC is a gap, not a zero", () => {
+	const pts = signPoints([row(2026121000, 2, { 8: 2 }, { 2: 2 }),
+	    { ...row(2026121100, 0, {}, {}), keys: "[]" },
+	    row(2026121200, 2, { 8: 2 }, { 2: 2 })]);
+	for (const c of [shareChart(pts), mixChart(pts, "algorithms"),
+	    mixChart(pts, "digests")]) {
+		assert.match(c, /class="gap"><title>No DNSSEC held for 2026-12-11<\/title>/);
+		assert.doesNotMatch(c, /<title>2026-12-11 \(/);
+	}
+});
