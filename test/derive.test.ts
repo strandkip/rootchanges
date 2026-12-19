@@ -134,7 +134,7 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "https://rootchanges.strandkip.nl/2026121901\n");
 	assert.equal(summaryText({ ...changes, lines: [] }),
 	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
-	    "DNSSEC checked): signatures only since 2026121900. " +
+	    "DNSSEC checked): the serial and signatures only since 2026121900. " +
 	    "https://rootchanges.strandkip.nl/2026121901\n");
 	assert.equal(summaryText({ ...changes, lines: [], origin:
 	    "root-zone-history", checks: 0, rrsig: { added: 0, removed: 0 } }),
@@ -156,7 +156,7 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 test("Titles", () => {
 	const h = { serial: 5, previous: 4, changed: 0, apex: false,
 	    signed: true };
-	assert.equal(title(h), "Root zone 5: signatures only");
+	assert.equal(title(h), "Root zone 5: the serial and signatures only");
 	assert.equal(title({ ...h, signed: false }),
 	    "Root zone 5: the serial only", "before the root was signed");
 	assert.equal(title({ ...h, previous: null }),
