@@ -1,0 +1,33 @@
+// rootchanges on Cloudflare Workers. See docs/setup.md for deploying it.
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"name": "rootchanges",
+	"main": "src/index.ts",
+	"compatibility_date": "2026-12-01",
+	"workers_dev": true,
+	"preview_urls": false,
+	"send_metrics": false,
+	// Nothing is logged: no Workers Logs, no Logpush, no tail consumers.
+	"observability": { "enabled": false },
+	// Every fifteen minutes: ask for the root SOA, and fetch a new
+	// revision when there is one (src/poll.ts).
+	"triggers": { "crons": ["*/15 * * * *"] },
+	// The archive: every revision, gzipped, as received. Kept for ever
+	// (docs/decisions/0003).
+	"r2_buckets": [
+		{ "binding": "ARCHIVE", "bucket_name": "rootchanges" }
+	],
+	// The index of the archive, the servers' history and recent
+	// problems. database_id is from the dashboard: docs/setup.md.
+	"d1_databases": [
+		{
+			"binding": "DB",
+			"database_name": "rootchanges",
+			"database_id": "dfa5c118-1b3b-4e57-a7a2-9a5aa344aa63",
+			"migrations_dir": "migrations"
+		}
+	],
+	// A root zone parses, digests and verifies in a second or two;
+	// this leaves room for a slow day.
+	"limits": { "cpu_ms": 60000 }
+}

@@ -1,0 +1,14 @@
+# What this repository is and where it stands, for its GitHub
+# description and topics and for https://github.com/strandkip. Keep it
+# true: change it in the same pull request as the work that changes it.
+# The keys are described in tools/profile in strandkip/conventions.
+rank: 80
+description: Every revision of the DNS root zone, kept as published and checked with ZONEMD and DNSSEC; diffs, pictures and webhooks to come.
+state: new
+homepage: https://rootchanges.strandkip.nl
+agents: An archive of every revision of the DNS root zone from
+agents: December 2026 on, older ones to be back-filled, each checked
+agents: with ZONEMD and DNSSEC and kept as received, downloadable from
+agents: https://rootchanges.strandkip.nl.
+agents: Summaries of changes, pictures, webhooks and an MCP interface
+agents: are planned.

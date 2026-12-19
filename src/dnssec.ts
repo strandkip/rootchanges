@@ -1,0 +1,361 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/*
+ * DNSSEC, as much as checking a whole zone needs: the apex DNSKEY
+ * RRset signed by a key that a trust anchor names, and the ZONEMD
+ * RRset signed by a key in it. Taken from korimako's src/dnssec.ts
+ * and cut down.
+ */
+
+import { type Name, cmpBytes, compareNames, nameWire } from "./name.ts";
+import { type RR } from "./zone.ts";
+import { ZONEMD } from "./zonemd.ts";
+
+const DNSKEY = 48, RRSIG = 46;
+const subtle = crypto.subtle;
+
+export interface TrustAnchor {
+	keyTag: number;
+	algorithm: number;
+	digestType: number;
+	digest: string;		/* hex */
+}
+
+/*
+ * The root's trust anchors, from
+ * https://data.iana.org/root-anchors/root-anchors.xml as korimako's
+ * registry has them: KSK-2010, KSK-2017 and KSK-2024. KSK-2010's
+ * validity ended in 2019, but it is kept so that zones from its time
+ * can be checked.
+ */
+export const ROOT_ANCHORS: TrustAnchor[] = [
+	{ keyTag: 19036, algorithm: 8, digestType: 2, digest:
+	    "49AAC11D7B6F6446702E54A1607371607A1A41855200FD2CE1CDDE32F24E8FB5" },
+	{ keyTag: 20326, algorithm: 8, digestType: 2, digest:
+	    "E06D44B80B8F1D39A95C0B0D7C65D08458E880409BBC683457104237C7F8EC8D" },
+	{ keyTag: 38696, algorithm: 8, digestType: 2, digest:
+	    "683D2D0ACB8C9B712A1948B27F741219298D0A450D612C483AF444A4C0FB2B16" },
+];
+
+export interface Key {
+	flags: number;
+	algorithm: number;
+	key: Uint8Array;
+	tag: number;
+	rdata: Uint8Array;
+}
+
+export interface Sig {
+	typeCovered: number;
+	algorithm: number;
+	labels: number;
+	originalTtl: number;
+	expiration: number;
+	inception: number;
+	keyTag: number;
+	signature: Uint8Array;
+	head: Uint8Array;	/* the RDATA up to and including the signer */
+}
+
+/* RFC 4034 appendix B. */
+export function keyTag(rdata: Uint8Array): number {
+	if (rdata.length >= 4 && rdata[3] === 1) {
+		const n = rdata.length;
+		return n >= 7 ? (rdata[n - 3] << 8) | rdata[n - 2] : 0;
+	}
+	let ac = 0;
+	for (let i = 0; i < rdata.length; i++)
+		ac += i & 1 ? rdata[i] : rdata[i] << 8;
+	ac += (ac >>> 16) & 0xffff;
+	return ac & 0xffff;
+}
+
+export function parseKey(w: Uint8Array): Key | null {
+	if (w.length < 5)
+		return null;
+	return { flags: (w[0] << 8) | w[1], algorithm: w[3],
+	    key: w.subarray(4), tag: keyTag(w), rdata: w };
+}
+
+const u32 = (w: Uint8Array, p: number) =>
+    ((w[p] << 24) >>> 0) + (w[p + 1] << 16) + (w[p + 2] << 8) + w[p + 3];
+
+/* RRSIG RDATA in canonical form. */
+export function parseSig(w: Uint8Array): Sig | null {
+	if (w.length < 19)
+		return null;
+	let p = 18;
+	for (;;) {
+		if (p >= w.length)
+			return null;
+		const len = w[p];
+		if (len === 0)
+			break;
+		if (len > 63 || p + 1 + len > w.length)
+			return null;
+		p += 1 + len;
+	}
+	p++;
+	return {
+		typeCovered: (w[0] << 8) | w[1], algorithm: w[2], labels: w[3],
+		originalTtl: u32(w, 4), expiration: u32(w, 8),
+		inception: u32(w, 12), keyTag: (w[16] << 8) | w[17],
+		signature: w.subarray(p), head: w.subarray(0, p),
+	};
+}
+
+function concat(parts: Uint8Array[]): Uint8Array {
+	let n = 0;
+	for (const p of parts)
+		n += p.length;
+	const out = new Uint8Array(n);
+	n = 0;
+	for (const p of parts) {
+		out.set(p, n);
+		n += p.length;
+	}
+	return out;
+}
+
+function toBuf(b: Uint8Array): ArrayBuffer {
+	return b.slice().buffer as ArrayBuffer;
+}
+
+const DIGEST_HASH: { [t: number]: string } = {
+	1: "SHA-1", 2: "SHA-256", 4: "SHA-384",
+};
+
+function fromHex(s: string): Uint8Array {
+	const out = new Uint8Array(s.length / 2);
+	for (let i = 0; i < out.length; i++)
+		out[i] = parseInt(s.slice(2 * i, 2 * i + 2), 16);
+	return out;
+}
+
+/* Does the trust anchor, a DS, name this key? RFC 4034 section 5.1.4. */
+export async function anchorMatches(owner: Name, a: TrustAnchor, k: Key):
+    Promise<boolean> {
+	const h = DIGEST_HASH[a.digestType];
+	if (h === undefined || a.keyTag !== k.tag ||
+	    a.algorithm !== k.algorithm)
+		return false;
+	const d = new Uint8Array(await subtle.digest(h,
+	    toBuf(concat([nameWire(owner), k.rdata]))));
+	return cmpBytes(d, fromHex(a.digest)) === 0;
+}
+
+interface Algo {
+	imp: SubtleCryptoImportKeyAlgorithm;
+	ver: SubtleCryptoSignAlgorithm;
+	rsa?: boolean;
+	ec?: number;
+}
+
+const ALGOS: { [a: number]: Algo } = {
+	5: { imp: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-1" },
+	    ver: { name: "RSASSA-PKCS1-v1_5" }, rsa: true },
+	7: { imp: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-1" },
+	    ver: { name: "RSASSA-PKCS1-v1_5" }, rsa: true },
+	8: { imp: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" },
+	    ver: { name: "RSASSA-PKCS1-v1_5" }, rsa: true },
+	10: { imp: { name: "RSASSA-PKCS1-v1_5", hash: "SHA-512" },
+	    ver: { name: "RSASSA-PKCS1-v1_5" }, rsa: true },
+	13: { imp: { name: "ECDSA", namedCurve: "P-256" },
+	    ver: { name: "ECDSA", hash: "SHA-256" }, ec: 32 },
+	14: { imp: { name: "ECDSA", namedCurve: "P-384" },
+	    ver: { name: "ECDSA", hash: "SHA-384" }, ec: 48 },
+	15: { imp: { name: "Ed25519" }, ver: { name: "Ed25519" } },
+};
+
+function b64url(b: Uint8Array): string {
+	let s = "";
+	for (const c of b)
+		s += String.fromCharCode(c);
+	return btoa(s).replace(/\+/g, "-").replace(/\//g, "_")
+	    .replace(/=+$/, "");
+}
+
+async function importKey(k: Key): Promise<CryptoKey | null> {
+	const a = ALGOS[k.algorithm];
+	if (a === undefined)
+		return null;
+	try {
+		if (a.rsa) {
+			const key = k.key;
+			let elen = key[0], p = 1;
+			if (elen === 0) {
+				elen = (key[1] << 8) | key[2];
+				p = 3;
+			}
+			if (key.length < 3 || elen === 0 || p + elen >= key.length)
+				return null;
+			return await subtle.importKey("jwk", { kty: "RSA",
+			    n: b64url(key.subarray(p + elen)),
+			    e: b64url(key.subarray(p, p + elen)), ext: true },
+			    a.imp, false, ["verify"]);
+		}
+		if (a.ec !== undefined) {
+			if (k.key.length !== 2 * a.ec)
+				return null;
+			return await subtle.importKey("raw",
+			    toBuf(Uint8Array.from([4, ...k.key])), a.imp, false,
+			    ["verify"]);
+		}
+		return await subtle.importKey("raw", toBuf(k.key), a.imp, false,
+		    ["verify"]);
+	} catch {
+		return null;
+	}
+}
+
+/*
+ * RFC 4034 sections 3.1.8.1 and 6.2: the octets an RRSIG signs over an
+ * RRset, its records in canonical form and order, duplicates dropped.
+ */
+export function signedData(sig: Sig, owner: Name, type: number,
+    klass: number, rdatas: Uint8Array[]): Uint8Array {
+	let o = nameWire(owner);
+	if (sig.labels < owner.length)
+		o = nameWire([Uint8Array.of(0x2a),
+		    ...owner.slice(owner.length - sig.labels)]);
+	const sorted = [...rdatas].sort(cmpBytes).filter((r, i, a) =>
+	    i === 0 || cmpBytes(r, a[i - 1]) !== 0);
+	const parts: Uint8Array[] = [sig.head];
+	const t = sig.originalTtl;
+	for (const r of sorted) {
+		parts.push(o, Uint8Array.of(type >> 8, type & 0xff, klass >> 8,
+		    klass & 0xff, t >>> 24, (t >>> 16) & 0xff, (t >>> 8) & 0xff,
+		    t & 0xff, r.length >> 8, r.length & 0xff), r);
+	}
+	return concat(parts);
+}
+
+async function verify(k: Key, sig: Sig, data: Uint8Array):
+    Promise<boolean> {
+	const a = ALGOS[sig.algorithm];
+	if (a === undefined || k.algorithm !== sig.algorithm ||
+	    k.tag !== sig.keyTag)
+		return false;
+	const ck = await importKey(k);
+	if (ck === null)
+		return false;
+	try {
+		return await subtle.verify(a.ver, ck, toBuf(sig.signature),
+		    toBuf(data));
+	} catch {
+		return false;
+	}
+}
+
+/*
+ * Is the signature within its validity period at nowMs? RFC 4034
+ * section 3.1.5, in serial number arithmetic on 32-bit seconds.
+ */
+export function sigCurrent(sig: Sig, nowMs: number): boolean {
+	const now = Math.floor(nowMs / 1000) % 0x100000000;
+	const since = (now - sig.inception + 0x100000000) % 0x100000000;
+	const left = (sig.expiration - now + 0x100000000) % 0x100000000;
+	return since < 0x80000000 && left < 0x80000000;
+}
+
+export interface DnssecResult {
+	ok: boolean;
+	detail: string;
+	/* The key tag of the trust anchor that the DNSKEY RRset chains to. */
+	anchor?: number;
+}
+
+/*
+ * Checks that the apex DNSKEY RRset is signed by a key a trust anchor
+ * names, and that the apex ZONEMD RRset is signed by a key in that
+ * RRset. nowMs, if given, is when the signatures must be current; a
+ * zone from an archive is checked without it, since its signatures
+ * have long expired.
+ */
+export async function checkDnssec(rrs: RR[], origin: Name,
+    anchors: TrustAnchor[], nowMs: number | null): Promise<DnssecResult> {
+	const at = (rr: RR) => compareNames(rr.owner, origin) === 0;
+	const rrset = (type: number) => rrs.filter((rr) => at(rr) &&
+	    rr.type === type);
+	const sigsOver = (type: number) => rrset(RRSIG)
+	    .map((rr) => parseSig(rr.rdata))
+	    .filter((s): s is Sig => s !== null && s.typeCovered === type);
+	const keys = rrset(DNSKEY).map((rr) => parseKey(rr.rdata))
+	    .filter((k): k is Key => k !== null && (k.flags & 0x0100) !== 0);
+	if (keys.length === 0)
+		return { ok: false, detail: "no DNSKEY at the apex" };
+
+	const current = (s: Sig) => nowMs === null || sigCurrent(s, nowMs);
+	const dnskeyData = rrset(DNSKEY).map((rr) => rr.rdata);
+	let anchor: number | undefined;
+	let stale = false;
+	for (const s of sigsOver(DNSKEY)) {
+		for (const k of keys) {
+			if (k.tag !== s.keyTag)
+				continue;
+			let named = false;
+			for (const a of anchors)
+				if (await anchorMatches(origin, a, k))
+					named = true;
+			if (!named)
+				continue;
+			if (!await verify(k, s, signedData(s, origin, DNSKEY, 1,
+			    dnskeyData)))
+				continue;
+			if (!current(s)) {
+				stale = true;
+				continue;
+			}
+			anchor = k.tag;
+		}
+		if (anchor !== undefined)
+			break;
+	}
+	if (anchor === undefined)
+		return { ok: false, detail: stale ?
+		    "the DNSKEY RRset's signature is not current" :
+		    "no signature over the DNSKEY RRset by a key a trust " +
+		    "anchor names" };
+
+	const mdData = rrset(ZONEMD).map((rr) => rr.rdata);
+	if (mdData.length === 0)
+		return { ok: false, detail: "no ZONEMD to check", anchor };
+	stale = false;
+	for (const s of sigsOver(ZONEMD))
+		for (const k of keys) {
+			if ((k.flags & 0x0080) !== 0)
+				continue;	/* revoked: signs only DNSKEY */
+			if (!await verify(k, s, signedData(s, origin, ZONEMD, 1,
+			    mdData)))
+				continue;
+			if (!current(s)) {
+				stale = true;
+				continue;
+			}
+			return { ok: true, anchor, detail: "DNSKEY RRset signed by " +
+			    `the key with tag ${anchor}, ZONEMD by the key with ` +
+			    `tag ${k.tag}` };
+		}
+	return { ok: false, anchor, detail: stale ?
+	    "the ZONEMD signature is not current" :
+	    "no valid signature over the ZONEMD RRset" };
+}
