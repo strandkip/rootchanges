@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
-import { CSP, frontPage, lastAnswered, textPage } from "../src/page.ts";
+import { byRecent, CSP, frontPage, textPage } from "../src/page.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -107,27 +107,27 @@ test("An e-mail address appears only when there is one", () => {
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
 
-test("The front page shows the servers that answered the last poll, and folds the rest", () => {
+test("The servers are listed most recently asked first", () => {
 	const servers = SERVERS.map((server, i) => ({ server, h: i === 0 ?
 	    { lastOk: 2000, lastSerial: 2026121900 } : i === 5 ?
-	    { lastFail: 2000, lastError: "timed out" } : i === 9 ?
-	    { lastOk: 1000 } : i === 10 ? { lastOk: 1000, lastFail: 2000 } :
+	    { lastFail: 3000, lastError: "timed out" } : i === 9 ?
+	    { lastOk: 1000 } : i === 10 ? { lastOk: 1000, lastFail: 2500 } :
 	    undefined }));
-	assert.deepEqual(lastAnswered(servers).map((s) => s.server),
-	    [SERVERS[0]]);
-	/* A poll in which nothing answered shows nothing, not an older one. */
-	assert.deepEqual(lastAnswered([{ server: SERVERS[0], h: { lastOk: 1000 } },
-	    { server: SERVERS[1], h: { lastOk: 1000, lastFail: 2000 } }]), []);
-	assert.deepEqual(lastAnswered(SERVERS.map((server) => ({ server,
-	    h: undefined }))), []);
+	const order = byRecent(servers).map((s) => s.server);
+	assert.deepEqual(order.slice(0, 4),
+	    [SERVERS[5], SERVERS[10], SERVERS[0], SERVERS[9]]);
+	assert.deepEqual(order.slice(4), SERVERS.filter((_, i) =>
+	    ![0, 5, 9, 10].includes(i)), "never asked: in list order");
 	const p = frontPage({ ...data, servers });
-	const [shown, folded] = p.split("<details>");
-	assert.equal((shown.split("<h2>Servers</h2>")[1].match(/<tr><td>/g) ??
-	    []).length, 1);
-	assert.equal((folded.split("</details>")[0].match(/<tr><td>/g) ??
-	    []).length, SERVERS.length);
-	assert.match(folded, /<summary>All 30 server addresses<\/summary>/);
-	assert.match(frontPage(data), /None answered in the last poll/);
+	const sec = p.split("<summary><h2>Servers</h2></summary>")[1]
+	    .split("</details>")[0];
+	assert.equal((sec.match(/<tr><td>/g) ?? []).length, SERVERS.length);
+	assert.ok(sec.indexOf(SERVERS[5].address) <
+	    sec.indexOf(SERVERS[0].address));
+	assert.doesNotMatch(sec, /<details>/, "one table, nothing folded in it");
+	const l = textPage({ ...data, servers });
+	assert.ok(l.indexOf(`| ${SERVERS[5].address} |`) <
+	    l.indexOf(`| ${SERVERS[0].address} |`));
 });
 
 test("The front page says what changed in each revision", () => {
@@ -150,4 +150,17 @@ test("The front page and its text say how much is held", () => {
 	assert.match(textPage({ ...data, coverage: c }),
 	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nEvery gap, as text: https:\/\/rootchanges.strandkip.nl\/coverage.txt/);
 	assert.match(frontPage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
+});
+
+test("The pictures come first; the rest is folded, below coverage", () => {
+	const order = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
+	assert.deepEqual(order, ["Size of the root", "DNSSEC", "The root's keys",
+	    "Coverage", "Methodology", "Newest revisions", "Servers",
+	    "Recent problems"]);
+	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
+	    .map((m) => m[1]);
+	assert.deepEqual(folded, order.slice(4));
+	assert.doesNotMatch(page, /<details class="section"[^>]*\bopen\b/);
+	assert.ok(page.indexOf("Every fifteen minutes") >
+	    page.indexOf("<h2>Methodology</h2>"));
 });

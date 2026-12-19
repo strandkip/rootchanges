@@ -30,8 +30,8 @@ import { type Coverage, coverageText, isoDay, runText, strip, STRIP_STYLE }
     from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
-import { mixChart, mixName, type SignPoint, seen, shareChart, shareText,
-    signSentence } from "./signing.ts";
+import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
+    shareText, signSentence, type Which } from "./signing.ts";
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
@@ -109,9 +109,13 @@ table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { text-align: left; padding: 0.3rem 0.6rem 0.3rem 0;
   border-bottom: 1px solid var(--line); vertical-align: top; }
 td.num { font-variant-numeric: tabular-nums; }
+table.mix { width: auto; margin-bottom: 0.5rem; }
+table.mix .num { text-align: right; padding-left: 1.2rem; }
 .bad { color: var(--bad); }
 .dim { color: var(--dim); }
 summary { cursor: pointer; margin: 1rem 0 0.5rem; }
+details.section > summary { margin: 1.2rem 0 0.5rem; }
+details.section > summary h2 { display: inline; margin: 0; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
 ${STRIP_STYLE}${CHART_STYLE}`;
@@ -158,6 +162,36 @@ function mdRow(cells: string[]): string {
 	    .join(" | ") + " |";
 }
 
+const MIX_HEAD = (which: Which) => [which === "algorithms" ? "Algorithm" :
+    "Digest type", "Number", "TLDs with a DS", "Share"];
+
+/* The newest revision's mix as a Markdown table and a blank line. */
+function mixMarkdown(points: SignPoint[], which: Which): string[] {
+	const p = points[points.length - 1];
+	if (p === undefined)
+		return [];
+	const rows = mixRows(p, which);
+	return [mdRow(MIX_HEAD(which)), mdRow(["---", "---", "---", "---"]),
+	    ...(rows.length === 0 ? [mdRow(["none", "", "", ""])] :
+	    rows.map((r) => mdRow([r.name, String(r.number), String(r.tlds),
+	    r.share]))), ""];
+}
+
+/* And as HTML. */
+function mixTable(points: SignPoint[], which: Which): string {
+	const p = points[points.length - 1];
+	if (p === undefined)
+		return "";
+	const rows = mixRows(p, which);
+	return `<table class="mix">\n<tr>${MIX_HEAD(which).map((h, i) =>
+	    `<th${i > 0 ? ' class="num"' : ""}>${h}</th>`).join("")}</tr>\n` +
+	    (rows.length === 0 ? "<tr><td>None</td><td></td><td></td><td></td>" +
+	    "</tr>\n" : rows.map((r) => `<tr><td>${esc(r.name)}</td>` +
+	    `<td class="num">${r.number}</td><td class="num">` +
+	    `${thousands(r.tlds)}</td><td class="num">${r.share}</td></tr>\n`)
+	    .join("")) + "</table>";
+}
+
 /* The front page as Markdown text, for /llms.txt. */
 export function textPage(d: PageData, contact = CONTACT): string {
 	const l: string[] = ["# rootchanges", "",
@@ -196,6 +230,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "the wire.", "", "## Size of the root", "", sizeSentence(d.size),
 	    "", `Day by day, as text: ${SITE}/size.txt`, "",
 	    "## DNSSEC", "", signSentence(d.signing), "",
+	    ...mixMarkdown(d.signing, "algorithms"),
+	    ...mixMarkdown(d.signing, "digests"),
 	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
 	    "## The root's keys", "", keySentence(d.keys), "",
 	    `Every key, as text: ${SITE}/keys.txt`, "",
@@ -203,7 +239,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
 	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
 	    mdRow(["---", "---", "---", "---"]));
-	for (const { server: s, h } of d.servers) {
+	for (const { server: s, h } of byRecent(d.servers)) {
 		const st = serverState(h);
 		l.push(mdRow([s.name, s.address, String(h?.lastSerial ?? ""),
 		    st === null ? "not yet asked" : st.ok ?
@@ -225,18 +261,14 @@ export function textPage(d: PageData, contact = CONTACT): string {
 }
 
 /*
- * The servers that answered in the last poll. Every poll notes each
- * server it asks with the poll's own time, so the last poll's are
- * those with the latest time; of those, the ones whose latest note is
- * an answer.
+ * The servers, most recently asked first, whether they answered or
+ * not; those never asked last, in the list's own order.
  */
-export function lastAnswered(servers: PageData["servers"]):
+export function byRecent(servers: PageData["servers"]):
     PageData["servers"] {
 	const at = (h: History | undefined) =>
 	    Math.max(h?.lastOk ?? -1, h?.lastFail ?? -1);
-	const last = Math.max(-1, ...servers.map((s) => at(s.h)));
-	return last < 0 ? [] : servers.filter((s) => at(s.h) === last &&
-	    s.h?.lastOk === last);
+	return servers.slice().sort((a, b) => at(b.h) - at(a.h));
 }
 
 export function frontPage(d: PageData, contact = CONTACT): string {
@@ -261,7 +293,6 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 	};
 	const head = "<tr><th>Name</th><th>Address</th><th>Last serial</th>" +
 	    "<th>Last asked</th></tr>";
-	const recent = lastAnswered(d.servers);
 	const problems = d.problems.length === 0 ? "<p>None.</p>" :
 	    "<table>\n" + d.problems.map((p) =>
 	    `<tr><td>${when(p.at)}</td><td>${esc(p.text)}</td></tr>`)
@@ -280,27 +311,9 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <h1>rootchanges</h1>
 <p class="lede">Every revision of the DNS root zone, kept as it was
 published, and in time what changed in each.</p>
-
-<p>Every fifteen minutes this asks root servers and ICANN's transfer
-servers for the root zone's serial. When a new one appears it fetches
-the zone, from <a href="https://www.internic.net/domain/root.zone">the
-file IANA publishes</a> or by zone transfer, checks its ZONEMD and the
-DNSSEC signatures over it, keeps it, byte for byte, for good, and
-works out what changed since the revision before.
-${d.count} revision${d.count === 1 ? "" : "s"} so far. Follow along
+<p>${d.count} revision${d.count === 1 ? "" : "s"} so far. Follow along
 with the <a href="/feed">Atom feed</a>, or one TLD's at
-<code>/tld/NAME/feed</code>. More pictures of how the root has
-changed are to come.</p>
-
-<h2>Newest revisions</h2>
-${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
-<tr><th>Serial</th><th>Fetched</th><th>Checked</th><th>Changes</th><th>From</th><th>File</th></tr>
-${revs}
-</table>`}
-<p class="dim">Each serial links to what changed in it, and each size
-to its file. Each file is gzipped. A zone file is as IANA served it;
-an AXFR is the DNS messages as the server sent them, each after its
-two-octet length, as on the wire.</p>
+<code>/tld/NAME/feed</code>.</p>
 
 <h2>Size of the root</h2>
 <p>${esc(sizeSentence(d.size))} <a href="/size.txt">Day by day</a>.</p>
@@ -314,11 +327,14 @@ numbers.</p>
 day</a>.</p>
 ${shareChart(d.signing)}
 <p class="dim">Above, the share of TLDs with a DS. Below, how many have
-a DS of each algorithm, then of each digest type; a TLD rolling from one
-to another counts under both.</p>
+a DS of each algorithm, then of each digest type, in the newest revision
+and over time; a TLD rolling from one to another counts under both, so
+the shares can add up to more than 100%.</p>
 <h3>Algorithms</h3>
+${mixTable(d.signing, "algorithms")}
 ${mixChart(d.signing, "algorithms")}
 <h3>Digest types</h3>
+${mixTable(d.signing, "digests")}
 ${mixChart(d.signing, "digests")}
 
 <h2>The root's keys</h2>
@@ -334,24 +350,43 @@ bar for its dates.</p>
 <p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
 ${strip(d.coverage)}
 
-<h2>Servers</h2>
-${recent.length === 0 ? "<p>None answered in the last poll.</p>" :
-	    `<p>Answered in the last poll:</p>
-<table>
-${head}
-${recent.map(row).join("\n")}
-</table>`}
-<details>
-<summary>All ${d.servers.length} server addresses</summary>
-<table>
-${head}
-${d.servers.map(row).join("\n")}
-</table>
+<details class="section">
+<summary><h2>Methodology</h2></summary>
+<p>Every fifteen minutes this asks root servers and ICANN's transfer
+servers for the root zone's serial. When a new one appears it fetches
+the zone, from <a href="https://www.internic.net/domain/root.zone">the
+file IANA publishes</a> or by zone transfer, checks its ZONEMD and the
+DNSSEC signatures over it, keeps it, byte for byte, for good, and
+works out what changed since the revision before.
+More pictures of how the root has changed are to come.</p>
 </details>
-<p class="dim">${EF}</p>
 
-<h2>Recent problems</h2>
+<details class="section">
+<summary><h2>Newest revisions</h2></summary>
+${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
+<tr><th>Serial</th><th>Fetched</th><th>Checked</th><th>Changes</th><th>From</th><th>File</th></tr>
+${revs}
+</table>`}
+<p class="dim">Each serial links to what changed in it, and each size
+to its file. Each file is gzipped. A zone file is as IANA served it;
+an AXFR is the DNS messages as the server sent them, each after its
+two-octet length, as on the wire.</p>
+</details>
+
+<details class="section">
+<summary><h2>Servers</h2></summary>
+<p>Every address asked, most recently asked first.</p>
+<table>
+${head}
+${byRecent(d.servers).map(row).join("\n")}
+</table>
+<p class="dim">${EF}</p>
+</details>
+
+<details class="section">
+<summary><h2>Recent problems</h2></summary>
 ${problems}
+</details>
 
 ${footer(contact, "/llms.txt")}
 </body>

@@ -129,20 +129,29 @@ export function shareText(p: SignPoint): string {
 
 /* "RSASHA256 1,034, ECDSAP256SHA256 320", most first; "none" if none */
 export function mixText(p: SignPoint, which: Which): string {
-	const e = Object.entries(p[which]).map(([k, n]) => [Number(k), n])
-	    .sort((a, b) => b[1] - a[1]);	/* stable: ties in number order */
-	return e.length === 0 ? "none" : e.map(([k, n]) =>
-	    `${mixName(which, k)} ${thousands(n)}`).join(", ");
+	const e = mixRows(p, which);
+	return e.length === 0 ? "none" : e.map((r) =>
+	    `${r.name} ${thousands(r.tlds)}`).join(", ");
 }
 
-/* The newest numbers, as a sentence. */
+/*
+ * A mix as rows, most used first, ties in number order: each number,
+ * its name, how many TLDs have a DS of it, and what share of the TLDs
+ * with a DS that is.
+ */
+export function mixRows(p: SignPoint, which: Which):
+    { number: number; name: string; tlds: number; share: string }[] {
+	return Object.entries(p[which]).map(([k, n]) => [Number(k), n])
+	    .sort((a, b) => b[1] - a[1])	/* stable: ties in number order */
+	    .map(([k, n]) => ({ number: k, name: mixName(which, k), tlds: n,
+	    share: percent(n, p.signed) }));
+}
+
+/* The newest share, as a sentence; the mixes go in tables. */
 export function signSentence(points: SignPoint[]): string {
 	const p = points[points.length - 1];
-	if (p === undefined)
-		return "Nothing worked out yet.";
-	return `In ${p.serial}, ${shareText(p)}. TLDs with a DS of each ` +
-	    `algorithm: ${mixText(p, "algorithms")}; of each digest type: ` +
-	    `${mixText(p, "digests")}.`;
+	return p === undefined ? "Nothing worked out yet." :
+	    `In ${p.serial}, ${shareText(p)}.`;
 }
 
 /* A step line through the values, each lasting until the next day. */
