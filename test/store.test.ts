@@ -25,36 +25,8 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CloudStore } from "../src/store.ts";
+import { database } from "./helpers.ts";
 
-/*
- * D1 is SQLite, so node:sqlite with the real migrations stands in for
- * it, through as much of D1's interface as the code under test uses.
- * node:sqlite needs no flag from Node.js 22.13.
- */
-async function database(upTo = Infinity): Promise<any> {
-	const { DatabaseSync } = await import("node:sqlite");
-	const db = new DatabaseSync(":memory:");
-	const files = readdirSync("migrations").sort();
-	/* The first n migrations; migrate() applies the rest. */
-	const migrate = (from: number, to = files.length) => {
-		for (const f of files.slice(from, to))
-			db.exec(readFileSync(`migrations/${f}`, "utf8"));
-	};
-	migrate(0, Math.min(upTo, files.length));
-	const statement = (sql: string, args: unknown[]): any => ({
-		bind: (...a: unknown[]) => statement(sql, a),
-		all: async () => ({ results: db.prepare(sql).all(...args as []) }),
-		first: async () => db.prepare(sql).get(...args as []) ?? null,
-		run: async () => db.prepare(sql).run(...args as []),
-	});
-	return { db, migrate, d1: {
-		prepare: (sql: string) => statement(sql, []),
-		batch: async (l: any[]) => {
-			for (const st of l)
-				await st.run();
-		},
-	} };
-}
 
 test("held counts the distinct unquarantined serials of each day",
     async (t) => {
@@ -203,7 +175,7 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.equal(await store.latest(), 2026121902, "latest sees every source");
 	d.db.prepare("DELETE FROM revisions WHERE serial = 2026121902").run();
 	assert.deepEqual((await store.sources()).map((s) => s.name),
-	    ["rootchanges"]);
+	    ["rootchanges", "root-zone-history"]);
 	assert.deepEqual((await store.sourceHeld()).map((r) => r.origin),
 	    ["rootchanges"]);
 	assert.deepEqual((await store.revisions(10)).map((r) => r.origin),
@@ -216,11 +188,16 @@ test("Revisions from a source not yet usable are held but never shown",
 		held: [20150101, 20261219],
 		pending: [2026121900, 2026121901],	/* 2015010100 is done */
 		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
-		download: 2015010100, changes: 2015010100, changesFor: 1, recent: 1,
+		download: null, changes: 2015010100, changesFor: 1, recent: 1,
 		tld: 1, stats: 1,
-	});
+	}, "shown, but its files not offered until its terms allow it");
+	d.db.prepare("UPDATE sources SET downloads = 1 WHERE name = " +
+	    "'saveroot'").run();
+	assert.equal((await shown()).download, 2015010100);
+	assert.equal((await store.sources())[2].downloads, 1);
 	assert.deepEqual((await store.sources()).map((s) => s.name),
-	    ["rootchanges", "saveroot"], "ours first, then usable ones");
+	    ["rootchanges", "root-zone-history", "saveroot"],
+	    "ours first, then usable ones");
 	assert.deepEqual((await store.sourceHeld()).map((r) => ({ ...r })), [
 		{ origin: "rootchanges", date: 20261219, n: 2, first: 2026121900,
 		    last: 2026121901 },
@@ -229,8 +206,8 @@ test("Revisions from a source not yet usable are held but never shown",
 	]);
 	const sources = d.db.prepare("SELECT name, usable FROM sources ORDER " +
 	    "BY name").all().map((r: any) => `${r.name} ${r.usable}`);
-	assert.deepEqual(sources, ["rootchanges 1", "saveroot 1",
-	    "saveroot-journal 0"]);
+	assert.deepEqual(sources, ["root-zone-history 1", "rootchanges 1",
+	    "saveroot 1", "saveroot-journal 0"]);
 });
 
 test("A revision saved with an archive's origin is held, not shown",

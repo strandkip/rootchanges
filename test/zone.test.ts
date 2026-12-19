@@ -56,7 +56,9 @@ test("$ORIGIN, $TTL, @, relative names, blank owners, parentheses", () => {
 	assert.equal(rrs[0].ttl, 3600);
 	assert.equal(nameText(rrs[1].owner), "example.");
 	assert.equal(nameText(rrs[3].owner), "ns1.example.");
-	assert.equal(rrs[3].ttl, 300, "the last TTL carries on");
+	assert.equal(rrs[2].ttl, 300);
+	assert.equal(rrs[3].ttl, 3600,
+	    "$TTL, not the last TTL given (RFC 2308 section 4, and BIND)");
 	assert.equal(rrs[4].ttl, 60);
 	assert.equal(hexOf(rrs[3].rdata), "20010db8000000000000000000000001");
 	assert.equal(new TextDecoder().decode(rrs[4].rdata.subarray(1,
@@ -65,6 +67,28 @@ test("$ORIGIN, $TTL, @, relative names, blank owners, parentheses", () => {
 	const soa = rrs[0].rdata;
 	assert.equal(hexOf(soa.subarray(soa.length - 16)),
 	    "00001c20000000b40024ea0000069780");
+});
+
+test("With no $TTL, the last TTL carries on", () => {
+	const rrs = parseZone("example. 300 IN NS ns1.example.\n" +
+	    "  NS ns2.example.\n");
+	assert.equal(rrs[1].ttl, 300);
+});
+
+test("An SOA with no TTL before any takes its MINIMUM, as BIND does", () => {
+	const rrs = parseZone([
+		"; as IANA's corpus has the root zone in 2010",
+		". IN SOA a.example. b.example. ( 1 1800 900 604800 86400 )",
+		"$TTL 518400",
+		". NS a.example.",
+		"a.example. 60 A 192.0.2.1",
+		"$TTL 172800",
+		"example. NS a.example.",
+	].join("\n"));
+	assert.deepEqual(rrs.map((rr) => rr.ttl),
+	    [86400, 518400, 60, 172800]);
+	assert.throws(() => parseZone(". NS a.example.\n"),
+	    /no TTL and no \$TTL/, "only an SOA may do without");
 });
 
 test("Names and RDATA names are lowercased, escapes understood", () => {

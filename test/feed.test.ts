@@ -116,3 +116,13 @@ test("A revision's files say how each was checked and what it holds", () => {
 	    content: c }] });
 	assert.match(t, /\(axfr, from AXFR from [^)]*\), DNSSEC checked, content 0123456789ab\)/);
 });
+
+test("A file its source's terms keep back is named, not linked", () => {
+	const held = { ...data, copies: [{ ...copy, object: null }] };
+	const p = revisionPage(held);
+	assert.ok(!/axfr\.gz/.test(p));
+	assert.match(p, /<td>AXFR\n\(not offered for download, by its source's terms\)<\/td>/);
+	const t = revisionText(held);
+	assert.ok(!/axfr\.gz/.test(t));
+	assert.match(t, /^  not offered for download, by its source's terms \(axfr, /m);
+});

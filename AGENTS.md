@@ -48,6 +48,9 @@ reference: never work in it). Get the DNS exactly right.
   TLD types that the names alone would get wrong, generated from
   IANA's root zone database by `tools/tlds.ts` (`make tlds`); do not
   edit it by hand.
+- `src/inbox.ts`: filing zones from other people's archives, which
+  `tools/import` puts in R2 under `inbox/`, a few each minute
+  (decision 0007). `.github/workflows/import.yml` runs it, by hand.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, and the same as text at `/llms.txt`. `src/index.ts`: the Worker.
@@ -76,6 +79,15 @@ reference: never work in it). Get the DNS exactly right.
   resolver can be a day behind (Joe, 19 December 2026).
 - Never transfer from a server whose SOA is older than the newest seen
   (Joe, 19 December 2026).
+- A source's files are offered for download only once its row in
+  `sources` has `downloads` set, which waits until its terms are known
+  to allow it; until then its revisions may be shown but its files
+  are named, not linked, and `/zones/…` answers 404 (Joe, 19 December
+  2026). Each source's `terms` says what is known of them. Our own
+  fetches may always be downloaded.
+- Master files from archives omit TTLs in the ways BIND allows, and
+  `zone.ts` reads them as BIND's `master.c` does: `$TTL` before the
+  last TTL given, and an SOA with neither takes its MINIMUM.
 - Public queries read the `shown` view, never `revisions`, and the
   tables worked out from revisions (`changes`, `tld_changes`, `stats`)
   only for serials in it: a source's revisions are shown only once

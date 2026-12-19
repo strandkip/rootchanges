@@ -1,0 +1,113 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/* tools/import, from a clone to the inbox and on through the Worker. */
+
+import assert from "node:assert/strict";
+import { execFileSync, spawnSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
+    writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileInbox } from "../src/inbox.ts";
+import { CloudStore } from "../src/store.ts";
+import { baseZone, database, fullySigned, makeKeys, MemoryBucket, NOW } from
+    "./helpers.ts";
+
+function git(dir: string, ...args: string[]) {
+	execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c",
+	    "user.email=t@example.org", ...args], { stdio: "ignore" });
+}
+
+test("A clone of root-zone-history goes into the inbox and is filed",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+		execFileSync("git", ["--version"], { stdio: "ignore" });
+	} catch {
+		t.skip("needs node:sqlite (Node.js 22.13 or later) and git");
+		return;
+	}
+	const keys = await makeKeys();
+	const top = mkdtempSync(join(tmpdir(), "import-test-"));
+	t.after(() => rmSync(top, { recursive: true, force: true }));
+	const repo = join(top, "repo");
+	const zones: [string, string][] = [
+		["archive/2009/root.2009010100.zone", baseZone(2009010100)],
+		["archive/2015/root.2015010105.zone",
+		    await fullySigned(2015010105, keys)],
+		["archive/2016/root.2016010100.zone", baseZone(2016010100)],
+		["archive/2015/notes.txt", "not a zone"],
+		["root.zone", baseZone(2016010100)],
+	];
+	for (const [p, z] of zones) {
+		mkdirSync(join(repo, p, ".."), { recursive: true });
+		writeFileSync(join(repo, p), z);
+	}
+	git(repo, "init", "-q");
+	git(repo, "add", ".");
+	git(repo, "commit", "-q", "-m", "zones");
+	const out = join(top, "out");
+	const run = (...args: string[]) => spawnSync("sh",
+	    ["tools/import", ...args], { encoding: "utf-8" });
+	const r = run("-o", out, "-P", "2", "root-zone-history", repo,
+	    "2009010100", "2015123199");
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.stderr, "import: 2 zones from root-zone-history\n");
+	const dir = join(out, "inbox", "root-zone-history");
+	assert.deepEqual(readdirSync(dir).sort(), ["root.2009010100.json",
+	    "root.2009010100.zone.gz", "root.2015010105.json",
+	    "root.2015010105.zone.gz"], "only the range, only zones");
+	const side = JSON.parse(readFileSync(join(dir, "root.2015010105.json"),
+	    "utf-8"));
+	assert.equal(side.fetchedAt, Date.UTC(2015, 0, 1, 5),
+	    "YYYYMMDDNN is NN:00 UTC that day");
+	assert.match(side.provenance, /^github\.com\/kjd\/root-zone-history at [0-9a-f]{40}, archive\/2015\/root\.2015010105\.zone, dated by its serial$/);
+
+	/* And through the Worker, as R2 would hand them over. */
+	const bucket = new MemoryBucket();
+	for (const f of readdirSync(dir))
+		await bucket.put(`inbox/root-zone-history/${f}`,
+		    new Uint8Array(readFileSync(join(dir, f))));
+	const store = new CloudStore(d.d1, bucket as any);
+	assert.equal(await fileInbox(store, NOW, 10, keys.anchors), 2);
+	assert.deepEqual(d.db.prepare("SELECT serial, origin, checks, " +
+	    "quarantined, fetched_at FROM revisions ORDER BY serial").all()
+	    .map((x: any) => ({ ...x })), [
+		{ serial: 2009010100, origin: "root-zone-history", checks: 0,
+		    quarantined: 0, fetched_at: Date.UTC(2009, 0, 1) },
+		{ serial: 2015010105, origin: "root-zone-history", checks: 1,
+		    quarantined: 0, fetched_at: Date.UTC(2015, 0, 1, 5) },
+	]);
+	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
+
+	/* Refusals. */
+	assert.equal(run("-o", out, "nobody", repo).status, 1);
+	assert.equal(run("-o", out, "-P", "x", "root-zone-history", repo)
+	    .status, 2);
+	assert.equal(run("-o", out, "root-zone-history").status, 2);
+	const env = { ...process.env, CLOUDFLARE_API_TOKEN: "",
+	    CLOUDFLARE_ACCOUNT_ID: "" };
+	assert.notEqual(spawnSync("sh", ["tools/import", "root-zone-history",
+	    repo], { env }).status, 0, "uploading needs the credentials");
+});

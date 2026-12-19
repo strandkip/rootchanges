@@ -52,9 +52,18 @@ how many have a DS of each algorithm and digest type, with the
 numbers at `/dnssec.txt`; then the root's own keys, a bar for each
 DNSKEY at the apex through its life, with every key at `/keys.txt`.
 `/sources` lists where the revisions come from, with credit to those
-who kept them and how much of the root's history each holds.
+who kept them, how much of the root's history each holds, and what
+its terms allow. A source's files can be downloaded only once its
+terms are known to allow it; our own fetches always can.
 
-What comes next, in order: pictures; back-filling from older archives;
+Older revisions come from archives others have kept, through an inbox:
+`tools/import`, run by the Import workflow, puts a source's zones in
+R2, and the Worker files a few each minute, checking each as well as
+it can: ZONEMD and DNSSEC where there is a ZONEMD, every signature
+where there is none, and nothing before the root was signed in July
+2010. A source's revisions are held, unseen, until it is allowed.
+
+What comes next, in order: back-filling from older archives;
 webhooks; an MCP interface. The design and its reasons are in
 [docs/decisions/0002-design.md](docs/decisions/0002-design.md).
 

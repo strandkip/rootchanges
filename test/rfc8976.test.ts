@@ -81,6 +81,7 @@ test("A ZONEMD whose serial is not the SOA's is not used", async () => {
 	const r = await checkZonemd(rrs, o);
 	assert.equal(r.ok, false);
 	assert.match(r.detail, /no ZONEMD with the SOA's serial/);
+	assert.equal(r.unsupported, undefined, "a stale ZONEMD is a failure");
 });
 
 test("No ZONEMD at all", async () => {

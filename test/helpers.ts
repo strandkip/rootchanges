@@ -27,11 +27,14 @@
 
 import { type TrustAnchor, keyTag, signedData, parseSig } from
     "../src/dnssec.ts";
-import { type Name, nameWire } from "../src/name.ts";
+import { type Name, compareNames, nameText, nameWire } from
+    "../src/name.ts";
+import { typeText } from "../src/rdata.ts";
 import { type Net, type Revision, type Store, hex } from "../src/poll.ts";
 import { type History } from "../src/servers.ts";
 import { type RR, parseZone } from "../src/zone.ts";
 import { zoneDigest } from "../src/zonemd.ts";
+import { readdirSync, readFileSync } from "node:fs";
 
 const subtle = crypto.subtle;
 
@@ -77,20 +80,49 @@ function timeText(t: number): string {
 }
 
 async function sign(rrs: RR[], type: number, key: Awaited<ReturnType<
-    typeof makeKey>>, ttl: number): Promise<string> {
-	const head = Uint8Array.from([type >> 8, type & 0xff, 13, 0,
+    typeof makeKey>>, ttl: number, owner: Name = []): Promise<string> {
+	const head = Uint8Array.from([type >> 8, type & 0xff, 13, owner.length,
 	    ttl >>> 24, (ttl >>> 16) & 0xff, (ttl >>> 8) & 0xff, ttl & 0xff,
 	    T1 >>> 24, (T1 >>> 16) & 0xff, (T1 >>> 8) & 0xff, T1 & 0xff,
 	    T0 >>> 24, (T0 >>> 16) & 0xff, (T0 >>> 8) & 0xff, T0 & 0xff,
 	    key.tag >> 8, key.tag & 0xff, 0]);
 	const sig = parseSig(Uint8Array.from([...head, 0]))!;
-	const data = signedData(sig, [], type, 1, rrs.filter((rr) =>
-	    rr.owner.length === 0 && rr.type === type).map((rr) => rr.rdata));
+	const at = (rr: RR) => compareNames(rr.owner, owner) === 0;
+	const data = signedData(sig, owner, type, 1, rrs.filter((rr) =>
+	    at(rr) && rr.type === type).map((rr) => rr.rdata));
 	const s = new Uint8Array(await subtle.sign({ name: "ECDSA",
 	    hash: "SHA-256" }, key.priv, data));
-	const tn = type === 48 ? "DNSKEY" : "ZONEMD";
-	return `.\t${ttl}\tIN\tRRSIG\t${tn} 13 0 ${ttl} ${timeText(T1)} ` +
-	    `${timeText(T0)} ${key.tag} . ${b64(s)}`;
+	return `${nameText(owner)}\t${ttl}\tIN\tRRSIG\t${typeText(type)} 13 ` +
+	    `${owner.length} ${ttl} ${timeText(T1)} ${timeText(T0)} ` +
+	    `${key.tag} . ${b64(s)}`;
+}
+
+/*
+ * A root zone from before ZONEMD: every authoritative RRset signed,
+ * the DNSKEY RRset by the KSK and the rest by the ZSK, as the root
+ * was from 2010. Delegations' NS and glue are not signed.
+ */
+export async function fullySigned(serial: number, keys: Keys):
+    Promise<string> {
+	let text = baseZone(serial);
+	for (const k of [keys.ksk, keys.zsk])
+		text += `.\t172800\tIN\tDNSKEY\t${(k.rdata[0] << 8) | k.rdata[1]} ` +
+		    `3 13 ${b64(k.rdata.subarray(4))}\n`;
+	const rrs = parseZone(text);
+	const lines: string[] = [];
+	const seen = new Set<string>();
+	for (const rr of rrs) {
+		const id = `${nameText(rr.owner)}/${rr.type}`;
+		if (seen.has(id))
+			continue;
+		seen.add(id);
+		const apex = rr.owner.length === 0;
+		if (!apex && rr.type !== 43)	/* DS alone below the apex */
+			continue;
+		lines.push(await sign(rrs, rr.type, rr.type === 48 ? keys.ksk :
+		    keys.zsk, rr.ttl, rr.owner));
+	}
+	return text + lines.join("\n") + "\n";
 }
 
 /* The base of a small root zone, as tab-separated lines like IANA's. */
@@ -240,4 +272,68 @@ export function axfr(text: string, id = 7): Uint8Array {
 	for (const m of msgs)
 		out.push(m.length >> 8, m.length & 0xff, ...m);
 	return Uint8Array.from(out);
+}
+
+/*
+ * D1 is SQLite, so node:sqlite with the real migrations stands in for
+ * it, through as much of D1's interface as the code under test uses.
+ * node:sqlite needs no flag from Node.js 22.13.
+ */
+export async function database(upTo = Infinity): Promise<any> {
+	const { DatabaseSync } = await import("node:sqlite");
+	const db = new DatabaseSync(":memory:");
+	const files = readdirSync("migrations").sort();
+	/* The first n migrations; migrate() applies the rest. */
+	const migrate = (from: number, to = files.length) => {
+		for (const f of files.slice(from, to))
+			db.exec(readFileSync(`migrations/${f}`, "utf8"));
+	};
+	migrate(0, Math.min(upTo, files.length));
+	const statement = (sql: string, args: unknown[]): any => ({
+		bind: (...a: unknown[]) => statement(sql, a),
+		all: async () => ({ results: db.prepare(sql).all(...args as []) }),
+		first: async () => db.prepare(sql).get(...args as []) ?? null,
+		run: async () => db.prepare(sql).run(...args as []),
+	});
+	return { db, migrate, d1: {
+		prepare: (sql: string) => statement(sql, []),
+		batch: async (l: any[]) => {
+			for (const st of l)
+				await st.run();
+		},
+	} };
+}
+
+/* An R2 bucket in memory, for as much of R2 as the code uses. */
+export class MemoryBucket {
+	objects = new Map<string, { body: Uint8Array;
+	    customMetadata?: Record<string, string> }>();
+
+	async put(key: string, body: Uint8Array | string,
+	    o?: { customMetadata?: Record<string, string> }): Promise<void> {
+		this.objects.set(key, { body: typeof body === "string" ?
+		    new TextEncoder().encode(body) : body.slice(),
+		    customMetadata: o?.customMetadata });
+	}
+	async head(key: string): Promise<object | null> {
+		return this.objects.has(key) ? {} : null;
+	}
+	async get(key: string): Promise<object | null> {
+		const o = this.objects.get(key);
+		if (o === undefined)
+			return null;
+		return { size: o.body.length,
+		    body: new Blob([o.body.slice()]).stream(),
+		    arrayBuffer: async () => o.body.slice().buffer };
+	}
+	async delete(keys: string | string[]): Promise<void> {
+		for (const k of typeof keys === "string" ? [keys] : keys)
+			this.objects.delete(k);
+	}
+	async list(o: { prefix?: string; limit?: number }):
+	    Promise<{ objects: { key: string }[] }> {
+		return { objects: [...this.objects.keys()].sort()
+		    .filter((k) => k.startsWith(o.prefix ?? ""))
+		    .slice(0, o.limit ?? 1000).map((key) => ({ key })) };
+	}
 }

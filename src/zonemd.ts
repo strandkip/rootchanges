@@ -99,6 +99,8 @@ export interface ZonemdResult {
 	detail: string;
 	/* The record that matched, if one did. */
 	zonemd?: Zonemd;
+	/* There is a ZONEMD, but none that could be checked. */
+	unsupported?: boolean;
 }
 
 /*
@@ -118,12 +120,20 @@ export async function checkZonemd(rrs: RR[], origin: Name):
 	    .filter((z): z is Zonemd => z !== null);
 	if (mds.length === 0)
 		return { ok: false, detail: "no ZONEMD" };
-	const usable = mds.filter((z) => z.serial === serial &&
-	    z.scheme === 1 && HASHES[z.hash] !== undefined &&
+	const known = mds.filter((z) => z.scheme === 1 &&
+	    HASHES[z.hash] !== undefined &&
 	    z.digest.length === HASHES[z.hash].length);
+	/*
+	 * Section 4: with no scheme and hash it supports, a verifier
+	 * cannot check the digest, as for the root's placeholder ZONEMD
+	 * with a private hash, from September to December 2023.
+	 */
+	if (known.length === 0)
+		return { ok: false, unsupported: true, detail: "no ZONEMD " +
+		    "with the SIMPLE scheme and a known hash" };
+	const usable = known.filter((z) => z.serial === serial);
 	if (usable.length === 0)
-		return { ok: false, detail: "no ZONEMD with the SOA's serial, " +
-		    "the SIMPLE scheme and a known hash" };
+		return { ok: false, detail: "no ZONEMD with the SOA's serial" };
 	const digests = new Map<number, Uint8Array | null>();
 	for (const z of usable) {
 		if (!digests.has(z.hash))
