@@ -28,7 +28,7 @@
 
 import { algorithmName, digestName } from "./registry.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { esc, frame, type Frame, gaps, hits, names, span, svg, thin } from "./chart.ts";
+import { esc, frame, type Frame, gaps, gapSpan, hits, names, span, svg, thin } from "./chart.ts";
 import { thousands } from "./summary.ts";
 
 export interface SignRow {
@@ -180,15 +180,16 @@ function breaksOf(pts: SignPoint[], all: SignPoint[], f: Frame):
     (number | null)[] {
 	const missing: { from: number; to: number }[] = [];
 	all.forEach((p, i) => {
-		if (i > 0 && f.x(p.day) - f.x(all[i - 1].day + 1) >= 1)
-			missing.push({ from: all[i - 1].day + 1, to: p.day });
+		const g = i > 0 ? gapSpan(f, all[i - 1].day, p.day) : null;
+		if (g !== null)
+			missing.push({ from: g[0], to: p.day });
 	});
 	let j = 0;
 	return pts.map((p, i) => {
 		let stop: number | null = null;
 		while (j < missing.length && missing[j].to <= p.day) {
 			if (i > 0 && stop === null && missing[j].to > pts[i - 1].day)
-				stop = f.x(missing[j].from);
+				stop = missing[j].from;
 			j++;
 		}
 		return stop;

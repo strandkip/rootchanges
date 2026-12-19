@@ -56,7 +56,20 @@ export interface Frame {
 	height: number;
 	x: (day: number) => number;
 	y: (v: number) => number;
+	grid: number[];		/* the gridlines' y, the axis included */
 	out: string[];
+}
+
+/*
+ * Where day d starts, from first to last. The last day is drawn at
+ * least a pixel wide, so that the newest revision shows even when it
+ * is one day in thousands.
+ */
+function dayScale(first: number, last: number): (d: number) => number {
+	const end = last + 1;
+	const raw = (d: number) => LEFT + (d - first) / (end - first) * PLOT;
+	return (d) => +(d === last ? Math.min(raw(d), LEFT + PLOT - 1) :
+	    raw(d)).toFixed(1);
 }
 
 /*
@@ -68,30 +81,30 @@ export function frame(first: number, last: number, top: number,
 	const end = last + 1;
 	const step = percent ? 25 : niceStep(top);
 	const ymax = percent ? 100 : Math.ceil(top / step) * step || step;
-	const x = (d: number) => +(LEFT + (d - first) / (end - first) * PLOT)
-	    .toFixed(1);
+	const x = dayScale(first, last);
 	const y = (v: number) => +(TOP + height - v / ymax * height).toFixed(1);
-	const out: string[] = [];
+	const out: string[] = [], grid: number[] = [];
 	for (let v = 0; v <= ymax; v += step) {
+		grid.push(y(v));
 		out.push(`<line x1="${LEFT}" x2="${LEFT + PLOT}" y1="${y(v)}" ` +
 		    `y2="${y(v)}" class="grid"/>`);
 		out.push(`<text x="${LEFT - 4}" y="${y(v) + 3}" class="tick" ` +
 		    `text-anchor="end">${thousands(v)}${percent ? "%" : ""}</text>`);
 	}
 	axis(out, x, first, last, TOP + height);
-	return { first, end, ymax, height, x, y, out };
+	return { first, end, ymax, height, x, y, grid, out };
 }
 
 /* A frame for days first to last with no gridlines, height tall. */
 export function timeFrame(first: number, last: number, height: number):
     Frame {
 	const end = last + 1;
-	const x = (d: number) => +(LEFT + (d - first) / (end - first) * PLOT)
-	    .toFixed(1);
+	const x = dayScale(first, last);
 	const out: string[] = [`<line x1="${LEFT}" x2="${LEFT + PLOT}" ` +
 	    `y1="${TOP + height}" y2="${TOP + height}" class="grid"/>`];
 	axis(out, x, first, last, TOP + height);
-	return { first, end, ymax: height, height, x, y: (v) => v, out };
+	return { first, end, ymax: height, height, x, y: (v) => v,
+	    grid: [TOP + height], out };
 }
 
 /*
@@ -182,17 +195,33 @@ export function gaps(f: Frame, days: number[]): void {
 	const top = TOP, bottom = TOP + f.height;
 	days.forEach((d, i) => {
 		const next = days[i + 1];
-		if (next === undefined || next <= d + 1)
+		const g = next === undefined ? null : gapSpan(f, d, next);
+		if (g === null)
 			return;
-		const x0 = f.x(d + 1), x1 = f.x(next);
-		if (x1 - x0 < 1)
-			return;
-		f.out.push(`<rect x="${x0}" y="${top}" width="${+(x1 - x0)
-		    .toFixed(1)}" height="${bottom - top}" class="gap"><title>` +
-		    `${esc(next === d + 2 ? `No revision held for ${isoDay(d + 1)}` :
-		    `No revision held from ${isoDay(d + 1)} to ${isoDay(next - 1)}`)}` +
-		    `</title></rect>`);
+		const [x0, x1] = g, w = +(x1 - x0).toFixed(1);
+		f.out.push(`<g class="gap"><title>${esc(next === d + 2 ?
+		    `No revision held for ${isoDay(d + 1)}` :
+		    `No revision held from ${isoDay(d + 1)} to ` +
+		    `${isoDay(next - 1)}`)}</title>` +
+		    `<rect x="${x0}" y="${top}" width="${w}" ` +
+		    `height="${bottom - top}"/>` +
+		    /* The gridlines go on across it. */
+		    f.grid.map((y) => `<line x1="${x0}" x2="${x1}" y1="${y}" ` +
+		    `y2="${y}" class="grid"/>`).join("") + "</g>");
 	});
+}
+
+/*
+ * The columns of a gap between days held d and next, or null if it is
+ * too narrow to show. The day held before it keeps at least a pixel,
+ * so that a lone revision among gaps can be seen.
+ */
+export function gapSpan(f: Frame, d: number, next: number):
+    [number, number] | null {
+	if (next <= d + 1)
+		return null;
+	const x0 = +Math.max(f.x(d + 1), f.x(d) + 1).toFixed(1), x1 = f.x(next);
+	return x1 - x0 < 1 ? null : [x0, x1];
 }
 
 /* The finished SVG, labelled for screen readers. */
@@ -250,7 +279,7 @@ svg.chart .pale { fill-opacity: 0.35; }
 svg.chart rect.rev { fill: transparent; stroke-width: 1.5; }
 svg.chart rect.rev.s1 { stroke: var(--s1); }
 svg.chart rect.rev.s2 { stroke: var(--s2); }
-svg.chart .gap { fill: var(--bg); }
+svg.chart .gap rect { fill: var(--bg); }
 svg.chart .hit { fill: transparent; }
 svg.chart .hit:hover { fill: var(--fg); fill-opacity: 0.08; }
 `;

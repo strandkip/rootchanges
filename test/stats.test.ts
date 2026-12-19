@@ -191,7 +191,7 @@ test("Days with no revision show as gaps, not as the day before", () => {
 	const gapped = sizeChart(sizePoints([row(2026121000, 248),
 	    row(2026121100, 249), row(2026121500, 250), row(2026121700, 251),
 	    row(2026121800, 252)]));
-	const blanks = [...gapped.matchAll(/<rect x="[0-9.]+" y="8" width="[0-9.]+" height="180" class="gap"><title>([^<]*)<\/title>/g)]
+	const blanks = [...gapped.matchAll(/<g class="gap"><title>([^<]*)<\/title><rect x="[0-9.]+" y="8" width="[0-9.]+" height="180"\/>/g)]
 	    .map((m) => m[1]);
 	assert.deepEqual(blanks, ["No revision held from 2026-12-12 to " +
 	    "2026-12-14", "No revision held for 2026-12-16"]);
@@ -211,7 +211,25 @@ test("Days with no revision show as gaps, not as the day before", () => {
 	const days600 = daily.slice(0, 600);
 	days600.splice(300, 1);
 	assert.match(sizeChart(sizePoints(days600)),
-	    /<rect x="[0-9.]+" y="8" width="1" height="180" class="gap">/);
+	    /<g class="gap"><title>[^<]*<\/title><rect x="[0-9.]+" y="8" width="1" height="180"\/>/);
+});
+
+test("A lone day among gaps, or the newest, shows at least a pixel wide",
+    () => {
+	const c = sizeChart(sizePoints([row(2000010100, 248),
+	    row(2013060100, 249), row(2026121900, 250)]));
+	const g = [...c.matchAll(/<rect x="([0-9.]+)" y="8" width="([0-9.]+)" height="180"\/>/g)]
+	    .map((m) => [Number(m[1]), +(Number(m[1]) + Number(m[2])).toFixed(1)]);
+	assert.equal(g.length, 2);
+	/* The first day, the lone one in 2013 and the newest each keep a pixel. */
+	assert.ok(g[0][0] >= 45, `first ${g[0]}`);
+	assert.ok(g[1][0] - g[0][1] >= 1, `lone ${g}`);
+	assert.equal(g[1][1], 643);
+	assert.match(c, /L643,[0-9.]+L644,/);
+	/* The gridlines carry on across each gap. */
+	const gap = /<g class="gap">.*?<\/g>/.exec(c)![0];
+	assert.equal([...gap.matchAll(/class="grid"/g)].length,
+	    [...c.matchAll(/<line x1="44" x2="644" [^>]*class="grid"/g)].length);
 });
 
 /* The root's keys on 19 December 2026, as the root servers had them. */
