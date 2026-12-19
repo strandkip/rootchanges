@@ -24,10 +24,12 @@ zones, earliest and latest serials, and how many of the days in its
 span it covers, with its gaps (Joe, 19 December 2026). A source not
 allowed is not listed.
 
-The first such archives are Tony Finch's saveroot (zone transfers from
-2014 to 2021) and the BIND journal in it (changes from 2005 to 2014),
-kept by David Malone and published by Tony Finch. Joe asks Tony for
-both, and Tony asks David for the journal.
+The first such archives are the fanf2/saveroot repository on GitHub
+(zone transfers from 2014 to 2021) and the BIND journal in it (changes
+from 2005 to 2014). Joe asks the repository's owner first. Nobody is
+named here, or in a source's credit, until they have agreed to be
+(Joe, 19 December 2026): until then a credit names the dataset and
+where it is.
 
 ## Reason
 

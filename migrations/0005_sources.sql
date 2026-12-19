@@ -20,12 +20,12 @@ INSERT INTO sources (name, title, url, credit, usable, note) VALUES
 	    'Fetched by rootchanges itself, from the file IANA publishes or by zone transfer from the root servers and ICANN''s transfer servers, every fifteen minutes.',
 	    1, 'Our own fetches: always usable.'),
 	('saveroot', 'saveroot', 'https://github.com/fanf2/saveroot',
-	    'Zone transfers made by Tony Finch (https://dotat.at/) from 2014 to 2021 and kept in his saveroot repository.',
-	    0, 'Not usable until Tony Finch agrees (Joe, 19 December 2026).'),
+	    'Zone transfers from 2014 to 2021, from the fanf2/saveroot repository on GitHub.',
+	    0, 'Not usable until the repository''s owner agrees (Joe, 19 December 2026).'),
 	('saveroot-journal', 'saveroot''s journal',
 	    'https://github.com/fanf2/saveroot/tree/master/journal',
-	    'A BIND journal of the changes from 2005 to 2014, kept by David Malone (https://www.maths.tcd.ie/~dwmalone/) and published by Tony Finch in saveroot.',
-	    0, 'Not usable until Tony Finch, who published it, agrees, and David Malone, who kept it, through him (Joe, 19 December 2026).');
+	    'A BIND journal of the changes from 2005 to 2014, from the journal directory of the fanf2/saveroot repository on GitHub.',
+	    0, 'Not usable until the repository''s owner agrees (Joe, 19 December 2026).');
 
 -- Which source each revision came from; everything so far is ours.
 -- No foreign key: SQLite will not add a column with REFERENCES and a

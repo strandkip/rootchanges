@@ -31,7 +31,7 @@ const SOURCES = [
 	{ name: "rootchanges", title: "rootchanges", url: "https://r.example/",
 	    credit: "Ours." },
 	{ name: "saveroot", title: "saveroot", url: "https://s.example/",
-	    credit: "Tony's <archive> & more." },
+	    credit: "Someone's <archive> & more." },
 ];
 const h = (origin: string, date: number, n: number, first = date * 100,
     last = first + n - 1) => ({ origin, date, n, first, last });
@@ -71,10 +71,10 @@ test("The sources page credits each source, escaped", () => {
 	const s = sourceStats(SOURCES, [h("saveroot", 20140305, 1)]);
 	const p = sourcesPage(s);
 	assert.match(p, /<tr><td><a href="https:\/\/s\.example\/">saveroot<\/a><\/td><td>1 zone, 2014030500 to 2014030500<\/td><td>1 of 1 day \(100\.0%\), no gaps<\/td><\/tr>/);
-	assert.match(p, /<h2>saveroot<\/h2>\n<p>Tony's &lt;archive&gt; &amp; more\. <a href="https:\/\/s\.example\/">/);
+	assert.match(p, /<h2>saveroot<\/h2>\n<p>Someone's &lt;archive&gt; &amp; more\. <a href="https:\/\/s\.example\/">/);
 	assert.doesNotMatch(p, /<script/);
 	assert.match(sourcesPage([]), /<p>None yet\.<\/p>/);
 	const t = sourcesTextPage(s);
 	assert.match(t, /\n\| saveroot \| https:\/\/s\.example\/ \| 1 zone, 2014030500 to 2014030500 \| 1 of 1 day \(100\.0%\), no gaps \|\n/);
-	assert.match(t, /\n## saveroot\n\nTony's <archive> & more\.\n$/);
+	assert.match(t, /\n## saveroot\n\nSomeone's <archive> & more\.\n$/);
 });
