@@ -187,6 +187,25 @@ test("The chart stacks the kinds and names each at the right", () => {
 	assert.match(two, /<text x="644" y="[0-9.]+" class="tick" text-anchor="end">2026-12-19<\/text>/);
 });
 
+test("Days with no revision show as gaps, not as the day before", () => {
+	const gapped = sizeChart(sizePoints([row(2026121000, 248),
+	    row(2026121100, 249), row(2026121500, 250), row(2026121700, 251),
+	    row(2026121800, 252)]));
+	const blanks = [...gapped.matchAll(/<rect x="[0-9.]+" y="8" width="[0-9.]+" height="180" class="gap"><title>([^<]*)<\/title>/g)]
+	    .map((m) => m[1]);
+	assert.deepEqual(blanks, ["No revision held from 2026-12-12 to " +
+	    "2026-12-14", "No revision held for 2026-12-16"]);
+	/* Drawn over the steps and the hover columns, so its title wins. */
+	assert.ok(gapped.indexOf('class="gap"') > gapped.lastIndexOf('class="hit"'));
+	/* Every day held, thinned or not: no gaps. */
+	const daily = [];
+	for (let d = Date.UTC(2020, 0, 1); d <= Date.UTC(2026, 11, 19);
+	    d += 86400000)
+		daily.push(row(Number(new Date(d).toISOString().slice(0, 10)
+		    .replaceAll("-", "")) * 100, 248));
+	assert.doesNotMatch(sizeChart(sizePoints(daily)), /class="gap"/);
+});
+
 /* The root's keys on 19 December 2026, as the root servers had them. */
 const KSK2017 = "AwEAAaz/tAm8yTn4Mfeh5eyI96WSVexTBAvkMgJzkKTOiW1vkIbzxeF3+/4RgWOq7HrxRixHlFlExOLAJr5emLvN7SWXgnLh4+B5xQlNVz8Og8kvArMtNROxVQuCaSnIDdD5LKyWbRd2n9WGe2R8PzgCmr3EgVLrjyBxWezF0jLHwVN8efS3rCj/EWgvIWgb9tarpVUDK/b58Da+sqqls3eNbuv7pr+eoZG+SrDK6nWeL3c6H5Apxz7LjVc1uTIdsIXxuOLYA4/ilBmSVIzuDWfdRUfhHdY6+cn8HFRm+2hM8AnXGXws9555KrUB5qihylGa8subX2Nn6UwNR1AkUTV74bU=";
 const KSK2024 = "AwEAAa96jeuknZlaeSrvyAJj6ZHv28hhOKkx3rLGXVaC6rXTsDc449/cidltpkyGwCJNnOAlFNKF2jBosZBU5eeHspaQWOmOElZsjICMQMC3aeHbGiShvZsx4wMYSjH8e7Vrhbu6irwCzVBApESjbUdpWWmEnhathWu1jo+siFUiRAAxm9qyJNg/wOZqqzL/dL/q8PkcRU5oUKEpUge71M3ej2/7CPqpdVwuMoTvoB+ZOT4YeGyxMvHmbrxlFzGOHOijtzN+u1TQNatX2XBuzZNQ1K+s2CXkPIZo7s6JgZyvaBevYtxPvYLw4z9mR7K2vaF18UYH9Z9GNUUeayffKC73PYc=";

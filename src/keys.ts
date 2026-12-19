@@ -29,7 +29,7 @@
 
 import { algorithmName } from "./registry.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { esc, LEFT, names, span, svg, TOP, timeFrame } from "./chart.ts";
+import { esc, gaps, LEFT, names, span, svg, TOP, timeFrame } from "./chart.ts";
 import type { ApexKey } from "./stats.ts";
 
 export interface KeyRow {
@@ -254,6 +254,7 @@ export function keyChart(points: KeyPoint[]): string {
 		    `width="${+Math.max(w + 2, 4).toFixed(1)}" height="${PITCH}" ` +
 		    `class="hit"/></g>`);
 	}
+	gaps(f, points.map((p) => p.day));
 	names(f, spans.filter((s) => s.current).map((s) => ({
 	    want: laneY(s) + BAR - 1, slot: cls(s.key),
 	    text: `${keyName(s.key)} ${state(s.key)}` })));

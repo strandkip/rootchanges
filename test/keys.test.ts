@@ -184,3 +184,9 @@ test("Text in a chart's markup is escaped", () => {
 	const f = timeFrame(0, 0, 10);
 	assert.match(svg(f, "x", 'a"b<c&'), /aria-label="a&quot;b&lt;c&amp;"/);
 });
+
+test("The keys chart shows days with no revision as gaps", () => {
+	const c = keyChart(keyPoints([row(2026101000, [key(1, false, "z")]),
+	    row(2026101200, [key(1, false, "z")])]));
+	assert.match(c, /class="gap"><title>No revision held for 2026-10-11<\/title>/);
+});
