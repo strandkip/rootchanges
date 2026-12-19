@@ -35,6 +35,7 @@ import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
+import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow } from "./store.ts";
 import { SITE, thousands, title, when, where } from "./summary.ts";
@@ -208,7 +209,9 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    `${SITE}/SERIAL as HTML, ${SITE}/SERIAL.txt as text, and ` +
 	    `${SITE}/SERIAL.diff for every record added or removed. ` +
 	    `Atom feeds: ${SITE}/feed for every revision, and ` +
-	    `${SITE}/tld/NAME/feed for one TLD's changes.`, "",
+	    `${SITE}/tld/NAME/feed for one TLD's changes. Where the ` +
+	    `revisions come from, and how much each source holds: ` +
+	    `${SITE}/sources.txt`, "",
 	    "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
@@ -357,8 +360,10 @@ servers for the root zone's serial. When a new one appears it fetches
 the zone, from <a href="https://www.internic.net/domain/root.zone">the
 file IANA publishes</a> or by zone transfer, checks its ZONEMD and the
 DNSSEC signatures over it, keeps it, byte for byte, for good, and
-works out what changed since the revision before.
-More pictures of how the root has changed are to come.</p>
+works out what changed since the revision before. Older revisions
+come from archives others have kept: <a href="/sources">the sources</a>
+lists them, with how much each holds. More pictures of how the root has
+changed are to come.</p>
 </details>
 
 <details class="section">
@@ -555,6 +560,55 @@ ${footer(contact, "/coverage.txt")}
 </body>
 </html>
 `;
+}
+
+export function sourcesPage(list: SourceStats[], contact = CONTACT):
+    string {
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sources - rootchanges</title>
+<link rel="alternate" type="text/plain" href="/sources.txt">
+<style>${STYLE}</style>
+</head>
+<body>
+<p class="dim"><a href="/">rootchanges</a></p>
+<h1>Sources</h1>
+<p class="lede">Where the revisions in the archive come from, with
+thanks to those who kept them.</p>
+${list.length === 0 ? "<p>None yet.</p>" : `<table>
+<tr><th>Source</th><th>Held</th><th>Days covered</th></tr>
+${list.map((s) => `<tr><td><a href="${esc(s.url)}">${esc(s.title)}</a></td>` +
+	    `<td>${esc(heldText(s))}</td><td>${esc(densityText(s))}</td></tr>`)
+	    .join("\n")}
+</table>
+${list.map((s) => `<h2>${esc(s.title)}</h2>\n<p>${esc(s.credit)} ` +
+	    `<a href="${esc(s.url)}">${esc(s.url)}</a></p>`).join("\n")}`}
+<p class="dim">Days covered counts the days, by the dates in the
+serials, from a source's first to its last, and how many of them it
+holds a revision for. A serial held from more than one source counts
+for each.</p>
+${footer(contact, "/sources.txt")}
+</body>
+</html>
+`;
+}
+
+export function sourcesTextPage(list: SourceStats[]): string {
+	return ["# Sources of the rootchanges archive", "",
+	    "Where the revisions in the archive come from, with thanks to " +
+	    "those who kept them. Days covered counts the days, by the dates " +
+	    "in the serials, from a source's first to its last, and how many " +
+	    "of them it holds a revision for. A serial held from more than " +
+	    "one source counts for each.", "",
+	    mdRow(["Source", "URL", "Held", "Days covered"]),
+	    mdRow(["---", "---", "---", "---"]),
+	    ...list.map((s) => mdRow([s.title, s.url, heldText(s),
+	    densityText(s)])), "",
+	    ...list.flatMap((s) => [`## ${s.title}`, "", s.credit, ""])]
+	    .join("\n");
 }
 
 /* The size of the root in the newest revision, as a sentence. */

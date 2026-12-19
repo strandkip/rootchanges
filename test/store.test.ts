@@ -172,6 +172,10 @@ test("Revisions from a source not yet usable are held but never shown",
 		download: null,
 	});
 	assert.equal(await store.latest(), 2026121901, "latest sees every source");
+	assert.deepEqual((await store.sources()).map((s) => s.name),
+	    ["rootchanges"]);
+	assert.deepEqual((await store.sourceHeld()).map((r) => r.origin),
+	    ["rootchanges"]);
 	assert.deepEqual((await store.revisions(10)).map((r) => r.origin),
 	    ["rootchanges", "rootchanges"]);
 	/* Once the source is allowed, its revisions are shown like ours. */
@@ -184,6 +188,14 @@ test("Revisions from a source not yet usable are held but never shown",
 		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
 		download: 2015010100,
 	});
+	assert.deepEqual((await store.sources()).map((s) => s.name),
+	    ["rootchanges", "saveroot"], "ours first, then usable ones");
+	assert.deepEqual((await store.sourceHeld()).map((r) => ({ ...r })), [
+		{ origin: "rootchanges", date: 20261219, n: 2, first: 2026121900,
+		    last: 2026121901 },
+		{ origin: "saveroot", date: 20150101, n: 1, first: 2015010100,
+		    last: 2015010100 },
+	]);
 	const sources = d.db.prepare("SELECT name, usable FROM sources ORDER " +
 	    "BY name").all().map((r: any) => `${r.name} ${r.usable}`);
 	assert.deepEqual(sources, ["rootchanges 1", "saveroot 1",

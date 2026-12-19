@@ -9,20 +9,23 @@ CREATE TABLE sources (
 	name TEXT PRIMARY KEY,
 	title TEXT NOT NULL,		-- for people
 	url TEXT NOT NULL,		-- where it is, or comes from
+	credit TEXT NOT NULL,		-- what it is and whose, shown with it
 	usable INTEGER NOT NULL,	-- 1 if it may be shown and served
-	note TEXT NOT NULL		-- why it is or is not usable
+	note TEXT NOT NULL		-- why it is or is not usable; not shown
 );
 
-INSERT INTO sources (name, title, url, usable, note) VALUES
-	('rootchanges', 'Fetched by rootchanges itself',
-	    'https://rootchanges.strandkip.nl/', 1,
-	    'IANA''s file and zone transfers, fetched by this Worker: always usable.'),
-	('saveroot', 'saveroot, by Tony Finch',
-	    'https://github.com/fanf2/saveroot', 0,
-	    'Zone transfers from 2014 to 2021. Not usable until Tony Finch agrees (Joe, 19 December 2026).'),
-	('saveroot-journal', 'saveroot''s BIND journal, from David Malone',
-	    'https://github.com/fanf2/saveroot/tree/master/journal', 0,
-	    'Changes from 2005 to 2014. Not usable until Tony Finch agrees (Joe, 19 December 2026).');
+INSERT INTO sources (name, title, url, credit, usable, note) VALUES
+	('rootchanges', 'rootchanges',
+	    'https://rootchanges.strandkip.nl/',
+	    'Fetched by rootchanges itself, from the file IANA publishes or by zone transfer from the root servers and ICANN''s transfer servers, every fifteen minutes.',
+	    1, 'Our own fetches: always usable.'),
+	('saveroot', 'saveroot', 'https://github.com/fanf2/saveroot',
+	    'Zone transfers made by Tony Finch (https://dotat.at/) from 2014 to 2021 and kept in his saveroot repository.',
+	    0, 'Not usable until Tony Finch agrees (Joe, 19 December 2026).'),
+	('saveroot-journal', 'saveroot''s journal',
+	    'https://github.com/fanf2/saveroot/tree/master/journal',
+	    'A BIND journal of the changes from 2005 to 2014, kept by David Malone (https://www.maths.tcd.ie/~dwmalone/) and published by Tony Finch in saveroot.',
+	    0, 'Not usable until Tony Finch agrees (Joe, 19 December 2026).');
 
 -- Which source each revision came from; everything so far is ours.
 ALTER TABLE revisions ADD COLUMN origin TEXT NOT NULL DEFAULT 'rootchanges';

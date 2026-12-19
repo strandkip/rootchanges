@@ -28,6 +28,7 @@
 
 import type { SizeRow } from "./size.ts";
 import type { KeyRow } from "./keys.ts";
+import type { SourceHeld, SourceRow } from "./sources.ts";
 import type { SignRow } from "./signing.ts";
 import { type History } from "./servers.ts";
 import { type Held } from "./coverage.ts";
@@ -360,6 +361,23 @@ export class CloudStore implements Store, DeriveStore {
 		    "cc, generic, special, test, idn, signed, algorithms, digests, " +
 		    "keys FROM stats ORDER BY serial")
 		    .all<SizeRow & SignRow & KeyRow>();
+		return results;
+	}
+
+	/* The sources that may be shown, ours first. */
+	async sources(): Promise<SourceRow[]> {
+		const { results } = await this.db.prepare("SELECT name, title, " +
+		    "url, credit FROM sources WHERE usable = 1 ORDER BY name != " +
+		    "'rootchanges', name").all<SourceRow>();
+		return results;
+	}
+
+	/* How many serials each shown source holds on each day. */
+	async sourceHeld(): Promise<SourceHeld[]> {
+		const { results } = await this.db.prepare("SELECT origin, serial " +
+		    "/ 100 AS date, count(DISTINCT serial) AS n, min(serial) AS " +
+		    "first, max(serial) AS last FROM shown WHERE quarantined = 0 " +
+		    "GROUP BY origin, date ORDER BY origin, date").all<SourceHeld>();
 		return results;
 	}
 

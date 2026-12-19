@@ -18,6 +18,12 @@ until their keepers have agreed; the maintainer allows a source by
 setting its `usable` to 1, with the one command in
 `migrations/0005_sources.sql`.
 
+Each allowed source is listed at `/sources` (and `/sources.txt`),
+with its `credit`, saying what it is and whose, and how much it holds:
+zones, earliest and latest serials, and how many of the days in its
+span it covers, with its gaps (Joe, 19 December 2026). A source not
+allowed is not listed.
+
 The first such archives are Tony Finch's saveroot (zone transfers from
 2014 to 2021) and the BIND journal in it, from David Malone (changes
 from 2005 to 2014).
