@@ -201,7 +201,8 @@ export function shareChart(all: SignPoint[]): string {
 	if (all.length === 0)
 		return "";
 	const pts = thin(all);
-	const f = frame(pts[0].day, pts[pts.length - 1].day, 100, 100, true);
+	const f = frame(pts[0].day, pts[pts.length - 1].day, 100, 100, true,
+	    all.map((p) => p.day));
 	const xs = pts.map((p) => f.x(p.day));
 	const ys = pts.map((p) => f.y(p.tlds === 0 ? 0 : 100 * p.signed /
 	    p.tlds));
@@ -228,7 +229,7 @@ export function mixChart(all: SignPoint[], which: Which): string {
 	const pts = thin(all);
 	const last = pts[pts.length - 1];
 	const f = frame(pts[0].day, last.day, Math.max(...pts.flatMap((p) =>
-	    Object.values(p[which]))), 160);
+	    Object.values(p[which]))), 160, false, all.map((p) => p.day));
 	const xs = pts.map((p) => f.x(p.day));
 	const breaks = breaksOf(pts, all, f);
 	/*

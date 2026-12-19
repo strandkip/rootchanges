@@ -57,17 +57,52 @@ export interface Frame {
 	x: (day: number) => number;
 	y: (v: number) => number;
 	grid: number[];		/* the gridlines' y, the axis included */
+	brk: Break | null;	/* the break in the time axis, if any */
 	out: string[];
 }
 
+/* The days of a break in the time axis: from the first missing to the next held. */
+export interface Break {
+	from: number;
+	next: number;
+}
+
+/* How wide a break in the time axis is drawn. */
+export const BREAK_WIDTH = 12;
+
 /*
- * Where day d starts, from first to last. The last day is drawn at
- * least a pixel wide, so that the newest revision shows even when it
- * is one day in thousands.
+ * The one gap worth breaking the time axis for, if any: the longest,
+ * when it is a month or more and at least a tenth of the whole span, so
+ * that the days held get the room. Only one, so that the axis stays
+ * easy to read.
  */
-function dayScale(first: number, last: number): (d: number) => number {
+export function pickBreak(held: number[]): Break | null {
+	if (held.length < 2)
+		return null;
+	let best: Break | null = null;
+	for (let i = 1; i < held.length; i++)
+		if (best === null || held[i] - held[i - 1] > best.next - best.from + 1)
+			best = { from: held[i - 1] + 1, next: held[i] };
+	const span = held[held.length - 1] + 1 - held[0];
+	return best !== null && best.next - best.from >= 30 &&
+	    (best.next - best.from) * 10 >= span ? best : null;
+}
+
+/*
+ * Where day d starts, from first to last, with any break squeezed to
+ * BREAK_WIDTH. The last day is drawn at least a pixel wide, so that
+ * the newest revision shows even when it is one day in thousands.
+ */
+function dayScale(first: number, last: number, brk: Break | null):
+    (d: number) => number {
 	const end = last + 1;
-	const raw = (d: number) => LEFT + (d - first) / (end - first) * PLOT;
+	const cut = brk === null ? 0 : brk.next - brk.from;
+	const room = PLOT - (brk === null ? 0 : BREAK_WIDTH);
+	const k = room / (end - first - cut);
+	const raw = (d: number) => brk === null || d < brk.from ?
+	    LEFT + (d - first) * k : d >= brk.next ?
+	    LEFT + (brk.from - first) * k + BREAK_WIDTH + (d - brk.next) * k :
+	    LEFT + (brk.from - first) * k + BREAK_WIDTH * (d - brk.from) / cut;
 	return (d) => +(d === last ? Math.min(raw(d), LEFT + PLOT - 1) :
 	    raw(d)).toFixed(1);
 }
@@ -77,11 +112,12 @@ function dayScale(first: number, last: number): (d: number) => number {
  * default, or percentages from 0 to 100.
  */
 export function frame(first: number, last: number, top: number,
-    height = 180, percent = false): Frame {
+    height = 180, percent = false, held: number[] = []): Frame {
 	const end = last + 1;
+	const brk = pickBreak(held);
 	const step = percent ? 25 : niceStep(top);
 	const ymax = percent ? 100 : Math.ceil(top / step) * step || step;
-	const x = dayScale(first, last);
+	const x = dayScale(first, last, brk);
 	const y = (v: number) => +(TOP + height - v / ymax * height).toFixed(1);
 	const out: string[] = [], grid: number[] = [];
 	for (let v = 0; v <= ymax; v += step) {
@@ -91,20 +127,21 @@ export function frame(first: number, last: number, top: number,
 		out.push(`<text x="${LEFT - 4}" y="${y(v) + 3}" class="tick" ` +
 		    `text-anchor="end">${thousands(v)}${percent ? "%" : ""}</text>`);
 	}
-	axis(out, x, first, last, TOP + height);
-	return { first, end, ymax, height, x, y, grid, out };
+	axis(out, x, first, last, TOP + height, brk);
+	return { first, end, ymax, height, x, y, grid, brk, out };
 }
 
 /* A frame for days first to last with no gridlines, height tall. */
-export function timeFrame(first: number, last: number, height: number):
-    Frame {
+export function timeFrame(first: number, last: number, height: number,
+    held: number[] = []): Frame {
 	const end = last + 1;
-	const x = dayScale(first, last);
+	const brk = pickBreak(held);
+	const x = dayScale(first, last, brk);
 	const out: string[] = [`<line x1="${LEFT}" x2="${LEFT + PLOT}" ` +
 	    `y1="${TOP + height}" y2="${TOP + height}" class="grid"/>`];
-	axis(out, x, first, last, TOP + height);
+	axis(out, x, first, last, TOP + height, brk);
 	return { first, end, ymax: height, height, x, y: (v) => v,
-	    grid: [TOP + height], out };
+	    grid: [TOP + height], brk, out };
 }
 
 /*
@@ -112,15 +149,22 @@ export function timeFrame(first: number, last: number, height: number):
  * between.
  */
 function axis(out: string[], x: (d: number) => number, first: number,
-    last: number, base: number): void {
+    last: number, base: number, brk: Break | null): void {
 	const end = last + 1;
 	const ticks = new Map<number, string>([[first, isoDay(first)]]);
 	const y0 = new Date(first * DAY_MS).getUTCFullYear();
 	const y1 = new Date(last * DAY_MS).getUTCFullYear();
-	const every = Math.max(1, Math.ceil((y1 - y0) / 8));
-	for (let yr = y0 + 1; yr <= y1; yr++)
-		if ((yr - y0) % every === 0)
-			ticks.set(Date.UTC(yr, 0, 1) / DAY_MS, String(yr));
+	/* Years inside the break take no room, so they do not count. */
+	const cut = brk === null ? 0 :
+	    Math.floor((brk.next - brk.from) / 365.25);
+	const every = Math.max(1, Math.ceil((y1 - y0 - cut) / 8));
+	for (let yr = y0 + 1; yr <= y1; yr++) {
+		const d = Date.UTC(yr, 0, 1) / DAY_MS;
+		/* No year inside the break: it would sit on the squiggle. */
+		if ((yr - y0) % every === 0 && (brk === null || d < brk.from ||
+		    d >= brk.next))
+			ticks.set(d, String(yr));
+	}
 	if (last !== first)
 		ticks.set(last, isoDay(last));
 	/* The ends first; a year whose label would touch another is left out. */
@@ -200,6 +244,12 @@ export function gaps(f: Frame, days: number[]): void {
 		if (g === null)
 			return;
 		const [x0, x1] = g, w = +(x1 - x0).toFixed(1);
+		/* The break in the axis: two strokes across the axis. */
+		const mark = f.brk !== null && f.brk.next === next ? (() => {
+			const m = +((x0 + x1) / 2).toFixed(1), y = bottom;
+			return `<path d="M${m - 5},${y + 4}L${m - 1},${y - 4}` +
+			    `M${m + 1},${y + 4}L${m + 5},${y - 4}" class="brk"/>`;
+		})() : "";
 		f.out.push(`<g class="gap"><title>${esc(next === d + 2 ?
 		    `No revision held for ${isoDay(d + 1)}` :
 		    `No revision held from ${isoDay(d + 1)} to ` +
@@ -208,7 +258,7 @@ export function gaps(f: Frame, days: number[]): void {
 		    `height="${bottom - top}"/>` +
 		    /* The gridlines go on across it. */
 		    f.grid.map((y) => `<line x1="${x0}" x2="${x1}" y1="${y}" ` +
-		    `y2="${y}" class="grid"/>`).join("") + "</g>");
+		    `y2="${y}" class="grid"/>`).join("") + mark + "</g>");
 	});
 }
 
@@ -281,6 +331,7 @@ svg.chart rect.rev { fill: transparent; stroke-width: 1.5; }
 svg.chart rect.rev.s1 { stroke: var(--s1); }
 svg.chart rect.rev.s2 { stroke: var(--s2); }
 svg.chart .gap rect { fill: var(--bg); }
+svg.chart .brk { stroke: var(--dim); stroke-width: 1.5; fill: none; }
 svg.chart .hit { fill: transparent; }
 svg.chart .hit:hover { fill: var(--fg); fill-opacity: 0.08; }
 `;

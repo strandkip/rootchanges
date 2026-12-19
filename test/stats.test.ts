@@ -27,7 +27,7 @@ import { dayOf } from "../src/coverage.ts";
 import { apexKeys, kindOf, rsaBits, zoneStats } from "../src/stats.ts";
 import { keyTag } from "../src/dnssec.ts";
 import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
-import { MAX_STEPS, frame, niceStep, thin } from "../src/chart.ts";
+import { MAX_STEPS, frame, niceStep, pickBreak, thin } from "../src/chart.ts";
 import { sizePage, sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 
@@ -284,4 +284,32 @@ test("An RSA modulus's length in bits", () => {
 	assert.equal(rsaBits(new Uint8Array([3, 1, 0, 1])), null, "no modulus");
 	assert.equal(rsaBits(new Uint8Array([0, 0, 0, 1])), null);
 	assert.equal(rsaBits(new Uint8Array([])), null);
+});
+
+test("The longest gap, if long enough, breaks the time axis", () => {
+	assert.equal(pickBreak([]), null);
+	assert.equal(pickBreak([100]), null);
+	/* 29 days missing in 60: too short. 30 in 400: too small a share. */
+	assert.equal(pickBreak([0, 30, 59]), null);
+	assert.equal(pickBreak([0, ...Array.from({ length: 369 }, (_, i) =>
+	    31 + i)]), null);
+	assert.deepEqual(pickBreak([0, 31, 299]), { from: 32, next: 299 });
+	assert.deepEqual(pickBreak([0, 1, 41, 70, 300]), { from: 71, next: 300 });
+	/* 1999 to 2004, then 2022 on: the gap gets 12 pixels, the rest 588. */
+	const rows = [row(1999053100, 243), row(2004063000, 250),
+	    row(2022010100, 1500), row(2026121900, 1435)];
+	const c = sizeChart(sizePoints(rows));
+	const brk = /<g class="gap"><title>No revision held from 2004-07-01 to 2021-12-31<\/title><rect x="([0-9.]+)" y="8" width="([0-9.]+)"/.exec(c)!;
+	assert.ok(brk, "the break is a gap");
+	/* Twelve, less the pixel each neighbouring day keeps. */
+	assert.ok(Number(brk[2]) > 10 && Number(brk[2]) <= 12, brk[2]);
+	assert.match(c, /class="brk"\/>/);
+	assert.equal([...c.matchAll(/class="brk"/g)].length, 1);
+	/* No year inside it, though there are years either side. */
+	for (let yr = 2005; yr <= 2021; yr++)
+		assert.doesNotMatch(c, new RegExp(`>${yr}</text>`));
+	assert.match(c, />2003<\/text>/);
+	assert.match(c, />2023<\/text>/);
+	/* 1999-2004 is five years of the eleven held: over 40% of the room. */
+	assert.ok(Number(brk[1]) > 44 + 0.4 * 588, `${brk[1]}`);
 });

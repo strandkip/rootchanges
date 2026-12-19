@@ -231,7 +231,7 @@ export function keyChart(points: KeyPoint[]): string {
 	const laneY = (s: { id: string; key: ApexKey }) =>
 	    (s.key.ksk ? kTop : zTop) + lane.get(s.id)! * PITCH;
 	const f = timeFrame(points[0].day, points[points.length - 1].day,
-	    height);
+	    height, points.map((p) => p.day));
 	for (const [ksk, n, y] of [[true, ends.ksk.length, kTop],
 	    [false, ends.zsk.length, zTop]] as [boolean, number, number][])
 		if (n > 0)
