@@ -112,6 +112,8 @@ td.num { font-variant-numeric: tabular-nums; }
 .bad { color: var(--bad); }
 .dim { color: var(--dim); }
 summary { cursor: pointer; margin: 1rem 0 0.5rem; }
+details.section > summary { margin: 1.2rem 0 0.5rem; }
+details.section > summary h2 { display: inline; margin: 0; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
 ${STRIP_STYLE}${CHART_STYLE}`;
@@ -280,27 +282,9 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <h1>rootchanges</h1>
 <p class="lede">Every revision of the DNS root zone, kept as it was
 published, and in time what changed in each.</p>
-
-<p>Every fifteen minutes this asks root servers and ICANN's transfer
-servers for the root zone's serial. When a new one appears it fetches
-the zone, from <a href="https://www.internic.net/domain/root.zone">the
-file IANA publishes</a> or by zone transfer, checks its ZONEMD and the
-DNSSEC signatures over it, keeps it, byte for byte, for good, and
-works out what changed since the revision before.
-${d.count} revision${d.count === 1 ? "" : "s"} so far. Follow along
+<p>${d.count} revision${d.count === 1 ? "" : "s"} so far. Follow along
 with the <a href="/feed">Atom feed</a>, or one TLD's at
-<code>/tld/NAME/feed</code>. More pictures of how the root has
-changed are to come.</p>
-
-<h2>Newest revisions</h2>
-${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
-<tr><th>Serial</th><th>Fetched</th><th>Checked</th><th>Changes</th><th>From</th><th>File</th></tr>
-${revs}
-</table>`}
-<p class="dim">Each serial links to what changed in it, and each size
-to its file. Each file is gzipped. A zone file is as IANA served it;
-an AXFR is the DNS messages as the server sent them, each after its
-two-octet length, as on the wire.</p>
+<code>/tld/NAME/feed</code>.</p>
 
 <h2>Size of the root</h2>
 <p>${esc(sizeSentence(d.size))} <a href="/size.txt">Day by day</a>.</p>
@@ -334,7 +318,31 @@ bar for its dates.</p>
 <p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
 ${strip(d.coverage)}
 
-<h2>Servers</h2>
+<details class="section">
+<summary><h2>Methodology</h2></summary>
+<p>Every fifteen minutes this asks root servers and ICANN's transfer
+servers for the root zone's serial. When a new one appears it fetches
+the zone, from <a href="https://www.internic.net/domain/root.zone">the
+file IANA publishes</a> or by zone transfer, checks its ZONEMD and the
+DNSSEC signatures over it, keeps it, byte for byte, for good, and
+works out what changed since the revision before.
+More pictures of how the root has changed are to come.</p>
+</details>
+
+<details class="section">
+<summary><h2>Newest revisions</h2></summary>
+${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
+<tr><th>Serial</th><th>Fetched</th><th>Checked</th><th>Changes</th><th>From</th><th>File</th></tr>
+${revs}
+</table>`}
+<p class="dim">Each serial links to what changed in it, and each size
+to its file. Each file is gzipped. A zone file is as IANA served it;
+an AXFR is the DNS messages as the server sent them, each after its
+two-octet length, as on the wire.</p>
+</details>
+
+<details class="section">
+<summary><h2>Servers</h2></summary>
 ${recent.length === 0 ? "<p>None answered in the last poll.</p>" :
 	    `<p>Answered in the last poll:</p>
 <table>
@@ -349,9 +357,12 @@ ${d.servers.map(row).join("\n")}
 </table>
 </details>
 <p class="dim">${EF}</p>
+</details>
 
-<h2>Recent problems</h2>
+<details class="section">
+<summary><h2>Recent problems</h2></summary>
 ${problems}
+</details>
 
 ${footer(contact, "/llms.txt")}
 </body>

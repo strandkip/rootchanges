@@ -151,3 +151,16 @@ test("The front page and its text say how much is held", () => {
 	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nEvery gap, as text: https:\/\/rootchanges.strandkip.nl\/coverage.txt/);
 	assert.match(frontPage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });
+
+test("The pictures come first; the rest is folded, below coverage", () => {
+	const order = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
+	assert.deepEqual(order, ["Size of the root", "DNSSEC", "The root's keys",
+	    "Coverage", "Methodology", "Newest revisions", "Servers",
+	    "Recent problems"]);
+	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
+	    .map((m) => m[1]);
+	assert.deepEqual(folded, order.slice(4));
+	assert.doesNotMatch(page, /<details class="section" open/);
+	assert.ok(page.indexOf("Every fifteen minutes") >
+	    page.indexOf("<h2>Methodology</h2>"));
+});
