@@ -230,8 +230,13 @@ export function keyChart(points: KeyPoint[]): string {
 	const height = zTop - TOP + ends.zsk.length * PITCH;
 	const laneY = (s: { id: string; key: ApexKey }) =>
 	    (s.key.ksk ? kTop : zTop) + lane.get(s.id)! * PITCH;
-	const f = timeFrame(points[0].day, points[points.length - 1].day,
-	    height, points.map((p) => p.day));
+	/*
+	 * Only days whose root was signed: an unsigned root has no keys to
+	 * show, so its days are gaps, as in the DNSSEC charts, and the chart
+	 * starts at the first signed root (Joe, 19 December 2026).
+	 */
+	const held = points.filter((p) => p.keys.length > 0).map((p) => p.day);
+	const f = timeFrame(held[0], held[held.length - 1], height, held);
 	for (const [ksk, n, y] of [[true, ends.ksk.length, kTop],
 	    [false, ends.zsk.length, zTop]] as [boolean, number, number][])
 		if (n > 0)
@@ -254,7 +259,7 @@ export function keyChart(points: KeyPoint[]): string {
 		    `width="${+Math.max(w + 2, 4).toFixed(1)}" height="${PITCH}" ` +
 		    `class="hit"/></g>`);
 	}
-	gaps(f, points.map((p) => p.day));
+	gaps(f, held, "No DNSSEC held");
 	names(f, spans.filter((s) => s.current).map((s) => ({
 	    want: laneY(s) + BAR - 1, slot: cls(s.key),
 	    text: `${keyName(s.key)} ${state(s.key)}` })));

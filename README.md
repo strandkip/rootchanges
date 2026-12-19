@@ -52,7 +52,8 @@ a DS of each algorithm and digest type, with the numbers at `/dnssec`
 (those charts start on the first day the root was signed or had a DS,
 and days with neither are gaps, not zeros); then the root's own keys, a
 bar for each DNSKEY at the apex through its life, with every key at
-`/keys`. Each of those three is a table, newest first for the two by
+`/keys`, starting likewise at the first signed root, with unsigned days
+as gaps. Each of those three is a table, newest first for the two by
 day, and the same table as text at `/size.txt`, `/dnssec.txt` and
 `/keys.txt`. Days the archive holds no revision for are left blank in
 every chart, not filled from the day before. The longest such gap, if it
