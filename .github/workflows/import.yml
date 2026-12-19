@@ -51,14 +51,11 @@ jobs:
     concurrency: import
     steps:
       - uses: actions/checkout@v5
-      # A whole clone holds every zone and takes too long, so this
-      # clones without file contents and then checks out only the
-      # years asked for, which fetches their zones in one go.
+      # Without file contents: tools/import fetches only the years
+      # asked for, in one go.
       - name: Clone the source
         env:
           SOURCE: ${{ inputs.source }}
-          FIRST: ${{ inputs.first }}
-          LAST: ${{ inputs.last }}
         run: |
           case $SOURCE in
             root-zone-history)
@@ -66,16 +63,8 @@ jobs:
               ;;
 
           esac
-          src=$RUNNER_TEMP/source
-          git clone -q --filter=blob:none --depth 1 --no-checkout "$url" "$src"
-          years=$(git -C "$src" ls-tree --name-only HEAD archive/ |
-            awk -F/ -v f="$FIRST" -v l="$LAST" '
-              $2 + 0 >= int(f / 1000000) && $2 + 0 <= int(l / 1000000) {
-                print "/" $0 "/"
-              }')
-          # shellcheck disable=SC2086
-          git -C "$src" sparse-checkout set --no-cone $years
-          git -C "$src" checkout -q
+          git clone -q --filter=blob:none --depth 1 --no-checkout "$url" \
+            "$RUNNER_TEMP/source"
       - name: Import
         env:
           SOURCE: ${{ inputs.source }}

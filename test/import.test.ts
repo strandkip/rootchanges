@@ -111,3 +111,55 @@ test("A clone of root-zone-history goes into the inbox and is filed",
 	assert.notEqual(spawnSync("sh", ["tools/import", "root-zone-history",
 	    repo], { env }).status, 0, "uploading needs the credentials");
 });
+
+test("From a clone without contents, only the years asked for are fetched",
+    async (t) => {
+	try {
+		execFileSync("git", ["--version"], { stdio: "ignore" });
+	} catch {
+		t.skip("needs git");
+		return;
+	}
+	const top = mkdtempSync(join(tmpdir(), "import-test-"));
+	t.after(() => rmSync(top, { recursive: true, force: true }));
+	const repo = join(top, "repo");
+	for (const [p, z] of [
+		["archive/2009/root.2009010100.zone", baseZone(2009010100)],
+		["archive/2010/root.2010010100.zone", baseZone(2010010100)],
+		["archive/2011/root.2011010100.zone", baseZone(2011010100)],
+		["archive/0/README", "not a year"],
+	]) {
+		mkdirSync(join(repo, p, ".."), { recursive: true });
+		writeFileSync(join(repo, p), z);
+	}
+	git(repo, "init", "-q");
+	git(repo, "config", "uploadpack.allowFilter", "true");
+	git(repo, "add", ".");
+	git(repo, "commit", "-q", "-m", "zones");
+	const clone = join(top, "clone");
+	execFileSync("git", ["clone", "-q", "--filter=blob:none",
+	    "--no-checkout", `file://${repo}`, clone], { stdio: "ignore" });
+	const missing = () => execFileSync("git", ["-C", clone, "rev-list",
+	    "--objects", "--missing=print", "HEAD"], { encoding: "utf-8" })
+	    .split("\n").filter((l) => l.startsWith("?")).length;
+	assert.equal(missing(), 4, "nothing fetched yet");
+	const out = join(top, "out");
+	const run = (...args: string[]) => spawnSync("sh",
+	    ["tools/import", "-o", out, "root-zone-history", clone, ...args],
+	    { encoding: "utf-8" });
+	const r = run("2010000000", "2010123199");
+	assert.equal(r.status, 0, r.stderr);
+	assert.deepEqual(readdirSync(join(out, "inbox", "root-zone-history")),
+	    ["root.2010010100.json", "root.2010010100.zone.gz"]);
+	assert.equal(missing(), 3, "only 2010's zone was fetched");
+	/* In one go, by checking out that year and no other. */
+	assert.deepEqual(readdirSync(join(clone, "archive")), ["2010"]);
+	/* A range with no years in it says so, rather than reading none. */
+	const none = run("2020000000", "2020123199");
+	assert.equal(none.status, 1);
+	assert.match(none.stderr, /no years from 2020000000 to 2020123199/);
+	/* Everything, by default: every year, and nothing that is not one. */
+	assert.equal(run().status, 0);
+	assert.deepEqual(readdirSync(join(clone, "archive")).sort(),
+	    ["2009", "2010", "2011"]);
+});
