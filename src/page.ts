@@ -175,15 +175,18 @@ export function textPage(d: PageData, contact = CONTACT): string {
 }
 
 /*
- * The servers asked in the last poll: every poll notes each server it
- * asks with the poll's own time, so they are those with the latest.
+ * The servers that answered in the last poll. Every poll notes each
+ * server it asks with the poll's own time, so the last poll's are
+ * those with the latest time; of those, the ones whose latest note is
+ * an answer.
  */
-export function lastAsked(servers: PageData["servers"]):
+export function lastAnswered(servers: PageData["servers"]):
     PageData["servers"] {
 	const at = (h: History | undefined) =>
 	    Math.max(h?.lastOk ?? -1, h?.lastFail ?? -1);
 	const last = Math.max(-1, ...servers.map((s) => at(s.h)));
-	return last < 0 ? [] : servers.filter((s) => at(s.h) === last);
+	return last < 0 ? [] : servers.filter((s) => at(s.h) === last &&
+	    s.h?.lastOk === last);
 }
 
 export function frontPage(d: PageData, contact = CONTACT): string {
@@ -207,7 +210,7 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 	};
 	const head = "<tr><th>Name</th><th>Address</th><th>Last serial</th>" +
 	    "<th>Last asked</th></tr>";
-	const recent = lastAsked(d.servers);
+	const recent = lastAnswered(d.servers);
 	const problems = d.problems.length === 0 ? "<p>None.</p>" :
 	    "<table>\n" + d.problems.map((p) =>
 	    `<tr><td>${when(p.at)}</td><td>${esc(p.text)}</td></tr>`)
@@ -244,8 +247,8 @@ an AXFR is the DNS messages as the server sent them, each after its
 two-octet length, as on the wire.</p>
 
 <h2>Servers</h2>
-${recent.length === 0 ? "<p>None asked yet.</p>" : `<p>Asked in the last
-poll:</p>
+${recent.length === 0 ? "<p>None answered in the last poll.</p>" :
+	    `<p>Answered in the last poll:</p>
 <table>
 ${head}
 ${recent.map(row).join("\n")}

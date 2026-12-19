@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CSP, frontPage, lastAsked, textPage } from "../src/page.ts";
+import { CSP, frontPage, lastAnswered, textPage } from "../src/page.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -102,22 +102,25 @@ test("An e-mail address appears only when there is one", () => {
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
 
-test("The front page shows the servers of the last poll, and the rest folded", () => {
+test("The front page shows the servers that answered the last poll, and folds the rest", () => {
 	const servers = SERVERS.map((server, i) => ({ server, h: i === 0 ?
 	    { lastOk: 2000, lastSerial: 2026121900 } : i === 5 ?
 	    { lastFail: 2000, lastError: "timed out" } : i === 9 ?
 	    { lastOk: 1000 } : i === 10 ? { lastOk: 1000, lastFail: 2000 } :
 	    undefined }));
-	assert.deepEqual(lastAsked(servers).map((s) => s.server),
-	    [SERVERS[0], SERVERS[5], SERVERS[10]]);
-	assert.deepEqual(lastAsked(SERVERS.map((server) => ({ server,
+	assert.deepEqual(lastAnswered(servers).map((s) => s.server),
+	    [SERVERS[0]]);
+	/* A poll in which nothing answered shows nothing, not an older one. */
+	assert.deepEqual(lastAnswered([{ server: SERVERS[0], h: { lastOk: 1000 } },
+	    { server: SERVERS[1], h: { lastOk: 1000, lastFail: 2000 } }]), []);
+	assert.deepEqual(lastAnswered(SERVERS.map((server) => ({ server,
 	    h: undefined }))), []);
 	const p = frontPage({ ...data, servers });
 	const [shown, folded] = p.split("<details>");
 	assert.equal((shown.split("<h2>Servers</h2>")[1].match(/<tr><td>/g) ??
-	    []).length, 3);
+	    []).length, 1);
 	assert.equal((folded.split("</details>")[0].match(/<tr><td>/g) ??
 	    []).length, SERVERS.length);
 	assert.match(folded, /<summary>All 30 server addresses<\/summary>/);
-	assert.match(frontPage(data), /None asked yet/);
+	assert.match(frontPage(data), /None answered in the last poll/);
 });
