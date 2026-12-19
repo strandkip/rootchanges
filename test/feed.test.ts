@@ -63,7 +63,7 @@ test("A TLD's feed has its own lines", () => {
 
 const copy = { serial: 2026121901, kind: "axfr", source: "AXFR from " +
     "lax.xfr.dns.icann.org (192.0.32.132)", fetchedAt: 0, size: 1,
-    verified: true, checks: 2, content: null, detail: "",
+    verified: true, checks: 2, confidence: 5, content: null, detail: "",
     object: "zones/2026/2026121901.axfr.gz",
     quarantined: false, sha256: "ab".repeat(32) };
 const data: RevisionData = { serial: 2026121901, copies: [copy],
@@ -106,15 +106,15 @@ test("A revision's page says when there is nothing to show yet", () => {
 test("A revision's files say how each was checked and what it holds", () => {
 	const c = "0123456789ab".repeat(5) + "cdef";
 	const p = revisionPage({ ...data, copies: [copy,
-	    { ...copy, checks: 1, content: c },
-	    { ...copy, checks: 0, content: "" }] });
-	assert.match(p, /<td>ZONEMD and DNSSEC<\/td>\n<td><code>not worked out yet<\/code><\/td>/);
-	assert.match(p, /<td>DNSSEC<\/td>\n<td><code>0123456789ab<\/code><\/td>/);
-	assert.match(p, /<span class="dim">unchecked<\/span><\/td>\n<td><code>unreadable<\/code><\/td>/);
+	    { ...copy, checks: 1, confidence: 4, content: c },
+	    { ...copy, checks: 0, confidence: 1, content: "" }] });
+	assert.match(p, /<td>ZONEMD and DNSSEC, confidence 5 of 5<\/td>\n<td><code>not worked out yet<\/code><\/td>/);
+	assert.match(p, /<td>DNSSEC, confidence 4 of 5<\/td>\n<td><code>0123456789ab<\/code><\/td>/);
+	assert.match(p, /<span class="dim">unchecked, confidence 1 of 5<\/span><\/td>\n<td><code>unreadable<\/code><\/td>/);
 	assert.match(p, /<th>Checked<\/th><th>Content<\/th>/);
 	const t = revisionText({ ...data, copies: [{ ...copy, checks: 1,
-	    content: c }] });
-	assert.match(t, /\(axfr, from AXFR from [^)]*\), DNSSEC checked, content 0123456789ab\)/);
+	    confidence: 4, content: c }] });
+	assert.match(t, /\(axfr, from AXFR from [^)]*\), DNSSEC checked, confidence 4 of 5, content 0123456789ab\)/);
 });
 
 test("A file its source's terms keep back is named, not linked", () => {

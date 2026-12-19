@@ -82,6 +82,11 @@ test("Archived zones are filed, checked as well as they can be", async (t) => {
 		    has: 1, source: "a file", fetched_at: 0 },
 	]);
 	assert.deepEqual(s.problems(), []);
+	assert.deepEqual(s.d.db.prepare("SELECT serial, confidence FROM " +
+	    "revisions ORDER BY serial").all().map((r: any) =>
+	    `${r.serial} ${r.confidence}`), ["2009010100 1",
+	    "2015010100 4", "2015010200 1"],
+	    "every signature but no ZONEMD is 4; nothing checked, 1");
 	assert.deepEqual([...s.bucket.objects.keys()].filter((k) =>
 	    k.startsWith("inbox/")), [], "the inbox is emptied");
 	const filed = [...s.bucket.objects.keys()].filter((k) =>

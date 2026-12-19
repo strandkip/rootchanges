@@ -240,6 +240,8 @@ test("A revision saved with an archive's origin is held, not shown",
 	assert.deepEqual(d.db.prepare("SELECT origin FROM revisions ORDER BY " +
 	    "serial").all().map((r: any) => r.origin),
 	    ["saveroot", "rootchanges"]);
+	assert.equal((await store.revisions(10))[0].confidence, 5,
+	    "ZONEMD and DNSSEC checked");
 });
 
 test("Revisions are worked out only from a usable source's copy",
@@ -327,6 +329,29 @@ test("Revisions filed before checks were graded count as checked both ways",
 		{ serial: 2026121900, checks: 2, content: null },
 		{ serial: 2026121901, checks: 0, content: null },
 	]);
+});
+
+test("Revisions held before confidence get it from their checks",
+    async (t) => {
+	let d;
+	try {
+		d = await database(8);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, checks) VALUES (?, ?, 'zone', " +
+	    "'s', 1, 1, 0, '', NULL, NULL, 'p', 'o', 0, ?)");
+	add.run(2026121900, "a", 2);
+	add.run(2015010100, "b", 1);
+	add.run(2005010100, "c", 0);
+	d.migrate(8);
+	assert.deepEqual(d.db.prepare("SELECT serial, confidence FROM " +
+	    "revisions ORDER BY serial").all().map((r: any) =>
+	    `${r.serial} ${r.confidence}`),
+	    ["2005010100 1", "2015010100 4", "2026121900 5"]);
 });
 
 test("Every copy, held or not, is put in canonical form once",

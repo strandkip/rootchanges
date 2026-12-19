@@ -34,7 +34,7 @@ import { type History } from "./servers.ts";
 import { type Held } from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
-import { type Revision, type Store } from "./poll.ts";
+import { type Revision, type Store, confidenceOf } from "./poll.ts";
 import { type CanonicalStore, canonicalKey, type Uncanonical } from
     "./canonical.ts";
 import { type InboxStore } from "./inbox.ts";
@@ -79,6 +79,7 @@ export interface Row {
 	quarantined: number;
 	origin: string;		/* its source's name, in sources */
 	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
+	confidence: number;	/* 1, the lowest, to 5 (poll.ts) */
 	content: string | null;	/* its canonical form's digest (decision 0006) */
 	downloads?: number;	/* from shown: 1 if its file may be offered */
 }
@@ -207,13 +208,14 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		});
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
-		    "anchor, provenance, object, quarantined, origin, checks) " +
-		    "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, " +
-		    "?14, ?15)")
+		    "anchor, provenance, object, quarantined, origin, checks, " +
+		    "confidence) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, " +
+		    "?11, ?12, ?13, ?14, ?15, ?16)")
 		    .bind(rev.serial, rev.sha256, rev.kind, rev.source,
 		    rev.fetchedAt, rev.size, rev.verified ? 1 : 0, rev.detail,
 		    rev.zonemd, rev.anchor, rev.provenance, key,
-		    quarantined ? 1 : 0, rev.origin, rev.checks).run();
+		    quarantined ? 1 : 0, rev.origin, rev.checks,
+		    confidenceOf(rev.checks)).run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {

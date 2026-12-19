@@ -57,7 +57,8 @@ test("gzip round trips", async () => {
 const data = {
 	revisions: [{ serial: 2026121900, kind: "zone",
 	    source: "<script>alert(1)</script>", fetchedAt: Date.UTC(2026, 11,
-	    19, 12), size: 2_300_000, verified: true, checks: 2, content: null,
+	    19, 12), size: 2_300_000, verified: true, checks: 2, confidence: 5,
+	    content: null,
 	    detail: "",
 	    object: "zones/2026/2026121900.zone.gz", quarantined: false }],
 	count: 1,
@@ -91,7 +92,7 @@ test("The front page gets E and F right", () => {
 test("The text page says the same, for robots", () => {
 	assert.match(page, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
 	assert.match(text, /^# rootchanges\n/);
-	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| ZONEMD and DNSSEC \| not worked out yet \| a b c \| 2300000 \| https:\/\/rootchanges.strandkip.nl\/2026121900.txt \| https:\/\/rootchanges.strandkip.nl\/zones\/2026\/2026121900.zone.gz \|/);
+	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| ZONEMD and DNSSEC, confidence 5 of 5 \| not worked out yet \| a b c \| 2300000 \| https:\/\/rootchanges.strandkip.nl\/2026121900.txt \| https:\/\/rootchanges.strandkip.nl\/zones\/2026\/2026121900.zone.gz \|/);
 	assert.match(text, /^- 1970-01-01 00:00 UTC: x y$/m);
 	assert.match(text, /\| a.root-servers.net \| 198.41.0.4 \|  \| not yet asked \|/);
 	assert.match(text, /Cloudflare provides additional infrastructure\s+that supports them/);
