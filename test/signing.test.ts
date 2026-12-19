@@ -150,6 +150,8 @@ test("The table has a column for every algorithm and digest type seen", () => {
 	assert.match(h, /<p>Newest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.<\/p>/);
 	assert.ok(h.indexOf("2026-12-19") < h.indexOf("2026-12-18"),
 	    "newest first");
+	assert.equal(signPage([]).split("Nothing worked out yet").length, 2);
+	assert.doesNotMatch(signPage([]), /<table>/);
 });
 
 test("The newest mixes are tables, on the page and for robots", () => {
