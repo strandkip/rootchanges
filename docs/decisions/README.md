@@ -1,0 +1,12 @@
+# Decisions
+
+The places where rootchanges departs from, or adds to, the
+[Strandkip conventions](https://github.com/strandkip/conventions), and
+why.
+
+| No.  | Decision | Status |
+|------|----------|--------|
+| [0001](0001-typescript-on-cloudflare-workers.md) | TypeScript on Cloudflare Workers | Accepted |
+| [0002](0002-design.md) | The design | Accepted |
+| [0003](0003-the-archive-is-kept-for-ever.md) | The archive is kept for ever | Accepted |
+| [0004](0004-tests-on-plain-node.md) | Tests on plain Node.js, so they run on OpenBSD | Accepted |

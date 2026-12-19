@@ -1,2 +1,91 @@
 # rootchanges
-Information about the root zone of the DNS, this time mercifully not written in awk
+
+Every revision of the DNS root zone, kept exactly as it was published
+and checked before it is kept, on Cloudflare Workers. In time it will
+also say what changed in each revision, draw pictures of how the root
+has changed over the years, and tell subscribers about each new one.
+At https://rootchanges.strandkip.nl.
+
+The name and the idea come from an earlier rootchanges, a shell and
+awk script from 2015 that posted root zone changes to Slack. This one
+is, mercifully, not written in awk.
+
+## What it does so far
+
+- **Polls.** Every fifteen minutes it asks four servers for the root
+  SOA, over TCP: ICANN's transfer servers and the root servers, each
+  by IPv4 and IPv6, those that answered last time first, each from a
+  different operator where it can. A server that failed is left alone
+  for a day before it is asked again. It never asks a resolver: the
+  root SOA has a TTL of a day, so a resolver's answer can be a day old.
+- **Fetches** a revision newer than any it holds: the zone file IANA
+  publishes (https://www.internic.net/domain/root.zone) if that has
+  caught up, or else by AXFR from a server whose own SOA has the new
+  serial, never from one still serving a revision already held.
+- **Checks** each one before keeping it: its ZONEMD (RFC 8976) must
+  match, the DNSKEY RRset must be signed by a key that one of the root
+  trust anchors names, and the ZONEMD must be signed by a key in it,
+  with signatures that are current.
+- **Keeps** it for ever, gzipped, byte for byte as received, in R2:
+  `zones/YEAR/SERIAL.zone.gz` for a zone file, or `….axfr.gz` for the
+  DNS messages of a transfer, each after its two-octet length. A
+  revision that fails its checks is kept too, apart, and listed on the
+  front page as a problem.
+
+The front page lists the newest revisions, with links to download
+them, how each server last answered, and recent problems.
+
+What comes next, in order: what changed in each revision, and an Atom
+feed of it; pictures; back-filling from older archives; webhooks; an
+MCP interface. The design and its reasons are in
+[docs/decisions/0002-design.md](docs/decisions/0002-design.md).
+
+E and F are not expected to answer: their addresses are on Cloudflare's
+edge, where a Worker cannot reach them, because Cloudflare provides
+additional infrastructure that supports them. E is run by NASA, F by
+ISC. They stay on the list in case that changes.
+
+## Problems and suggestions
+
+Open an [issue](https://github.com/strandkip/rootchanges/issues) or a
+pull request.
+
+## What is kept, and for how long
+
+The archive holds the root zone and nothing else, and is kept for ever
+([decision 0003](docs/decisions/0003-the-archive-is-kept-for-ever.md)):
+at two or three revisions a day it grows by about 1 GB a year. Besides
+that, D1 keeps one row per server (its last answer, overwritten) and
+the newest 100 problems. Nothing about visitors is kept: Workers Logs
+are off in `wrangler.jsonc`.
+
+## Building and testing
+
+`make test` runs the tests with Node.js 22.6 or later and needs no
+packages, so it runs on OpenBSD as well as Linux. ZONEMD and DNSSEC are
+tested against RFC 8976's example zones; polling, against a small root
+zone signed with keys made for each run; and a fuzzer throws mangled
+DNS messages and master files at the parsers (`make fuzz` runs more).
+
+The rest needs `npm ci` first, which installs wrangler and TypeScript:
+
+    make check     # tests, type check, dry-run bundle
+    make dev       # run it locally; /__scheduled runs a poll
+
+[docs/setup.md](docs/setup.md) describes how to deploy it. Every push
+to `main` that passes the tests is deployed.
+
+## Licence
+
+ISC; see [LICENCE](LICENCE). The code was written mostly with an AI
+model (Claude, by Anthropic), and it is not settled whether copyright
+applies to such code. Where it does, these are the terms, and where it
+does not, nothing restricts its use: the end of LICENCE says so.
+
+`test/rfc8976` holds RFC 8976's example zones, which are IETF text
+under BCP 78, not under LICENCE. The root zone itself is IANA's,
+published for anyone to fetch.
+
+This repository follows the
+[Strandkip conventions](https://github.com/strandkip/conventions),
+except where [docs/decisions](docs/decisions/) says otherwise.

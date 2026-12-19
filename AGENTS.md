@@ -1,0 +1,85 @@
+# rootchanges: context for agents
+
+Read the [Strandkip conventions](https://github.com/strandkip/conventions)
+first. This file covers what is specific to rootchanges. The design is
+in [docs/decisions/0002-design.md](docs/decisions/0002-design.md); read
+it before changing behaviour.
+
+## What it is for
+
+A Worker that keeps every revision of the DNS root zone, checked, and,
+in time, says what changed in each, draws pictures of it, and tells
+subscribers. The maintainer works on DNS for a living, and wrote the
+first rootchanges (github.com/ableyjoe/rootchanges, 2015, read-only
+reference: never work in it). Get the DNS exactly right.
+
+## Layout
+
+- `src/name.ts`: names, their presentation and wire forms, canonical
+  order.
+- `src/rdata.ts`: RDATA from presentation format, per type, and each
+  type's layout for decompressing and lowercasing names.
+- `src/zone.ts`: master files (RFC 1035 section 5) to records in
+  canonical form.
+- `src/zonemd.ts`: ZONEMD's SIMPLE digest and checking it.
+- `src/dnssec.ts`: the DNSKEY and ZONEMD signatures, against the root
+  trust anchors; cut down from korimako's.
+- `src/wire.ts`: SOA and AXFR queries and their answers.
+- `src/servers.ts`: the servers, and the order to ask them in.
+- `src/poll.ts`: one poll, with the network and the archive passed in.
+- `src/net.ts`: the Workers network, the only file that imports
+  `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
+  front page. `src/index.ts`: the Worker.
+- `migrations/`: D1's schema, applied by CI before each deploy.
+- `test/helpers.ts`: a root zone signed with keys made on the spot, a
+  fake network, an archive in memory. `test/rfc8976/`: RFC 8976's
+  example zones, as printed.
+
+## Rules learnt so far
+
+- The archive is the product: what R2 holds is the bytes as received,
+  and nothing else is precious. Everything in D1 can be rebuilt from
+  R2's objects and their metadata. Never delete or rewrite a revision.
+- Ask only authoritative servers for the SOA, with RD clear, and treat
+  an answer without AA as a failure: the root SOA's TTL is a day, so a
+  resolver can be a day behind (Joe, 19 December 2026).
+- Never transfer from a server whose SOA is older than the newest seen
+  (Joe, 19 December 2026).
+- E and F: their addresses are on Cloudflare's edge, so a Worker
+  cannot reach them, because Cloudflare provides additional
+  infrastructure that supports them. Cloudflare does not run them: E is
+  run by NASA, F by ISC. Never write or imply otherwise.
+- The root zone is normally published twice a day; three or four
+  revisions in a day happens, rarely, and is not an error.
+- ZONEMD's SIMPLE digest includes occluded data and non-apex ZONEMD
+  records, and leaves out the apex ZONEMD RRset and its RRSIGs. RFC
+  8976's appendix A zones are the test.
+- NSEC's next name is not lowercased in canonical form (RFC 6840
+  section 5.1); RRSIG's signer is.
+- Everything from the network is hostile: every read in `wire.ts` is
+  bounded, compression pointers must point backwards, and the parsers
+  throw only `WireError` and `ZoneError`; `test/fuzz.test.ts` holds them
+  to it.
+- The tests run under plain Node.js with type stripping: erasable
+  TypeScript only (no enums, namespaces or parameter properties), and
+  imports name the `.ts` file.
+- No runtime dependencies. Development dependencies are pinned exactly.
+
+## Build and test
+
+    make test      # Node.js 22.6 or later, nothing else
+    npm ci && make check
+
+When adding tests, break the code on purpose and check that they
+notice: a mutant that weakens the compression-pointer check loops for
+ever, which shows as a timeout, not a failure.
+
+## Review
+
+`.github/workflows/review.yml` has Lumo review each pull request once,
+when it is opened or marked ready, as strandkip/conventions decision
+0011 describes. Check each finding against the code and answer it by
+number before changing anything; add the label `review` to ask again.
+Once every finding is answered, add the label `answered`: Lumo then
+checks the answers against the code, once, and labels the pull
+request `consensus` or `no-consensus` (decision 0012).
