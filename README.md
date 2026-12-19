@@ -43,7 +43,9 @@ answered, and recent problems. `/llms.txt` says the same as Markdown
 text, for robots and agents. Each revision has a page, `/SERIAL`, its
 text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.
 The Atom feed `/feed` has every revision's summary, and
-`/tld/NAME/feed` one TLD's changes.
+`/tld/NAME/feed` one TLD's changes. `/coverage` shows which days the
+archive holds a revision for, from the earliest to today, and lists
+every gap; `/coverage.txt` is the same as text.
 
 What comes next, in order: pictures; back-filling from older archives;
 webhooks; an MCP interface. The design and its reasons are in

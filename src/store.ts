@@ -27,6 +27,7 @@
  */
 
 import { type History } from "./servers.ts";
+import { type Held } from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
 import { type Revision, type Store } from "./poll.ts";
@@ -333,6 +334,14 @@ export class CloudStore implements Store, DeriveStore {
 		const { results } = await this.db.prepare("SELECT * FROM " +
 		    "revisions WHERE serial = ?1 ORDER BY fetched_at").bind(serial)
 		    .all<Row>();
+		return results;
+	}
+
+	/* How many revisions are held for each serial's date. */
+	async held(): Promise<Held[]> {
+		const { results } = await this.db.prepare("SELECT serial / 100 " +
+		    "AS date, count(DISTINCT serial) AS n FROM revisions WHERE " +
+		    "quarantined = 0 GROUP BY date ORDER BY date").all<Held>();
 		return results;
 	}
 }

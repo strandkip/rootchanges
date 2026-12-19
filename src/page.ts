@@ -26,6 +26,8 @@
  * at /llms.txt, for robots.
  */
 
+import { type Coverage, coverageText, runText, strip, STRIP_STYLE }
+    from "./coverage.ts";
 import { type Line } from "./diff.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow } from "./store.ts";
@@ -51,6 +53,7 @@ export interface PageData {
 	servers: { server: Server; h: History | undefined }[];
 	problems: { at: number; text: string }[];
 	changes: Map<number, ChangeRow>;
+	coverage: Coverage;
 	now: number;
 }
 
@@ -80,9 +83,11 @@ function size(n: number): string {
 
 const STYLE = `
 :root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fdfdfb;
-  --dim: #6b6b70; --line: #ddd; --bad: #b3261e; }
+  --dim: #6b6b70; --line: #ddd; --bad: #b3261e; --gap: #f4c7c3;
+  --h1: #9ec5e8; --h2: #3d85c6; --h3: #1c4587; }
 @media (prefers-color-scheme: dark) { :root { --fg: #e8e8ea;
-  --bg: #161618; --dim: #9a9aa0; --line: #333; --bad: #f2b8b5; } }
+  --bg: #161618; --dim: #9a9aa0; --line: #333; --bad: #f2b8b5;
+  --gap: #6e2a25; --h1: #2c4a66; --h2: #4f8fca; --h3: #a8cdf0; } }
 body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg);
   background: var(--bg); max-width: 60rem; margin: 2rem auto;
   padding: 0 1rem; }
@@ -98,7 +103,7 @@ td.num { font-variant-numeric: tabular-nums; }
 summary { cursor: pointer; margin: 1rem 0 0.5rem; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
-`;
+${STRIP_STYLE}`;
 
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "jabley@strandkip.nl";
@@ -177,7 +182,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	l.push("Each file is gzipped; octets are counted before gzip. A " +
 	    "zone file is as IANA served it; an AXFR is the DNS messages as " +
 	    "the server sent them, each after its two-octet length, as on " +
-	    "the wire.", "", "## Servers", "",
+	    "the wire.", "", "## Coverage", "", coverageText(d.coverage), "",
+	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
 	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
 	    mdRow(["---", "---", "---", "---"]));
 	for (const { server: s, h } of d.servers) {
@@ -266,8 +272,8 @@ DNSSEC signatures over it, keeps it, byte for byte, for good, and
 works out what changed since the revision before.
 ${d.count} revision${d.count === 1 ? "" : "s"} so far. Follow along
 with the <a href="/feed">Atom feed</a>, or one TLD's at
-<code>/tld/NAME/feed</code>. Pictures of how the root has changed are
-to come.</p>
+<code>/tld/NAME/feed</code>. More pictures of how the root has
+changed are to come.</p>
 
 <h2>Newest revisions</h2>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
@@ -278,6 +284,10 @@ ${revs}
 to its file. Each file is gzipped. A zone file is as IANA served it;
 an AXFR is the DNS messages as the server sent them, each after its
 two-octet length, as on the wire.</p>
+
+<h2>Coverage</h2>
+<p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
+${strip(d.coverage)}
 
 <h2>Servers</h2>
 ${recent.length === 0 ? "<p>None answered in the last poll.</p>" :
@@ -425,4 +435,53 @@ export function revisionText(d: RevisionData): string {
 		    `${r.quarantined ? "failed its checks" : r.verified ?
 		    "ZONEMD and DNSSEC checked" : "unchecked"})`);
 	return l.join("\n") + "\n";
+}
+
+/* How many gaps the coverage page lists, at most. */
+export const GAPS_LISTED = 1000;
+
+const KEY = `<p class="dim">Each row is a year, each column a day.
+Blue is a day held, and the more it stands out from the page, the more
+revisions that day (one, two, three or more); red is a day not held. Hover over a stretch for
+its dates.</p>`;
+
+export function coveragePage(c: Coverage, contact = CONTACT): string {
+	const gaps = c.gaps.slice(0, GAPS_LISTED);
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Coverage - rootchanges</title>
+<link rel="alternate" type="text/plain" href="/coverage.txt">
+<style>${STYLE}</style>
+</head>
+<body>
+<p class="dim"><a href="/">rootchanges</a></p>
+<h1>Coverage</h1>
+<p class="lede">Which days the archive holds a revision of the root
+zone for, by the date in each serial, from the earliest held to
+today.</p>
+<p>${esc(coverageText(c))}</p>
+${strip(c)}
+${KEY}
+<h2>Gaps</h2>
+${gaps.length === 0 ? "<p>None.</p>" : `<ul>
+${gaps.map((g) => `<li>${esc(runText(g))}</li>`).join("\n")}
+</ul>`}
+${c.gaps.length > gaps.length ? `<p>And ${thousands(c.gaps.length -
+	    gaps.length)} more, the newest; the text form lists them all.</p>` : ""}
+${footer(contact, "/coverage.txt")}
+</body>
+</html>
+`;
+}
+
+export function coverageTextPage(c: Coverage): string {
+	return ["# Coverage of the rootchanges archive", "",
+	    "Which days the archive holds a revision of the root zone for, " +
+	    "by the date in each serial (YYYYMMDDNN), from the earliest held " +
+	    "to today.", "", coverageText(c), "", "## Gaps", "",
+	    ...(c.gaps.length === 0 ? ["None."] :
+	    c.gaps.map((g) => `- ${runText(g)}`)), ""].join("\n");
 }
