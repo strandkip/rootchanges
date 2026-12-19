@@ -31,8 +31,9 @@ stays a separate choice (decision 0005).
 
 The first source is IANA's corpus, kjd/root-zone-history on GitHub,
 17,468 serials from 1999. Each is dated by its serial, YYYYMMDDNN as
-NN:00 UTC that day, as its README says. It is held, not shown, until
-Joe allows it.
+NN:00 UTC that day, as its README says. Its README puts the root zone
+in the public domain, so Joe allowed it, shown and downloadable, from
+the start (19 December 2026): each zone appears as it is filed.
 
 ## Reason
 

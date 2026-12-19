@@ -33,12 +33,14 @@ CREATE VIEW preferred AS SELECT * FROM (SELECT s.*, row_number() OVER
 -- IANA's corpus of the root zones it has published, from 1999, kept in
 -- the kjd/root-zone-history repository on GitHub (Joe, 19 December
 -- 2026). It is credited by its dataset and repository until its owner
--- says how they would like it named (decision 0005).
+-- says how they would like it named (decision 0005). Joe allowed it,
+-- shown and downloadable, the same day: its README puts the root zone
+-- in the public domain.
 INSERT INTO sources (name, title, url, credit, usable, note, terms,
     downloads) VALUES
 	('root-zone-history', 'root-zone-history',
 	    'https://github.com/kjd/root-zone-history',
 	    'IANA''s corpus of the root zones it has published, from 1999, sparse before 2005, from the kjd/root-zone-history repository on GitHub.',
-	    0, 'Not usable until Joe says so (19 December 2026).',
-	    'The repository''s README says that the root zone is in the public domain.',
-	    0);
+	    1, 'Usable, and its files downloadable (Joe, 19 December 2026).',
+	    'Public domain, as the repository''s README says of the root zone.',
+	    1);
