@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type History, RETRY_AFTER_MS, SERVERS, ordered, pollSet,
+import { type History, RETRY_AFTER_MS, SERVERS, ordered, pollSet, shuffle,
     standing } from "../src/servers.ts";
 
 const NOW = 1_800_000_000_000;
@@ -55,23 +55,69 @@ test("Standing: good, untried, due a retry, or resting", () => {
 	    "resting");
 });
 
-test("Order: worked most recently, untried, due, resting", () => {
+/* A repeatable stand-in for Math.random. */
+function seeded(seed: number): () => number {
+	return () => {
+		seed = (seed * 1103515245 + 12345) % 2147483648;
+		return seed / 2147483648;
+	};
+}
+
+test("Order: worked, untried, due, each shuffled; resting last", () => {
 	const h = new Map<string, History>([
 		[addr("k.root-servers.net"), { lastOk: NOW - 5 * MIN }],
 		[addr("b.root-servers.net"), { lastOk: NOW - MIN }],
 		[addr("lax.xfr.dns.icann.org"), { lastFail: NOW - MIN }],
+		[addr("iad.xfr.dns.icann.org"), { lastFail: NOW - 2 * MIN }],
 		[addr("e.root-servers.net"), { lastFail: NOW - 2 * RETRY_AFTER_MS }],
 		[addr("f.root-servers.net"), { lastFail: NOW - 3 * RETRY_AFTER_MS }],
 	]);
-	const o = ordered(SERVERS, h, NOW).map((s) => s.address);
-	assert.equal(o[0], addr("b.root-servers.net"));
-	assert.equal(o[1], addr("k.root-servers.net"));
-	assert.equal(o[2], addr("lax.xfr.dns.icann.org", true), "untried next");
-	assert.equal(o[o.length - 3], addr("f.root-servers.net"),
-	    "longest failed first among those due");
-	assert.equal(o[o.length - 2], addr("e.root-servers.net"));
-	assert.equal(o[o.length - 1], addr("lax.xfr.dns.icann.org"),
-	    "resting last");
+	const firsts = new Set<string>(), dues = new Set<string>();
+	const untried = new Set<string>();
+	const random = seeded(1);
+	for (let i = 0; i < 50; i++) {
+		const o = ordered(SERVERS, h, NOW, random).map((s) => s.address);
+		assert.equal(o.length, SERVERS.length);
+		assert.deepEqual(new Set(o.slice(0, 2)), new Set([
+		    addr("k.root-servers.net"), addr("b.root-servers.net")]));
+		assert.ok(o.slice(2, -4).every((a) => h.get(a) === undefined),
+		    "untried next");
+		assert.deepEqual(new Set(o.slice(-4, -2)), new Set([
+		    addr("e.root-servers.net"), addr("f.root-servers.net")]));
+		assert.deepEqual(o.slice(-2), [addr("iad.xfr.dns.icann.org"),
+		    addr("lax.xfr.dns.icann.org")],
+		    "resting last, the longest-failed first");
+		firsts.add(o[0]);
+		untried.add(o[2]);
+		dues.add(o[o.length - 4]);
+	}
+	assert.equal(firsts.size, 2, "either good one may come first");
+	assert.equal(dues.size, 2, "either due one may come first");
+	assert.ok(untried.size > 10, "the untried come in many orders");
+});
+
+test("Shuffling keeps every element", () => {
+	const xs = [1, 2, 3, 4, 5];
+	assert.deepEqual(shuffle(xs, () => 0.9999999999).sort(), xs);
+	assert.deepEqual(shuffle(xs, () => 0), [2, 3, 4, 5, 1]);
+	assert.deepEqual(xs, [1, 2, 3, 4, 5], "the input is left alone");
+});
+
+test("Over many polls, every working server is asked", () => {
+	const h = new Map<string, History>();
+	for (const s of SERVERS)
+		h.set(s.address, { lastOk: NOW - MIN });
+	const random = seeded(42);
+	const count = new Map<string, number>();
+	for (let i = 0; i < 300; i++)
+		for (const s of pollSet(SERVERS, h, NOW, 4, random)) {
+			count.set(s.address, (count.get(s.address) ?? 0) + 1);
+			h.set(s.address, { lastOk: NOW + i });
+		}
+	assert.equal(count.size, SERVERS.length);
+	/* 1,200 asks over 30 servers is 40 each on average. */
+	for (const [a, n] of count)
+		assert.ok(n >= 15 && n <= 80, `${a} was asked ${n} times`);
 });
 
 test("A first poll asks four operators", () => {

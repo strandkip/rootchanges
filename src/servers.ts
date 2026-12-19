@@ -24,9 +24,11 @@
  *
  * ICANN's transfer servers are there for this, and every root server
  * may answer too, by IPv4 and IPv6. Each address's last success and
- * last failure are remembered. Those that worked last are asked first;
- * those that failed are left alone for a day before being tried again,
- * so that one that starts working is noticed without asking it every
+ * last failure are remembered. Those that worked are asked first, in a
+ * random order, so that over time the small burden of our queries is
+ * spread across all of them rather than falling on the same few; those
+ * that failed are left alone for a day before being tried again, so
+ * that one that starts working is noticed without asking it every
  * fifteen minutes (Joe, 19 December 2026).
  *
  * E and F are listed though they are not expected to answer: their
@@ -96,26 +98,36 @@ export function standing(h: History | undefined, now: number): Standing {
 	return now - h.lastFail >= RETRY_AFTER_MS ? "due" : "resting";
 }
 
+/* A number in [0, 1), as from Math.random; the tests pass their own. */
+export type Random = () => number;
+
+/* A copy of xs in random order (Fisher and Yates). */
+export function shuffle<T>(xs: T[], random: Random): T[] {
+	const out = xs.slice();
+	for (let i = out.length - 1; i > 0; i--) {
+		const j = Math.floor(random() * (i + 1));
+		[out[i], out[j]] = [out[j], out[i]];
+	}
+	return out;
+}
+
 /*
- * Every server, in the order to ask them: those that worked, the most
- * recent first; then those never tried; then failures due a retry, the
- * longest-failed first; then failures still resting, which are asked
- * only when nothing else is left.
+ * Every server, in the order to ask them: those that worked; then
+ * those never tried; then failures due a retry; each of those in a
+ * random order. Last come failures still resting, the longest-failed
+ * first, which are asked only when nothing else is left.
  */
 export function ordered(servers: Server[], hist: Map<string, History>,
-    now: number): Server[] {
-	const rank = { good: 0, untried: 1, due: 2, resting: 3 };
-	return servers.map((s, i) => ({ s, i, h: hist.get(s.address),
-	    st: standing(hist.get(s.address), now) }))
-	    .sort((a, b) => {
-		if (a.st !== b.st)
-			return rank[a.st] - rank[b.st];
-		if (a.st === "good")
-			return (b.h?.lastOk ?? 0) - (a.h?.lastOk ?? 0);
-		if (a.st === "due" || a.st === "resting")
-			return (a.h?.lastFail ?? 0) - (b.h?.lastFail ?? 0);
-		return a.i - b.i;
-	    }).map((x) => x.s);
+    now: number, random: Random = Math.random): Server[] {
+	const st = (s: Server) => standing(hist.get(s.address), now);
+	const of = (k: Standing) => servers.filter((s) => st(s) === k);
+	const failed = (s: Server) => hist.get(s.address)?.lastFail ?? 0;
+	return [
+		...shuffle(of("good"), random),
+		...shuffle(of("untried"), random),
+		...shuffle(of("due"), random),
+		...of("resting").sort((a, b) => failed(a) - failed(b)),
+	];
 }
 
 /*
@@ -125,8 +137,8 @@ export function ordered(servers: Server[], hist: Map<string, History>,
  * tried in time. Resting failures are asked only if nothing else is.
  */
 export function pollSet(servers: Server[], hist: Map<string, History>,
-    now: number, n: number): Server[] {
-	const all = ordered(servers, hist, now);
+    now: number, n: number, random: Random = Math.random): Server[] {
+	const all = ordered(servers, hist, now, random);
 	const st = (s: Server) => standing(hist.get(s.address), now);
 	const usable = all.filter((s) => st(s) === "good");
 	const pick: Server[] = [];

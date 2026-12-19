@@ -24,11 +24,13 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { poll, checkZone, serialCompare } from "../src/poll.ts";
-import { SERVERS } from "../src/servers.ts";
+import { SERVERS, ordered } from "../src/servers.ts";
 import { parseZone } from "../src/zone.ts";
 import { FakeNet, MemoryStore, NOW, makeKey, makeKeys, signedZone, enc }
     from "./helpers.ts";
 
+/* The same order every time, so that a test knows which server is asked. */
+const SAME = () => 0;
 const keys = await makeKeys();
 const S1 = 2026121900, S2 = 2026121901;
 const z1 = await signedZone(S1, keys);
@@ -43,7 +45,8 @@ test("A new serial is fetched over HTTP, checked and filed", async () => {
 	const net = new FakeNet(), store = new MemoryStore();
 	everyone(net, S1);
 	net.file = z1;
-	const r = await poll(net, store, NOW, { anchors: keys.anchors });
+	const r = await poll(net, store, NOW,
+	    { anchors: keys.anchors, random: SAME });
 	assert.equal(r.outcome, "filed");
 	assert.equal(store.saved.length, 1);
 	const { rev, body } = store.saved[0];
@@ -62,10 +65,10 @@ test("Nothing is fetched when the serial is one already held", async () => {
 	const net = new FakeNet(), store = new MemoryStore();
 	everyone(net, S1);
 	net.file = z1;
-	await poll(net, store, NOW, { anchors: keys.anchors });
+	await poll(net, store, NOW, { anchors: keys.anchors, random: SAME });
 	net.asked = [];
 	const r = await poll(net, store, NOW + 900_000,
-	    { anchors: keys.anchors });
+	    { anchors: keys.anchors, random: SAME });
 	assert.equal(r.outcome, "current");
 	assert.ok(!net.asked.includes("http"));
 	assert.equal(store.saved.length, 1);
@@ -76,7 +79,7 @@ test("The newest serial any server gives wins; AXFR from one that has it",
 		const net = new FakeNet(), store = new MemoryStore();
 		everyone(net, S1);
 		net.file = z1;
-		await poll(net, store, NOW, { anchors: keys.anchors });
+		await poll(net, store, NOW, { anchors: keys.anchors, random: SAME });
 		/* One server has the new serial; HTTP has not caught up. */
 		const later = NOW + 900_000;
 		const hist = await store.history();
@@ -87,7 +90,8 @@ test("The newest serial any server gives wins; AXFR from one that has it",
 		}
 		net.transfers.set(asked[1].address, z2);
 		net.asked = [];
-		const r = await poll(net, store, later, { anchors: keys.anchors });
+		const r = await poll(net, store, later,
+		    { anchors: keys.anchors, random: SAME });
 		assert.equal(r.newest, S2);
 		assert.equal(r.outcome, "filed");
 		assert.equal(r.filed!.kind, "axfr");
@@ -105,18 +109,20 @@ test("Servers outside the poll are asked for their SOA before AXFR",
 		const net = new FakeNet(), store = new MemoryStore();
 		everyone(net, S1);
 		const r0 = await poll(net, new MemoryStore(), NOW,
-		    { anchors: keys.anchors });
+		    { anchors: keys.anchors, random: SAME });
 		const polled = r0.serials.map((a) => a.server.address);
 		/* One polled server has S2 but will not transfer it. */
 		net.serials.set(polled[0], S2);
-		/* Of the rest, the first has only S1; the second has S2. */
-		const rest = SERVERS.filter((s) => !polled.includes(s.address));
+		/* Of the rest, the first asked has only S1; the second has S2. */
+		const rest = ordered(SERVERS, new Map(), NOW, SAME)
+		    .filter((s) => !polled.includes(s.address));
 		const [stale, other] = rest;
 		net.transfers.set(stale.address, z1);
 		net.serials.set(other.address, S2);
 		net.transfers.set(other.address, z2);
 		net.asked = [];
-		const r = await poll(net, store, NOW, { anchors: keys.anchors });
+		const r = await poll(net, store, NOW,
+		    { anchors: keys.anchors, random: SAME });
 		assert.equal(r.outcome, "filed");
 		assert.equal(r.filed!.serial, S2);
 		assert.deepEqual(net.asked.filter((a) => a.startsWith("axfr")),
@@ -132,7 +138,8 @@ test("A zone that fails its checks is quarantined, and AXFR tried",
 		net.file = z1.replace("192.0.2.1", "192.0.2.99");
 		for (const s of SERVERS)
 			net.transfers.set(s.address, z1);
-		const r = await poll(net, store, NOW, { anchors: keys.anchors });
+		const r = await poll(net, store, NOW,
+		    { anchors: keys.anchors, random: SAME });
 		assert.equal(r.outcome, "filed");
 		assert.equal(r.filed!.kind, "axfr");
 		assert.equal(store.quarantined.length, 1);
@@ -146,12 +153,13 @@ test("A transfer that fails its checks is quarantined; the next is tried",
 		const net = new FakeNet(), store = new MemoryStore();
 		everyone(net, S1);
 		const r0 = await poll(net, new MemoryStore(), NOW,
-		    { anchors: keys.anchors });
+		    { anchors: keys.anchors, random: SAME });
 		const polled = r0.serials.map((a) => a.server.address);
 		net.transfers.set(polled[0], z1.replace("192.0.2.1", "192.0.2.99"));
 		net.transfers.set(polled[1], z1);
 		net.asked = [];
-		const r = await poll(net, store, NOW, { anchors: keys.anchors });
+		const r = await poll(net, store, NOW,
+		    { anchors: keys.anchors, random: SAME });
 		assert.equal(r.outcome, "filed");
 		assert.match(r.filed!.source, new RegExp(polled[1]
 		    .replace(/\./g, "\\.")));
@@ -165,7 +173,7 @@ test("Expired signatures are a failed check", async () => {
 	everyone(net, S1);
 	net.file = z1;
 	const r = await poll(net, store, Date.UTC(2027, 1, 1),
-	    { anchors: keys.anchors });
+	    { anchors: keys.anchors, random: SAME });
 	assert.equal(r.outcome, "failed");
 	assert.equal(store.saved.length, 0);
 	assert.equal(store.quarantined.length, 1);
@@ -181,7 +189,8 @@ test("The real root anchors do not vouch for a test zone", async () => {
 test("When no server answers, a problem is recorded", async () => {
 	const net = new FakeNet(), store = new MemoryStore();
 	everyone(net, null);
-	const r = await poll(net, store, NOW, { anchors: keys.anchors });
+	const r = await poll(net, store, NOW,
+	    { anchors: keys.anchors, random: SAME });
 	assert.equal(r.outcome, "failed");
 	assert.equal(r.newest, null);
 	assert.match(store.problems[0].text, /no server answered/);
@@ -195,7 +204,8 @@ test("When nothing will transfer, the poll fails and says why",
     async () => {
 		const net = new FakeNet(), store = new MemoryStore();
 		everyone(net, S1);
-		const r = await poll(net, store, NOW, { anchors: keys.anchors });
+		const r = await poll(net, store, NOW,
+		    { anchors: keys.anchors, random: SAME });
 		assert.equal(r.outcome, "failed");
 		assert.match(store.problems[0].text, /could not fetch 2026121900/);
 		assert.equal(net.asked.filter((a) => a.startsWith("axfr")).length,
