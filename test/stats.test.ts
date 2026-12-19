@@ -204,6 +204,9 @@ test("Days with no revision show as gaps, not as the day before", () => {
 		daily.push(row(Number(new Date(d).toISOString().slice(0, 10)
 		    .replaceAll("-", "")) * 100, 248));
 	assert.doesNotMatch(sizeChart(sizePoints(daily)), /class="gap"/);
+	/* One day missing in seven years is narrower than a pixel: left out. */
+	daily.splice(1000, 1);
+	assert.doesNotMatch(sizeChart(sizePoints(daily)), /class="gap"/);
 });
 
 /* The root's keys on 19 December 2026, as the root servers had them. */

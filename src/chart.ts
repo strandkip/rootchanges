@@ -174,8 +174,9 @@ export function hits(f: Frame, days: number[], title: (i: number) => string):
  * background over whatever the steps either side drew, so that a gap
  * shows as a gap and not as the day before carried on. days is every
  * day held, in order, not the thinned points, which can be far apart
- * with nothing missing between them. A gap narrower than a pixel all
- * but vanishes, as it should at this scale; /coverage lists them all.
+ * with nothing missing between them. A gap narrower than a pixel is
+ * left out: drawn, it only speckles the lines it crosses, and cannot be
+ * seen as a gap at this scale. /coverage lists them all.
  */
 export function gaps(f: Frame, days: number[]): void {
 	const top = TOP, bottom = TOP + f.height;
@@ -184,6 +185,8 @@ export function gaps(f: Frame, days: number[]): void {
 		if (next === undefined || next <= d + 1)
 			return;
 		const x0 = f.x(d + 1), x1 = f.x(next);
+		if (x1 - x0 < 1)
+			return;
 		f.out.push(`<rect x="${x0}" y="${top}" width="${+(x1 - x0)
 		    .toFixed(1)}" height="${bottom - top}" class="gap"><title>` +
 		    `${esc(next === d + 2 ? `No revision held for ${isoDay(d + 1)}` :
