@@ -26,8 +26,9 @@
  * at /llms.txt, for robots.
  */
 
-import { type Coverage, coverageText, runText, strip, STRIP_STYLE }
+import { type Coverage, coverageText, isoDay, runText, strip, STRIP_STYLE }
     from "./coverage.ts";
+import { type SizePoint, SIZE_STYLE, sizeChart, sizeText } from "./size.ts";
 import { type Line } from "./diff.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow } from "./store.ts";
@@ -54,6 +55,7 @@ export interface PageData {
 	problems: { at: number; text: string }[];
 	changes: Map<number, ChangeRow>;
 	coverage: Coverage;
+	size: SizePoint[];
 	now: number;
 }
 
@@ -84,10 +86,12 @@ function size(n: number): string {
 const STYLE = `
 :root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fdfdfb;
   --dim: #6b6b70; --line: #ddd; --bad: #b3261e; --gap: #f4c7c3;
-  --h1: #9ec5e8; --h2: #3d85c6; --h3: #1c4587; }
+  --h1: #9ec5e8; --h2: #3d85c6; --h3: #1c4587;
+  --s1: #257de0; --s2: #f47230; --s3: #00b894; --s4: #f2a600; }
 @media (prefers-color-scheme: dark) { :root { --fg: #e8e8ea;
   --bg: #161618; --dim: #9a9aa0; --line: #333; --bad: #f2b8b5;
-  --gap: #6e2a25; --h1: #2c4a66; --h2: #4f8fca; --h3: #a8cdf0; } }
+  --gap: #6e2a25; --h1: #2c4a66; --h2: #4f8fca; --h3: #a8cdf0;
+  --s1: #338ced; --s2: #e76624; --s3: #00a888; --s4: #d28e05; } }
 body { font: 16px/1.5 system-ui, sans-serif; color: var(--fg);
   background: var(--bg); max-width: 60rem; margin: 2rem auto;
   padding: 0 1rem; }
@@ -103,7 +107,7 @@ td.num { font-variant-numeric: tabular-nums; }
 summary { cursor: pointer; margin: 1rem 0 0.5rem; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
-${STRIP_STYLE}`;
+${STRIP_STYLE}${SIZE_STYLE}`;
 
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "jabley@strandkip.nl";
@@ -182,7 +186,9 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	l.push("Each file is gzipped; octets are counted before gzip. A " +
 	    "zone file is as IANA served it; an AXFR is the DNS messages as " +
 	    "the server sent them, each after its two-octet length, as on " +
-	    "the wire.", "", "## Coverage", "", coverageText(d.coverage), "",
+	    "the wire.", "", "## Size of the root", "", sizeSentence(d.size),
+	    "", `Day by day, as text: ${SITE}/size.txt`, "",
+	    "## Coverage", "", coverageText(d.coverage), "",
 	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
 	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
 	    mdRow(["---", "---", "---", "---"]));
@@ -284,6 +290,13 @@ ${revs}
 to its file. Each file is gzipped. A zone file is as IANA served it;
 an AXFR is the DNS messages as the server sent them, each after its
 two-octet length, as on the wire.</p>
+
+<h2>Size of the root</h2>
+<p>${esc(sizeSentence(d.size))} <a href="/size.txt">Day by day</a>.</p>
+${sizeChart(d.size)}
+<p class="dim">By the types in IANA's root zone database: country code,
+generic, special use (arpa) and test. Hover over the chart for a day's
+numbers.</p>
 
 <h2>Coverage</h2>
 <p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
@@ -475,6 +488,30 @@ ${footer(contact, "/coverage.txt")}
 </body>
 </html>
 `;
+}
+
+/* The size of the root in the newest revision, as a sentence. */
+export function sizeSentence(size: SizePoint[]): string {
+	const p = size[size.length - 1];
+	return p === undefined ? "Nothing worked out yet." :
+	    `${p.serial} has ${sizeText(p)}.`;
+}
+
+/* Every day's numbers, as text: the chart's table. */
+export function sizeTextPage(size: SizePoint[]): string {
+	return ["# Size of the root zone, day by day", "",
+	    "How many TLDs of each type the root zone held, from each day's " +
+	    "last revision in the archive. The types are those of IANA's " +
+	    "root zone database: Country Code, Generic, Special Use and " +
+	    "Test. IDNs, whose names start xn--, are of any type, and are " +
+	    "counted among them too.", "",
+	    mdRow(["Day", "Serial", "TLDs", "ccTLDs", "gTLDs", "Special use",
+	    "Test", "IDNs"]),
+	    mdRow(["---", "---", "---", "---", "---", "---", "---", "---"]),
+	    ...size.map((p) => mdRow([isoDay(p.day), String(p.serial),
+	    String(p.total), String(p.kinds.cc), String(p.kinds.generic),
+	    String(p.kinds.special), String(p.kinds.test), String(p.idn)])),
+	    ""].join("\n");
 }
 
 export function coverageTextPage(c: Coverage): string {

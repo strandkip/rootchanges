@@ -105,6 +105,9 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	assert.match(second.full!, /^\+new\.\t172800\tIN\tNS\tns1\.example\.$/m);
 	assert.equal(second.added, 2);
 	assert.equal(second.removed, 1);
+	assert.equal(first.stats!.tlds, 2);
+	assert.equal(second.stats!.tlds, 3);
+	assert.equal(second.stats!.serial, 2026121901);
 	/* Nothing left: the unchecked revision is never worked out. */
 	assert.equal(await derive(a, NOW), 0);
 	assert.deepEqual(a.problems, []);

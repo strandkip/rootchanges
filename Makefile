@@ -54,4 +54,10 @@ check: test typecheck build
 dev:
 	npx wrangler dev --test-scheduled
 
-.PHONY: all test regress fuzz typecheck build check dev
+# The TLD types from IANA's root zone database; needs the network.
+tlds:
+	$(NODE) --experimental-strip-types --no-warnings tools/tlds.ts \
+	    >src/tlds.ts.new
+	mv src/tlds.ts.new src/tlds.ts
+
+.PHONY: all test regress fuzz typecheck build check dev tlds

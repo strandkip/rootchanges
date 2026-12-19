@@ -42,7 +42,13 @@ async function database(): Promise<any> {
 		first: async () => db.prepare(sql).get(...args as []) ?? null,
 		run: async () => db.prepare(sql).run(...args as []),
 	});
-	return { db, d1: { prepare: (sql: string) => statement(sql, []) } };
+	return { db, d1: {
+		prepare: (sql: string) => statement(sql, []),
+		batch: async (l: any[]) => {
+			for (const st of l)
+				await st.run();
+		},
+	} };
 }
 
 test("held counts the distinct unquarantined serials of each day",
@@ -68,4 +74,51 @@ test("held counts the distinct unquarantined serials of each day",
 	assert.deepEqual((await store.held()).map((h) => ({ ...h })), [
 		{ date: 20261219, n: 2 }, { date: 20261221, n: 1 },
 	]);
+});
+
+test("Revisions worked out before there were numbers are done again",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined) VALUES (?, ?, 'zone', 's', ?, 1, " +
+	    "1, '', NULL, NULL, 'p', 'o', 0)");
+	const done = d.db.prepare("INSERT INTO changes (serial, previous, " +
+	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
+	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
+	    "error) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', ?)");
+	add.run(2026121900, "a", 1);
+	add.run(2026121901, "b", 2);
+	add.run(2026121902, "c", 3);
+	add.run(2026121903, "d", 4);
+	done.run(2026121900, null);	/* before the stats table */
+	done.run(2026121901, "broken");	/* could not be read: left alone */
+	const store = new CloudStore(d.d1, { put: async () => {} } as any);
+	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
+	    [2026121900, 2026121902, 2026121903]);
+	await store.saveDerived({
+		changes: { serial: 2026121900, previous: null, fetchedAt: 1,
+		    tlds: 2, lines: [], rrsig: { added: 0, removed: 0 },
+		    nsec: { added: 0, removed: 0 } },
+		added: 0, removed: 0, summary: "s", full: null, error: null,
+		stats: { serial: 2026121900, tlds: 2,
+		    kinds: { cc: 1, generic: 1, special: 0, test: 0 }, idn: 1,
+		    signed: 1,
+		    algorithms: { 8: 1 }, digests: { 2: 1 } },
+	}, 5);
+	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
+	    [2026121902, 2026121903]);
+	assert.deepEqual((await store.sizes()).map((r) => ({ ...r })), [
+		{ serial: 2026121900, cc: 1, generic: 1, special: 0, test: 0,
+		    idn: 1 },
+	]);
+	assert.deepEqual({ ...d.db.prepare("SELECT signed, algorithms, " +
+	    "digests FROM stats").get() }, { signed: 1,
+	    algorithms: '{"8":1}', digests: '{"2":1}' });
 });

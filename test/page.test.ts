@@ -64,6 +64,7 @@ const data = {
 	problems: [{ at: 0, text: "a & b" }],
 	changes: new Map(),
 	coverage: coverage([], 0),
+	size: [],
 	now: 0,
 };
 const page = frontPage(data);

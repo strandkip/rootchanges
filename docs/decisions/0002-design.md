@@ -212,9 +212,14 @@ with the same Content-Security-Policy as the www sites. Five to start:
    delegations changed, gaps shown. Click through to the revision's
    page: its summary, its full diff, its file.
 2. **Size of the root.** TLDs over time, split by kind (ccTLD,
-   legacy gTLD, new gTLD from 2013, IDN). The kinds come from the
-   names themselves and IANA's root zone database, which whēkau
-   already reads.
+   legacy gTLD, new gTLD from 2013, IDN). As built, the types are
+   those of IANA's root zone database, Country Code, Generic, Special
+   Use (arpa) and Test, and IDNs are counted across them, since IANA
+   treats an IDN as a writing system, not a type (Joe, 19 December
+   2026). A two-letter TLD is a ccTLD and any other generic, except
+   the 81 in `src/tlds.ts`, a snapshot of the database made by
+   `make tlds`: the IDN ccTLDs, arpa and the reserved special-use
+   names, and the IDN test TLDs of 2007 to 2013.
 3. **DNSSEC.** Share of TLDs with a DS, and the mix of DS algorithms
    and digest types over time: RSA/SHA-1 giving way to RSA/SHA-256 and
    ECDSA, SHA-1 digests going.
