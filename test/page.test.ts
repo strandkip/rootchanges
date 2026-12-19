@@ -23,6 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { coverage } from "../src/coverage.ts";
 import { CSP, frontPage, lastAnswered, textPage } from "../src/page.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
@@ -62,6 +63,7 @@ const data = {
 	servers: SERVERS.map((server) => ({ server, h: undefined })),
 	problems: [{ at: 0, text: "a & b" }],
 	changes: new Map(),
+	coverage: coverage([], 0),
 	now: 0,
 };
 const page = frontPage(data);
@@ -136,4 +138,14 @@ test("The front page says what changed in each revision", () => {
 	assert.match(p(row), /<td>2 delegations changed, the apex changed<\/td>/);
 	assert.match(p({ ...row, error: "x" }), /<td>could not be worked out<\/td>/);
 	assert.match(p(null), /<td>not worked out yet<\/td>/);
+});
+
+test("The front page and its text say how much is held", () => {
+	const c = coverage([{ date: 20261217, n: 2 }, { date: 20261219, n: 1 }],
+	    Date.UTC(2026, 11, 19, 12));
+	const p = frontPage({ ...data, coverage: c });
+	assert.match(p, /<h2>Coverage<\/h2>\n<p>2 days held of the 3 days from 2026-12-17 to 2026-12-19, with 3 revisions\. 1 gap; the longest is 2026-12-18 \(1 day\)\. <a href="\/coverage">Every gap<\/a>\.<\/p>\n<svg class="strip"/);
+	assert.match(textPage({ ...data, coverage: c }),
+	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nEvery gap, as text: https:\/\/rootchanges.strandkip.nl\/coverage.txt/);
+	assert.match(frontPage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });

@@ -34,7 +34,8 @@ reference: never work in it). Get the DNS exactly right.
   and as one line per delegation. `src/summary.ts`: the text of a
   revision's summary. `src/derive.ts`: reading revisions back from R2
   and working out what changed, after each poll. `src/feed.ts`: the
-  Atom feeds.
+  Atom feeds. `src/coverage.ts`: which days the archive holds, from
+  the dates in the serials, and the strip that draws them.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, and the same as text at `/llms.txt`. `src/index.ts`: the Worker.

@@ -29,8 +29,9 @@
 import { workersNet } from "./net.ts";
 import { derive } from "./derive.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
-import { CSP, frontPage, type RevisionData, revisionPage, revisionText,
-    textPage } from "./page.ts";
+import { coverage } from "./coverage.ts";
+import { coveragePage, coverageTextPage, CSP, frontPage, type RevisionData,
+    revisionPage, revisionText, textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
 import { CloudStore, diffKey, gunzip, type Row } from "./store.ts";
@@ -80,10 +81,9 @@ export default {
 		const url = new URL(req.url);
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		if (url.pathname === "/" || url.pathname === "/llms.txt") {
-			const [revisions, problems, hist, count] = await Promise.all([
-				store.revisions(50), store.problems(10), store.history(),
-				store.count(),
-			]);
+			const [revisions, problems, hist, count, held] =
+			    await Promise.all([store.revisions(50), store.problems(10),
+			    store.history(), store.count(), store.held()]);
 			const changes = await store.changesFor([...new Set(
 			    revisions.map((r) => r.serial))]);
 			const text = url.pathname === "/llms.txt";
@@ -95,7 +95,8 @@ export default {
 				count,
 				servers: SERVERS.map((server) => ({ server,
 				    h: hist.get(server.address) })),
-				problems, changes, now: Date.now(),
+				problems, changes, coverage: coverage(held, Date.now()),
+				now: Date.now(),
 			};
 			return new Response(req.method === "HEAD" ? null : text ?
 			    textPage(data) : frontPage(data),
@@ -140,6 +141,15 @@ export default {
 			h.set("cache-control", "max-age=60");
 			return new Response(req.method === "HEAD" ? null : text ?
 			    revisionText(d) : revisionPage(d), { headers: h });
+		}
+		if (url.pathname === "/coverage" || url.pathname === "/coverage.txt") {
+			const c = coverage(await store.held(), Date.now());
+			const text = url.pathname === "/coverage.txt";
+			const h = headers(text ? "text/plain; charset=utf-8" :
+			    "text/html; charset=utf-8");
+			h.set("cache-control", "max-age=300");
+			return new Response(req.method === "HEAD" ? null : text ?
+			    coverageTextPage(c) : coveragePage(c), { headers: h });
 		}
 		if (url.pathname === "/feed") {
 			const h = headers("application/atom+xml; charset=utf-8");
