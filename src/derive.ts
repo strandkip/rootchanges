@@ -43,6 +43,8 @@ export interface Kept {
 	kind: string;
 	object: string;
 	fetchedAt: number;
+	origin: string;		/* its source, as in sources */
+	checks: number;		/* as in revisions (decision 0006) */
 }
 
 export interface Derived {
@@ -111,7 +113,8 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	const d: Diff = diffZones(older ?? [], newer);
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
-		fetchedAt: k.fetchedAt, tlds: d.tlds,
+		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,
+		tlds: d.tlds,
 		lines: prev === null ? [] : d.lines, rrsig: d.rrsig, nsec: d.nsec,
 	};
 	return {
@@ -144,7 +147,8 @@ export async function derive(store: DeriveStore, now: number,
 			if (!(e instanceof WireError || e instanceof ZoneError))
 				continue;
 			d = { changes: { serial: k.serial, previous: null,
-			    fetchedAt: k.fetchedAt, tlds: 0, lines: [],
+			    fetchedAt: k.fetchedAt, origin: k.origin,
+			    checks: k.checks, tlds: 0, lines: [],
 			    rrsig: { added: 0, removed: 0 },
 			    nsec: { added: 0, removed: 0 } },
 			    added: 0, removed: 0, summary: "", full: null, stats: null,

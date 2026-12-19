@@ -146,7 +146,10 @@ test("A zone filed between two worked out has the later worked out again",
 	await s.add("saveroot", "x", baseZone(2009020100));
 	assert.equal(await fileInbox(s.store, NOW, 10, s.keys.anchors), 1);
 	assert.deepEqual((await s.store.pending(10)).map((k) => k.serial),
-	    [2009020100, 2009030100]);
+	    [2009030100, 2009020100], "newest first");
+	assert.equal(s.d.db.prepare("SELECT count(*) AS n FROM stats WHERE " +
+	    "serial = 2009030100").get().n, 1,
+	    "a revision's own numbers do not depend on the one before");
 });
 
 test("Sidecars and inbox names are held to their form", () => {

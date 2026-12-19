@@ -76,7 +76,8 @@ export function revisionsFeed(rows: ChangeRow[]): string {
 	    `${SITE}/`, rows.map((r) => ({
 		id: `${SITE}/${r.serial}`,
 		title: title({ serial: r.serial, previous: r.previous,
-		    changed: r.changed, apex: r.apex === 1 }),
+		    changed: r.changed, apex: r.apex === 1,
+		    signed: r.rrsig_added + r.rrsig_removed > 0 }),
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,
 		content: r.summary,

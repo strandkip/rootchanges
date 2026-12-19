@@ -57,7 +57,8 @@ class Archive implements DeriveStore {
 	add(serial: number, kind: string, bytes: Uint8Array | null,
 	    verified = true): void {
 		this.kept.push({ serial, kind, object: `${serial}.${kind}`,
-		    fetchedAt: NOW, verified, bytes });
+		    fetchedAt: NOW, origin: "rootchanges", checks: 2, verified,
+		    bytes });
 	}
 }
 
@@ -113,7 +114,7 @@ test("A revision that cannot be read is noted, and saved only if it never will b
 
 const changes = {
 	serial: 2026121901, previous: 2026121900, fetchedAt: Date.UTC(2026, 11,
-	    19, 12, 3), tlds: 1442,
+	    19, 12, 3), origin: "rootchanges", checks: 2, tlds: 1442,
 	lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
 	    { tld: "example", text: "DS added: 12345 13 2 (ECDSAP256SHA256, " +
 	    "SHA-256), now signed." }],
@@ -133,6 +134,14 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
 	    "DNSSEC checked): signatures only since 2026121900. " +
 	    "https://rootchanges.strandkip.nl/2026121901\n");
+	assert.equal(summaryText({ ...changes, lines: [], origin:
+	    "root-zone-history", checks: 0, rrsig: { added: 0, removed: 0 } }),
+	    "Root zone 2026121901 (from root-zone-history, dated 2026-12-19 " +
+	    "12:03 UTC, not checked): the serial only since 2026121900. " +
+	    "https://rootchanges.strandkip.nl/2026121901\n",
+	    "an archive's copy, from before the root was signed");
+	assert.match(summaryText({ ...changes, origin: "root-zone-history",
+	    checks: 1 }), /^Root zone 2026121901 \(from root-zone-history, dated 2026-12-19 12:03 UTC, every signature checked\), changes/);
 	assert.match(summaryText({ ...changes, lines: [changes.lines[0]] }),
 	    /SOA refresh 1800 to 3600\.\n\nThe apex changed; 1,442 TLDs\. /);
 	assert.equal(lineText(changes.lines[1], 2026121901),
@@ -141,8 +150,11 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 });
 
 test("Titles", () => {
-	const h = { serial: 5, previous: 4, changed: 0, apex: false };
+	const h = { serial: 5, previous: 4, changed: 0, apex: false,
+	    signed: true };
 	assert.equal(title(h), "Root zone 5: signatures only");
+	assert.equal(title({ ...h, signed: false }),
+	    "Root zone 5: the serial only", "before the root was signed");
 	assert.equal(title({ ...h, previous: null }),
 	    "Root zone 5: the first in the archive");
 	assert.equal(title({ ...h, changed: 1 }),

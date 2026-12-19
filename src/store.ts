@@ -271,17 +271,19 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 */
 	async pending(limit: number): Promise<Kept[]> {
 		const { results } = await this.db.prepare("SELECT r.serial, " +
-		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM preferred r " +
+		    "r.kind, r.object, r.fetched_at AS fetchedAt, r.origin, " +
+		    "r.checks FROM preferred r " +
 		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
 		    "ON s.serial = r.serial WHERE c.serial IS NULL OR " +
 		    "((s.serial IS NULL OR s.keys IS NULL) AND c.error IS NULL) " +
-		    "ORDER BY r.serial LIMIT ?1").bind(limit).all<Kept>();
+		    "ORDER BY r.serial DESC LIMIT ?1").bind(limit).all<Kept>();
 		return results;
 	}
 
 	async before(serial: number): Promise<Kept | null> {
 		return this.db.prepare("SELECT serial, kind, object, fetched_at " +
-		    "AS fetchedAt FROM preferred WHERE serial < ?1 ORDER BY " +
+		    "AS fetchedAt, origin, checks FROM preferred WHERE serial < ?1 " +
+		    "ORDER BY " +
 		    "serial DESC LIMIT 1").bind(serial).first<Kept>();
 	}
 
@@ -343,7 +345,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 
 	async rederiveAfter(serial: number): Promise<void> {
 		const next = "(SELECT min(serial) FROM preferred WHERE serial > ?1)";
-		await this.db.batch(["changes", "tld_changes", "stats"].map((t) =>
+		await this.db.batch(["changes", "tld_changes"].map((t) =>
 		    this.db.prepare(`DELETE FROM ${t} WHERE serial = ${next}`)
 		    .bind(serial)));
 	}
