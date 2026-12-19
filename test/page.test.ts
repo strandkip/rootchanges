@@ -125,3 +125,15 @@ test("The front page shows the servers that answered the last poll, and folds th
 	assert.match(folded, /<summary>All 30 server addresses<\/summary>/);
 	assert.match(frontPage(data), /None answered in the last poll/);
 });
+
+test("The front page says what changed in each revision", () => {
+	const row = { serial: 2026121900, previous: 2026121899, fetched_at: 0,
+	    computed_at: 0, tlds: 1, changed: 2, apex: 1, added: 1, removed: 1,
+	    rrsig_added: 0, rrsig_removed: 0, nsec_added: 0, nsec_removed: 0,
+	    summary: "", error: null as string | null };
+	const p = (r: typeof row | null) => frontPage({ ...data,
+	    changes: new Map(r === null ? [] : [[r.serial, r]]) });
+	assert.match(p(row), /<td>2 delegations changed, the apex changed<\/td>/);
+	assert.match(p({ ...row, error: "x" }), /<td>could not be worked out<\/td>/);
+	assert.match(p(null), /<td>not worked out yet<\/td>/);
+});

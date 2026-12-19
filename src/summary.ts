@@ -104,8 +104,9 @@ export function summaryText(c: Changes): string {
 	if (c.lines.length === 0)
 		return `${head}: signatures only since ${c.previous}. ${link}\n`;
 	const n = delegationsChanged(c);
+	const foot = n === 0 ? "The apex changed" :
+	    `${thousands(n)} delegation${n === 1 ? "" : "s"} changed`;
 	return `${head}, changes since ${c.previous}:\n\n` +
 	    c.lines.map((l) => `  ${where(l.tld)}: ${l.text}\n`).join("") +
-	    `\n${thousands(n)} delegation${n === 1 ? "" : "s"} changed; ` +
-	    `${thousands(c.tlds)} TLDs. ${link}\n`;
+	    `\n${foot}; ${thousands(c.tlds)} TLDs. ${link}\n`;
 }

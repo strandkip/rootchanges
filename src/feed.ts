@@ -31,7 +31,8 @@ export const FEED_ENTRIES = 50;
 
 /* XML 1.0 text: escaped, and without the characters it forbids. */
 export function xml(s: string): string {
-	return s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD]/g, "\uFFFD")
+	return s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,
+	    "\uFFFD")
 	    .replace(/&/g, "&amp;").replace(/</g, "&lt;")
 	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }

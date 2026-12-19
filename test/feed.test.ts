@@ -57,7 +57,8 @@ test("A TLD's feed has its own lines", () => {
 	assert.match(f, /<title>Root zone changes for xn--p1ai<\/title>/);
 	assert.match(f, /<id>https:\/\/rootchanges.strandkip.nl\/2026121901#xn--p1ai<\/id>/);
 	assert.match(f, /<content type="text">xn--p1ai: NS a.example removed \(root zone 2026121901\).<\/content>/);
-	assert.equal(xml("\"'\t\n"), "&quot;'\t\n");
+	assert.equal(xml("\"'\t\n\u007f\u{1F426}\uFFFE\uD800"),
+	    "&quot;'\t\n\u007f\u{1F426}\uFFFD\uFFFD");
 });
 
 const copy = { serial: 2026121901, kind: "axfr", source: "AXFR from " +

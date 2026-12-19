@@ -72,9 +72,9 @@ export interface Row {
 }
 
 export async function gunzip(b: Uint8Array): Promise<Uint8Array> {
-	const out = new Response(new Blob([b.slice().buffer as ArrayBuffer])
-	    .stream().pipeThrough(new DecompressionStream("gzip")));
-	return new Uint8Array(await out.arrayBuffer());
+	const s = new Blob([b.slice()]).stream()
+	    .pipeThrough(new DecompressionStream("gzip"));
+	return new Uint8Array(await new Response(s).arrayBuffer());
 }
 
 /* Where a revision's full diff is kept: derived, so not under zones/. */

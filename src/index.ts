@@ -33,7 +33,7 @@ import { CSP, frontPage, type RevisionData, revisionPage, revisionText,
     textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
-import { CloudStore, diffKey, type Row } from "./store.ts";
+import { CloudStore, diffKey, gunzip, type Row } from "./store.ts";
 
 interface Env {
 	DB: D1Database;
@@ -105,13 +105,24 @@ export default {
 		if (rv !== null) {
 			const serial = Number(rv[1]);
 			if (rv[2] === ".diff") {
+				const c = await store.changes(serial);
+				if (c === null || c.error !== null || c.previous === null)
+					return notFound();
 				const o = await store.object(diffKey(serial));
 				if (o === null)
 					return notFound();
+				/* Whole before answering, so a bad object is a 500. */
+				let body: Uint8Array;
+				try {
+					body = await gunzip(new Uint8Array(await o.arrayBuffer()));
+				} catch {
+					return new Response("The diff could not be read\n",
+					    { status: 500,
+					    headers: headers("text/plain; charset=utf-8") });
+				}
 				const h = headers("text/plain; charset=utf-8");
 				h.set("cache-control", "max-age=3600");
-				return new Response(req.method === "HEAD" ? null :
-				    o.body.pipeThrough(new DecompressionStream("gzip")),
+				return new Response(req.method === "HEAD" ? null : body,
 				    { headers: h });
 			}
 			const copies = await store.copies(serial);

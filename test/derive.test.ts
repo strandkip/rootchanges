@@ -143,6 +143,8 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
 	    "DNSSEC checked): signatures only since 2026121900. " +
 	    "https://rootchanges.strandkip.nl/2026121901\n");
+	assert.match(summaryText({ ...changes, lines: [changes.lines[0]] }),
+	    /SOA refresh 1800 to 3600\.\n\nThe apex changed; 1,442 TLDs\. /);
 	assert.equal(lineText(changes.lines[1], 2026121901),
 	    "example: DS added: 12345 13 2 (ECDSAP256SHA256, SHA-256), now " +
 	    "signed (root zone 2026121901).");

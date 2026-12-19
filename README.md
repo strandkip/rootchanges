@@ -65,7 +65,11 @@ The archive holds the root zone and nothing else, and is kept for ever
 ([decision 0003](docs/decisions/0003-the-archive-is-kept-for-ever.md)):
 at two or three revisions a day it grows by about 1 GB a year. Besides
 that, D1 keeps one row per server (its last answer, overwritten) and
-the newest 100 problems. Nothing about visitors is kept: Workers Logs
+the newest 100 problems. What changed in each revision is kept as long
+as the revision: in D1, a row in `changes` and a line in `tld_changes`
+for each TLD that changed, and in R2, the full diff under
+`derived/diffs/`. All of that is worked out from the archive and can
+be deleted and worked out again. Nothing about visitors is kept: Workers Logs
 are off in `wrangler.jsonc`.
 
 ## Building and testing
