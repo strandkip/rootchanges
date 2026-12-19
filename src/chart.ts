@@ -183,14 +183,14 @@ export function hits(f: Frame, days: number[], title: (i: number) => string):
 }
 
 /*
- * Days with no revision in the archive, blanked: a column of the page's
- * background over whatever the steps either side drew, so that a gap
- * shows as a gap and not as the day before carried on, with the frame's
- * gridlines drawn again across it so that they run on unbroken. days is every
- * day held, in order, not the thinned points, which can be far apart
- * with nothing missing between them. A gap narrower than a pixel is
- * left out: drawn, it only speckles the lines it crosses, and cannot be
- * seen as a gap at this scale. /coverage lists them all.
+ * Days with no revision in the archive, blanked: a column of the
+ * page's background over whatever the steps either side drew, so that a
+ * gap shows as a gap and not as the day before carried on. The frame's
+ * gridlines are drawn again across it, so that they run on unbroken.
+ * days is every day held, in order, not the thinned points, which can
+ * be far apart with nothing missing between them. A gap narrower than
+ * a pixel is left out: drawn, it only speckles the lines it crosses,
+ * and cannot be seen as a gap at this scale. /coverage lists them all.
  */
 export function gaps(f: Frame, days: number[]): void {
 	const top = TOP, bottom = TOP + f.height;
