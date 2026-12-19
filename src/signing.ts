@@ -37,6 +37,7 @@ export interface SignRow {
 	signed: number;
 	algorithms: string;	/* JSON, as stored */
 	digests: string;
+	keys?: string | null;	/* JSON, the apex DNSKEYs; null until known */
 }
 
 export type Mix = Record<number, number>;
@@ -48,6 +49,7 @@ export interface SignPoint {
 	signed: number;
 	algorithms: Mix;
 	digests: Mix;
+	apex?: boolean;	/* the root was signed: DNSKEYs at its apex */
 }
 
 /* A stored mix; anything but an object of counts reads as nothing. */
@@ -66,6 +68,18 @@ function mix(json: string): Mix {
 	return out;
 }
 
+/* Whether a row's stored apex keys name any; unknown reads as no. */
+function signedApex(json: string | null | undefined): boolean {
+	if (json == null)
+		return false;
+	try {
+		const v: unknown = JSON.parse(json);
+		return Array.isArray(v) && v.length > 0;
+	} catch {
+		return false;
+	}
+}
+
 /* Rows in serial order to points: each day's last, dated ones only. */
 export function signPoints(rows: SignRow[]): SignPoint[] {
 	const out: SignPoint[] = [];
@@ -74,7 +88,8 @@ export function signPoints(rows: SignRow[]): SignPoint[] {
 		if (day === null)
 			continue;
 		const p = { day, serial: r.serial, tlds: r.tlds, signed: r.signed,
-		    algorithms: mix(r.algorithms), digests: mix(r.digests) };
+		    algorithms: mix(r.algorithms), digests: mix(r.digests),
+		    apex: signedApex(r.keys) };
 		if (out.length > 0 && out[out.length - 1].day === day)
 			out[out.length - 1] = p;
 		else
@@ -196,8 +211,21 @@ function breaksOf(pts: SignPoint[], all: SignPoint[], f: Frame):
 	});
 }
 
+/*
+ * The days the DNSSEC charts draw: those whose root was signed, with
+ * DNSKEYs at its apex, or had a DS. An unsigned root with no DS has no
+ * DNSSEC to show, so its day is a gap like a day with no revision, not
+ * a zero; a signed root with no DS is a zero (Joe, 19 December 2026).
+ */
+function withDS(points: SignPoint[]): SignPoint[] {
+	return points.filter((p) => p.signed > 0 || p.apex === true);
+}
+
+const NO_DS = "No DNSSEC held";
+
 /* The share of TLDs with a DS, as a percentage. */
-export function shareChart(all: SignPoint[]): string {
+export function shareChart(points: SignPoint[]): string {
+	const all = withDS(points);
 	if (all.length === 0)
 		return "";
 	const pts = thin(all);
@@ -213,7 +241,7 @@ export function shareChart(all: SignPoint[]): string {
 	    `class="line s1"/>`);
 	hits(f, pts.map((p) => p.day), (i) =>
 	    `${isoDay(pts[i].day)} (${pts[i].serial}): ${shareText(pts[i])}`);
-	gaps(f, all.map((p) => p.day));
+	gaps(f, all.map((p) => p.day), NO_DS);
 	return svg(f, "share", `Share of TLDs with a DS, ${span(f)}; latest ` +
 	    `${shareText(pts[pts.length - 1])}`);
 }
@@ -222,7 +250,8 @@ export function shareChart(all: SignPoint[]): string {
  * How many TLDs have a DS of each algorithm or digest type, a line
  * each, named at the right with the latest count.
  */
-export function mixChart(all: SignPoint[], which: Which): string {
+export function mixChart(points: SignPoint[], which: Which): string {
+	const all = withDS(points);
 	const keys = seen(all, which);
 	if (all.length === 0 || keys.length === 0)
 		return "";
@@ -255,7 +284,7 @@ export function mixChart(all: SignPoint[], which: Which): string {
 	    text: `${thousands(last[which][k] ?? 0)} ${mixName(which, k)}` })));
 	hits(f, pts.map((p) => p.day), (i) => `${isoDay(pts[i].day)} ` +
 	    `(${pts[i].serial}): ${mixText(pts[i], which)}`);
-	gaps(f, all.map((p) => p.day));
+	gaps(f, all.map((p) => p.day), NO_DS);
 	return svg(f, which, `TLDs with a DS of each ` +
 	    `${which === "algorithms" ? "algorithm" : "digest type"}, ` +
 	    `${span(f)}; latest ${mixText(last, which)}`);

@@ -97,14 +97,14 @@ test("The numbers as words", () => {
 
 test("The share chart is a step line over a light area", () => {
 	assert.equal(shareChart([]), "");
-	const s = shareChart(signPoints([row(2026121800, 0, {}, {}, 4),
+	const s = shareChart(signPoints([row(2026121800, 1, { 8: 1 }, { 2: 1 }, 4),
 	    row(2026121900, 2, { 8: 2 }, { 2: 2 }, 4)]));
 	assert.match(s, /^<svg class="chart share" /);
 	assert.match(s, />100%<\/text>/);
 	assert.match(s, />25%<\/text>/);
-	/* 0% then 50%, each for its day: y runs 108 (0%) to 8 (100%). */
-	assert.match(s, /<path d="M44,108H344V58H644" class="line s1"\/>/);
-	assert.match(s, /<path d="M44,108H344V58H644V108H44Z" class="s1 area"\/>/);
+	/* 25% then 50%, each for its day: y runs 108 (0%) to 8 (100%). */
+	assert.match(s, /<path d="M44,83H344V58H644" class="line s1"\/>/);
+	assert.match(s, /<path d="M44,83H344V58H644V108H44Z" class="s1 area"\/>/);
 	assert.match(s, /<title>2026-12-19 \(2026121900\): 2 of 4 TLDs have a DS \(50\.0%\)<\/title>/);
 	assert.doesNotMatch(s, /class="name"/, "one line needs no names");
 });
@@ -178,7 +178,7 @@ test("The DNSSEC charts show days with no revision as gaps", () => {
 	    row(2026121300, 3, { 8: 3 })]);
 	for (const c of [shareChart(pts), mixChart(pts, "algorithms"),
 	    mixChart(pts, "digests")])
-		assert.match(c, /class="gap"><title>No revision held from 2026-12-11 to 2026-12-12<\/title>/);
+		assert.match(c, /class="gap"><title>No DNSSEC held from 2026-12-11 to 2026-12-12<\/title>/);
 });
 
 test("Each algorithm's line runs only from its first TLD to its last", () => {
@@ -187,10 +187,13 @@ test("Each algorithm's line runs only from its first TLD to its last", () => {
 	    row(2026121300, 1, { 13: 1 })]), "algorithms");
 	const d = Object.fromEntries([...c.matchAll(/<path d="([^"]*)" class="line (s[0-9])"><title>([^<]*)</g)]
 	    .map((m) => [m[3], m[1]]));
-	/* Four days over 600 pixels from 44: 150 a day; y runs 168 (0) up. */
-	assert.match(d.RSASHA256, /^M194,[0-9.]+H344V[0-9.]+H494V168$/);
-	assert.match(d.ECDSAP256SHA256, /^M344,[0-9.]+H494V[0-9.]+H644$/);
-	assert.doesNotMatch(c, /M44,168/);
+	/*
+	 * The day with no DS is left out: three days over 600 pixels from
+	 * 44, 200 a day; y runs 168 (0) up.
+	 */
+	assert.match(d.RSASHA256, /^M44,[0-9.]+H244V[0-9.]+H444V168$/);
+	assert.match(d.ECDSAP256SHA256, /^M244,[0-9.]+H444V[0-9.]+H644$/);
+	assert.doesNotMatch(c, /M44,168H/);
 });
 
 test("A line starts afresh after a gap, not from the gap's edge", () => {
@@ -250,5 +253,51 @@ test("A lone day before a gap keeps a pixel, and gaps keep the gridlines",
 		assert.equal([...gap.matchAll(/class="grid"/g)].length,
 		    [...chart.matchAll(/<line x1="44" x2="644" [^>]*class="grid"/g)]
 		    .length);
+	}
+});
+
+test("Days with no DNSSEC are gaps in its charts, not zeros", () => {
+	/*
+	 * Unsigned with no DS on the 10th, signed with none on the 11th,
+	 * DS from the 12th, nothing at all on the 14th.
+	 */
+	const signedRoot = { ...row(2026121100, 0, {}, {}),
+	    keys: JSON.stringify([{ tag: 20326, ksk: true }]) };
+	const pts = signPoints([{ ...row(2026121000, 0, {}, {}), keys: "[]" },
+	    signedRoot, row(2026121200, 2, { 8: 2 }, { 2: 2 }),
+	    row(2026121300, 3, { 8: 3 }, { 2: 3 }),
+	    { ...row(2026121400, 0, {}, {}), keys: "not JSON" },
+	    row(2026121500, 3, { 8: 3 }, { 2: 3 })]);
+	for (const c of [shareChart(pts), mixChart(pts, "algorithms"),
+	    mixChart(pts, "digests")]) {
+		assert.match(c, /2026-12-11 to 2026-12-15/,
+		    "starts at the first signed root");
+		assert.match(c, /class="gap"><title>No DNSSEC held for 2026-12-14<\/title>/);
+		assert.doesNotMatch(c, /2026-12-10/);
+	}
+	assert.match(shareChart(pts), /2026-12-11 \(2026121100\): 0 of 1,435 TLDs have a DS/,
+	    "a signed root with no DS is a zero");
+	assert.equal(shareChart(signPoints([row(2026121000, 0, {})])), "",
+	    "no DNSSEC at all, no chart");
+	/* The tables for robots and people keep every day. */
+	assert.match(signTextPage(pts), /\n\| 2026-12-10 \| 2026121000 \|/);
+});
+
+test("The front page says where the DNSSEC charts start", () => {
+	const d = { revisions: [], count: 0, servers: [], problems: [],
+	    changes: new Map(), coverage: coverage([], 0), size: [],
+	    signing: signPoints([row(2026121900, 3, { 8: 3 })]), keys: [],
+	    now: 0 };
+	assert.match(frontPage(d), /The charts start on the first\nday the root was signed or had a DS; days with neither are gaps\./);
+});
+
+test("An unsigned day between two with DNSSEC is a gap, not a zero", () => {
+	const pts = signPoints([row(2026121000, 2, { 8: 2 }, { 2: 2 }),
+	    { ...row(2026121100, 0, {}, {}), keys: "[]" },
+	    row(2026121200, 2, { 8: 2 }, { 2: 2 })]);
+	for (const c of [shareChart(pts), mixChart(pts, "algorithms"),
+	    mixChart(pts, "digests")]) {
+		assert.match(c, /class="gap"><title>No DNSSEC held for 2026-12-11<\/title>/);
+		assert.doesNotMatch(c, /<title>2026-12-11 \(/);
 	}
 });
