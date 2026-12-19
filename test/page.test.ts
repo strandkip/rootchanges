@@ -160,7 +160,7 @@ test("The pictures come first; the rest is folded, below coverage", () => {
 	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
 	    .map((m) => m[1]);
 	assert.deepEqual(folded, order.slice(4));
-	assert.doesNotMatch(page, /<details class="section" open/);
+	assert.doesNotMatch(page, /<details class="section"[^>]*\bopen\b/);
 	assert.ok(page.indexOf("Every fifteen minutes") >
 	    page.indexOf("<h2>Methodology</h2>"));
 });
