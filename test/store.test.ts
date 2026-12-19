@@ -227,3 +227,34 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.deepEqual(sources, ["rootchanges 1", "saveroot 1",
 	    "saveroot-journal 0"]);
 });
+
+test("A revision saved with an archive's origin is held, not shown",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const put: string[] = [];
+	const store = new CloudStore(d.d1, {
+		put: async (_k: string, _b: unknown, o: any) => {
+			put.push(o.customMetadata.origin);
+		},
+	} as any);
+	const rev = (serial: number, origin: string) => ({
+		serial, sha256: String(serial), kind: "zone" as const, source: "s",
+		fetchedAt: 1, size: 1, verified: true, detail: "", zonemd: null,
+		anchor: null, provenance: "p", origin,
+	});
+	await store.save(rev(2015010100, "saveroot"), new Uint8Array(1));
+	await store.save(rev(2026121900, "rootchanges"), new Uint8Array(1));
+	assert.deepEqual(put, ["saveroot", "rootchanges"]);
+	assert.deepEqual((await store.revisions(10)).map((r) => r.serial),
+	    [2026121900]);
+	assert.equal(await store.latest(), 2026121900);
+	assert.deepEqual(d.db.prepare("SELECT origin FROM revisions ORDER BY " +
+	    "serial").all().map((r: any) => r.origin),
+	    ["saveroot", "rootchanges"]);
+});

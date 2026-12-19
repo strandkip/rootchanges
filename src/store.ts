@@ -168,16 +168,17 @@ export class CloudStore implements Store, DeriveStore {
 				fetchedAt: String(rev.fetchedAt), size: String(rev.size),
 				verified: String(rev.verified), detail: rev.detail,
 				zonemd: rev.zonemd ?? "", anchor: String(rev.anchor ?? ""),
-				provenance: rev.provenance,
+				provenance: rev.provenance, origin: rev.origin,
 			},
 		});
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
-		    "anchor, provenance, object, quarantined) VALUES (?1, ?2, ?3, " +
-		    "?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)").bind(rev.serial,
-		    rev.sha256, rev.kind, rev.source, rev.fetchedAt, rev.size,
-		    rev.verified ? 1 : 0, rev.detail, rev.zonemd, rev.anchor,
-		    rev.provenance, key, quarantined ? 1 : 0).run();
+		    "anchor, provenance, object, quarantined, origin) VALUES (?1, " +
+		    "?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)")
+		    .bind(rev.serial, rev.sha256, rev.kind, rev.source,
+		    rev.fetchedAt, rev.size, rev.verified ? 1 : 0, rev.detail,
+		    rev.zonemd, rev.anchor, rev.provenance, key,
+		    quarantined ? 1 : 0, rev.origin).run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {
