@@ -146,7 +146,9 @@ export function timeFrame(first: number, last: number, height: number,
 
 /*
  * The time axis, under base: the first and last day, and each new year
- * between.
+ * between. Every 1 January gets a tick, so that it is plain where each
+ * year begins; those labelled get a longer one, with the year just
+ * after it, over the start of the year it names.
  */
 function axis(out: string[], x: (d: number) => number, first: number,
     last: number, base: number, brk: Break | null): void {
@@ -162,11 +164,14 @@ function axis(out: string[], x: (d: number) => number, first: number,
 			cut++;
 	}
 	const every = Math.max(1, Math.ceil((y1 - y0 - cut) / 8));
+	const years: number[] = [];
 	for (let yr = y0 + 1; yr <= y1; yr++) {
 		const d = Date.UTC(yr, 0, 1) / DAY_MS;
 		/* No year inside the break: it would sit on the squiggle. */
-		if ((yr - y0) % every === 0 && (brk === null || d < brk.from ||
-		    d >= brk.next))
+		if (brk !== null && d >= brk.from && d < brk.next)
+			continue;
+		years.push(d);
+		if ((yr - y0) % every === 0)
 			ticks.set(d, String(yr));
 	}
 	if (last !== first)
@@ -176,21 +181,28 @@ function axis(out: string[], x: (d: number) => number, first: number,
 	    Number(b === first || b === last) - Number(a === first || a === last) ||
 	    a - b);
 	const placed: [number, number][] = [];
+	const labelled = new Set<number>();
 	for (const d of order) {
 		const label = ticks.get(d)!;
 		/* The last day's label ends where its step does. */
-		const tx = d === last && d !== first ? x(end) : x(d);
+		const year = d !== first && d !== last;
+		const tx = d === last && d !== first ? x(end) : year ?
+		    +(x(d) + 2).toFixed(1) : x(d);
 		const w = label.length * 6;
-		const anchor = d === first ? "start" : d === last ? "end" :
-		    "middle";
-		const from = anchor === "start" ? tx : anchor === "end" ? tx - w :
-		    tx - w / 2;
+		const anchor = d === last && d !== first ? "end" : "start";
+		const from = anchor === "start" ? tx : tx - w;
 		if (placed.some(([a, b]) => from < b + 6 && from + w > a - 6))
 			continue;
 		placed.push([from, from + w]);
+		if (year)
+			labelled.add(d);
 		out.push(`<text x="${tx}" y="${base + 14}" class="tick" ` +
 		    `text-anchor="${anchor}">${label}</text>`);
 	}
+	/* The marks: each end, and each year's start, longer if labelled. */
+	const marks = [x(first), x(end), ...years.map((d) => x(d))];
+	out.push(`<path d="${marks.map((m, i) => `M${m},${base}v${i < 2 ||
+	    labelled.has(years[i - 2]) ? 5 : 3}`).join("")}" class="mark"/>`);
 }
 
 export interface Name {
@@ -316,6 +328,7 @@ svg.chart .tick, svg.chart .name { font: 10px system-ui, sans-serif;
   fill: var(--dim); }
 svg.chart .name { fill: var(--fg); }
 svg.chart .grid { stroke: var(--line); stroke-width: 1; }
+svg.chart .mark { stroke: var(--dim); stroke-width: 1; fill: none; }
 svg.chart .s1 { fill: var(--s1); } svg.chart .s2 { fill: var(--s2); }
 svg.chart .s3 { fill: var(--s3); } svg.chart .s4 { fill: var(--s4); }
 svg.chart .s5 { fill: var(--s5); } svg.chart .s6 { fill: var(--s6); }

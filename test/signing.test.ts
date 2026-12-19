@@ -193,7 +193,7 @@ test("Each algorithm's line runs only from its first TLD to its last", () => {
 	 */
 	assert.match(d.RSASHA256, /^M44,[0-9.]+H244V[0-9.]+H444V168$/);
 	assert.match(d.ECDSAP256SHA256, /^M244,[0-9.]+H444V[0-9.]+H644$/);
-	assert.doesNotMatch(c, /M44,168/);
+	assert.doesNotMatch(c, /M44,168H/);
 });
 
 test("A line starts afresh after a gap, not from the gap's edge", () => {
