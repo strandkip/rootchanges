@@ -239,7 +239,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
 	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
 	    mdRow(["---", "---", "---", "---"]));
-	for (const { server: s, h } of d.servers) {
+	for (const { server: s, h } of byRecent(d.servers)) {
 		const st = serverState(h);
 		l.push(mdRow([s.name, s.address, String(h?.lastSerial ?? ""),
 		    st === null ? "not yet asked" : st.ok ?
@@ -261,18 +261,14 @@ export function textPage(d: PageData, contact = CONTACT): string {
 }
 
 /*
- * The servers that answered in the last poll. Every poll notes each
- * server it asks with the poll's own time, so the last poll's are
- * those with the latest time; of those, the ones whose latest note is
- * an answer.
+ * The servers, most recently asked first, whether they answered or
+ * not; those never asked last, in the list's own order.
  */
-export function lastAnswered(servers: PageData["servers"]):
+export function byRecent(servers: PageData["servers"]):
     PageData["servers"] {
 	const at = (h: History | undefined) =>
 	    Math.max(h?.lastOk ?? -1, h?.lastFail ?? -1);
-	const last = Math.max(-1, ...servers.map((s) => at(s.h)));
-	return last < 0 ? [] : servers.filter((s) => at(s.h) === last &&
-	    s.h?.lastOk === last);
+	return servers.slice().sort((a, b) => at(b.h) - at(a.h));
 }
 
 export function frontPage(d: PageData, contact = CONTACT): string {
@@ -297,7 +293,6 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 	};
 	const head = "<tr><th>Name</th><th>Address</th><th>Last serial</th>" +
 	    "<th>Last asked</th></tr>";
-	const recent = lastAnswered(d.servers);
 	const problems = d.problems.length === 0 ? "<p>None.</p>" :
 	    "<table>\n" + d.problems.map((p) =>
 	    `<tr><td>${when(p.at)}</td><td>${esc(p.text)}</td></tr>`)
@@ -380,19 +375,11 @@ two-octet length, as on the wire.</p>
 
 <details class="section">
 <summary><h2>Servers</h2></summary>
-${recent.length === 0 ? "<p>None answered in the last poll.</p>" :
-	    `<p>Answered in the last poll:</p>
+<p>Every address asked, most recently asked first.</p>
 <table>
 ${head}
-${recent.map(row).join("\n")}
-</table>`}
-<details>
-<summary>All ${d.servers.length} server addresses</summary>
-<table>
-${head}
-${d.servers.map(row).join("\n")}
+${byRecent(d.servers).map(row).join("\n")}
 </table>
-</details>
 <p class="dim">${EF}</p>
 </details>
 
