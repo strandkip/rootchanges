@@ -90,7 +90,8 @@ test("Revisions worked out before there were numbers are done again",
 	    [2026121904, 2026121903, 2026121902, 2026121900], "newest first");
 	await store.saveDerived({
 		changes: { serial: 2026121900, previous: null, fetchedAt: 1,
-		    origin: "rootchanges", checks: 2, tlds: 2, lines: [], rrsig: { added: 0, removed: 0 },
+		    origin: "rootchanges", checks: 2, tlds: 2, lines: [],
+		    rrsig: { added: 0, removed: 0 },
 		    nsec: { added: 0, removed: 0 } },
 		added: 0, removed: 0, summary: "s", full: null, error: null,
 		stats: { serial: 2026121900, tlds: 2,

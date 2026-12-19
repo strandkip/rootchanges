@@ -60,7 +60,7 @@ export interface Derived {
 export interface DeriveStore {
 	/*
 	 * Checked revisions with nothing worked out yet, or no numbers,
-	 * oldest first.
+	 * newest first, so that a back-fill never holds up today's.
 	 */
 	pending(limit: number): Promise<Kept[]>;
 	/* The newest checked revision older than serial. */
@@ -127,7 +127,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 }
 
 /*
- * Works out the oldest revisions still to do. One whose records cannot
+ * Works out the newest revisions still to do. One whose records cannot
  * be read is noted as a problem and saved with its error, so that it
  * is not tried again every run (delete its row to try again); any
  * other failure, such as the archive not answering, is noted and

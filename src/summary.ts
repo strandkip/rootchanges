@@ -113,7 +113,7 @@ export function summaryText(c: Changes): string {
 	const link = `${SITE}/${c.serial}`;
 	const head = `Root zone ${c.serial} (` + (c.origin === "rootchanges" ?
 	    `fetched ${when(c.fetchedAt)}` : `from ${c.origin}, dated ` +
-	    when(c.fetchedAt)) + `, ${CHECKED[c.checks] ?? CHECKED[0]})`;
+	    when(c.fetchedAt)) + `, ${CHECKED[c.checks] ?? `checks ${c.checks}`})`;
 	if (c.previous === null)
 		return `${head}: the first in the archive, with ` +
 		    `${thousands(c.tlds)} TLDs. ${link}\n`;

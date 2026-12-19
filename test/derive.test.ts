@@ -37,7 +37,7 @@ class Archive implements DeriveStore {
 
 	async pending(limit: number): Promise<Kept[]> {
 		return this.kept.filter((k) => k.verified &&
-		    !this.derived.has(k.serial)).sort((a, b) => a.serial - b.serial)
+		    !this.derived.has(k.serial)).sort((a, b) => b.serial - a.serial)
 		    .slice(0, limit);
 	}
 	async before(serial: number): Promise<Kept | null> {
@@ -78,14 +78,16 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	a.add(2026121901, "axfr", axfr(baseZone(2026121901,
 	    "new.\t172800\tIN\tNS\tns1.example.")));
 	a.add(2026121902, "zone", enc(baseZone(2026121902)), false);
+	/* Newest first, each against the one before it. */
 	assert.equal(await derive(a, NOW, 1), 1);
+	assert.deepEqual([...a.derived.keys()], [2026121901]);
+	assert.equal(await derive(a, NOW), 1);
 	const first = a.derived.get(2026121900)!;
 	assert.equal(first.changes.previous, null);
 	assert.deepEqual(first.changes.lines, []);
 	assert.equal(first.added, 0);
 	assert.equal(first.full, null);
 	assert.match(first.summary, /: the first in the archive, with 2 TLDs\. https:\/\/rootchanges\.strandkip\.nl\/2026121900\n$/);
-	assert.equal(await derive(a, NOW), 1);
 	const second = a.derived.get(2026121901)!;
 	assert.equal(second.changes.previous, 2026121900);
 	assert.deepEqual(second.changes.lines, [{ tld: "new",
@@ -109,7 +111,7 @@ test("A revision that cannot be read is noted, and saved only if it never will b
 	assert.match(a.derived.get(1)!.error!, /line 1/);
 	assert.equal(a.derived.has(2), false);
 	assert.equal(a.problems.length, 2);
-	assert.match(a.problems[1], /could not work out what changed in 2: 2\.zone is missing/);
+	assert.match(a.problems[0], /could not work out what changed in 2: 2\.zone is missing/);
 });
 
 const changes = {
@@ -142,6 +144,8 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "an archive's copy, from before the root was signed");
 	assert.match(summaryText({ ...changes, origin: "root-zone-history",
 	    checks: 1 }), /^Root zone 2026121901 \(from root-zone-history, dated 2026-12-19 12:03 UTC, every signature checked\), changes/);
+	assert.match(summaryText({ ...changes, checks: 7 }), /UTC, checks 7\)/,
+	    "a grade it does not know is shown, not taken for none");
 	assert.match(summaryText({ ...changes, lines: [changes.lines[0]] }),
 	    /SOA refresh 1800 to 3600\.\n\nThe apex changed; 1,442 TLDs\. /);
 	assert.equal(lineText(changes.lines[1], 2026121901),
