@@ -84,6 +84,7 @@ th, td { text-align: left; padding: 0.3rem 0.6rem 0.3rem 0;
 td.num { font-variant-numeric: tabular-nums; }
 .bad { color: var(--bad); }
 .dim { color: var(--dim); }
+summary { cursor: pointer; margin: 1rem 0 0.5rem; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
 `;
@@ -173,6 +174,18 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	return l.join("\n");
 }
 
+/*
+ * The servers asked in the last poll: every poll notes each server it
+ * asks with the poll's own time, so they are those with the latest.
+ */
+export function lastAsked(servers: PageData["servers"]):
+    PageData["servers"] {
+	const at = (h: History | undefined) =>
+	    Math.max(h?.lastOk ?? -1, h?.lastFail ?? -1);
+	const last = Math.max(-1, ...servers.map((s) => at(s.h)));
+	return last < 0 ? [] : servers.filter((s) => at(s.h) === last);
+}
+
 export function frontPage(d: PageData, contact = CONTACT): string {
 	const revs = d.revisions.map((r) => `<tr>
 <td class="num"><a href="/${esc(r.object)}">${r.serial}</a></td>
@@ -182,7 +195,7 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <td>${esc(r.source)}</td>
 <td class="num">${size(r.size)}</td>
 </tr>`).join("\n");
-	const servers = d.servers.map(({ server: s, h }) => {
+	const row = ({ server: s, h }: PageData["servers"][number]) => {
 		const st = serverState(h);
 		const state = st === null ?
 		    '<span class="dim">not yet asked</span>' : st.ok ?
@@ -191,7 +204,10 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 		    esc(st.error);
 		return `<tr><td>${esc(s.name)}</td><td>${esc(s.address)}</td>` +
 		    `<td class="num">${h?.lastSerial ?? ""}</td><td>${state}</td></tr>`;
-	}).join("\n");
+	};
+	const head = "<tr><th>Name</th><th>Address</th><th>Last serial</th>" +
+	    "<th>Last asked</th></tr>";
+	const recent = lastAsked(d.servers);
 	const problems = d.problems.length === 0 ? "<p>None.</p>" :
 	    "<table>\n" + d.problems.map((p) =>
 	    `<tr><td>${when(p.at)}</td><td>${esc(p.text)}</td></tr>`)
@@ -228,10 +244,19 @@ an AXFR is the DNS messages as the server sent them, each after its
 two-octet length, as on the wire.</p>
 
 <h2>Servers</h2>
+${recent.length === 0 ? "<p>None asked yet.</p>" : `<p>Asked in the last
+poll:</p>
 <table>
-<tr><th>Name</th><th>Address</th><th>Last serial</th><th>Last asked</th></tr>
-${servers}
+${head}
+${recent.map(row).join("\n")}
+</table>`}
+<details>
+<summary>All ${d.servers.length} server addresses</summary>
+<table>
+${head}
+${d.servers.map(row).join("\n")}
 </table>
+</details>
 <p class="dim">${EF}</p>
 
 <h2>Recent problems</h2>
