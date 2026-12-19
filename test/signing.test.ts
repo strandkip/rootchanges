@@ -223,3 +223,25 @@ test("A thinned chart still breaks its lines at each gap", () => {
 	assert.equal(shareChart(signPoints(rows)).split('class="gap"').length - 1,
 	    2);
 });
+
+test("A lone day before a gap keeps a pixel, and gaps keep the gridlines",
+    () => {
+	/*
+	 * Three days in January 2000, then nothing until December 2026: a
+	 * day is a sixteenth of a pixel, so the third keeps a whole one.
+	 */
+	const days = [2000010100, 2000010200, 2000010300, 2026121900];
+	const pts = signPoints(days.map((s) => row(s, 2, { 8: 2 })));
+	const c = shareChart(pts);
+	const line = /<path d="([^"]*)" class="line s1"\/>/.exec(c)![1];
+	const rect = /<g class="gap"><title>[^<]*<\/title><rect x="([0-9.]+)"/.exec(c)!;
+	/* The line stops where the gap's column starts, a pixel on. */
+	assert.equal(rect[1], "45.1");
+	assert.match(line, /H45\.1M/);
+	for (const chart of [c, mixChart(pts, "algorithms")]) {
+		const gap = /<g class="gap">.*?<\/g>/.exec(chart)![0];
+		assert.equal([...gap.matchAll(/class="grid"/g)].length,
+		    [...chart.matchAll(/<line x1="44" x2="644" [^>]*class="grid"/g)]
+		    .length);
+	}
+});
