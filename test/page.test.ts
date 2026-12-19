@@ -92,7 +92,7 @@ test("The front page gets E and F right", () => {
 test("The text page says the same, for robots", () => {
 	assert.match(page, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
 	assert.match(text, /^# rootchanges\n/);
-	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| ZONEMD and DNSSEC, confidence 5 of 5 \| not worked out yet \| a b c \| 2300000 \| https:\/\/rootchanges.strandkip.nl\/2026121900.txt \| https:\/\/rootchanges.strandkip.nl\/zones\/2026\/2026121900.zone.gz \|/);
+	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| 5 \(ZONEMD and DNSSEC\) \| not worked out yet \| a b c \| 2300000 \| https:\/\/rootchanges.strandkip.nl\/2026121900.txt \| https:\/\/rootchanges.strandkip.nl\/zones\/2026\/2026121900.zone.gz \|/);
 	assert.match(text, /^- 1970-01-01 00:00 UTC: x y$/m);
 	assert.match(text, /\| a.root-servers.net \| 198.41.0.4 \|  \| not yet asked \|/);
 	assert.match(text, /Cloudflare provides additional infrastructure\s+that supports them/);
@@ -173,4 +173,9 @@ test("The front page names a file it may not offer, without a link", () => {
 	assert.ok(!/zone\.gz/.test(frontPage(held)));
 	assert.ok(!/zone\.gz/.test(textPage(held)));
 	assert.match(textPage(held), /\| not offered for download, by its source's terms \|$/m);
+});
+
+test("Both pages say what confidence means", () => {
+	for (const p of [page, text])
+		assert.match(p, /Confidence runs from 1 to 5: 5 when a revision's ZONEMD and DNSSEC check, 4 when every signature checks but there is no ZONEMD/);
 });
