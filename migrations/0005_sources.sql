@@ -25,9 +25,13 @@ INSERT INTO sources (name, title, url, credit, usable, note) VALUES
 	('saveroot-journal', 'saveroot''s journal',
 	    'https://github.com/fanf2/saveroot/tree/master/journal',
 	    'A BIND journal of the changes from 2005 to 2014, kept by David Malone (https://www.maths.tcd.ie/~dwmalone/) and published by Tony Finch in saveroot.',
-	    0, 'Not usable until Tony Finch agrees (Joe, 19 December 2026).');
+	    0, 'Not usable until Tony Finch, who published it, agrees, and David Malone, who kept it, through him (Joe, 19 December 2026).');
 
 -- Which source each revision came from; everything so far is ours.
+-- No foreign key: SQLite will not add a column with REFERENCES and a
+-- default that is not NULL. An origin that names no source here is
+-- held and never shown, like one not yet usable, so an import must
+-- use a name from this table.
 ALTER TABLE revisions ADD COLUMN origin TEXT NOT NULL DEFAULT 'rootchanges';
 
 -- The revisions that may be shown: those from usable sources.

@@ -152,8 +152,26 @@ test("Revisions from a source not yet usable are held but never shown",
 	    "fetched_at, size, verified, detail, zonemd, anchor, provenance, " +
 	    "object, quarantined) VALUES (2026121901, 'c', 'zone', 's', 3, 1, " +
 	    "1, '', NULL, NULL, 'p', 'zones/2026/2026121901.zone.gz', 0)").run();
+	/*
+	 * What was worked out from a revision stays if its source is taken
+	 * back out (decision 0005), so the public queries of it check too.
+	 */
+	d.db.prepare("INSERT INTO changes (serial, previous, fetched_at, " +
+	    "computed_at, tlds, changed, apex, added, removed, rrsig_added, " +
+	    "rrsig_removed, nsec_added, nsec_removed, summary, error) VALUES " +
+	    "(2015010100, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', NULL)").run();
+	d.db.prepare("INSERT INTO tld_changes (tld, serial, ord, text) " +
+	    "VALUES ('nl', 2015010100, 0, 'nl: x')").run();
+	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +
+	    "test, idn, signed, algorithms, digests, keys) VALUES (2015010100, " +
+	    "0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')").run();
 	const store = new CloudStore(d.d1, {} as any);
 	const shown = async () => ({
+		changes: (await store.changes(2015010100))?.serial ?? null,
+		changesFor: (await store.changesFor([2015010100])).size,
+		recent: (await store.recentChanges(10)).length,
+		tld: (await store.tldLines("nl", 10)).length,
+		stats: (await store.statRows()).length,
 		revisions: (await store.revisions(10)).map((r) => r.serial),
 		count: await store.count(),
 		held: (await store.held()).map((h) => h.date),
@@ -169,9 +187,16 @@ test("Revisions from a source not yet usable are held but never shown",
 		revisions: [2026121901, 2026121900], count: 2,
 		held: [20261219], pending: [2026121900, 2026121901],
 		before: null, older: null, newer: 2026121900, copies: 0,
-		download: null,
+		download: null, changes: null, changesFor: 0, recent: 0, tld: 0,
+		stats: 0,
 	});
-	assert.equal(await store.latest(), 2026121901, "latest sees every source");
+	/*
+	 * The poller's newest serial counts held revisions too, on purpose:
+	 * a newer one from any source means a server behind it is behind.
+	 */
+	add.run(2026121902, "d", 4, "zones/2026/2026121902.zone.gz", "saveroot");
+	assert.equal(await store.latest(), 2026121902, "latest sees every source");
+	d.db.prepare("DELETE FROM revisions WHERE serial = 2026121902").run();
 	assert.deepEqual((await store.sources()).map((s) => s.name),
 	    ["rootchanges"]);
 	assert.deepEqual((await store.sourceHeld()).map((r) => r.origin),
@@ -184,9 +209,10 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.deepEqual(await shown(), {
 		revisions: [2026121901, 2026121900, 2015010100], count: 3,
 		held: [20150101, 20261219],
-		pending: [2015010100, 2026121900, 2026121901],
+		pending: [2026121900, 2026121901],	/* 2015010100 is done */
 		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
-		download: 2015010100,
+		download: 2015010100, changes: 2015010100, changesFor: 1, recent: 1,
+		tld: 1, stats: 1,
 	});
 	assert.deepEqual((await store.sources()).map((s) => s.name),
 	    ["rootchanges", "saveroot"], "ours first, then usable ones");

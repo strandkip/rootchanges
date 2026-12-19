@@ -297,7 +297,8 @@ export class CloudStore implements Store, DeriveStore {
 	}
 
 	async changes(serial: number): Promise<ChangeRow | null> {
-		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1")
+		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1 " +
+		    "AND serial IN (SELECT serial FROM shown)")
 		    .bind(serial).first<ChangeRow>();
 	}
 
@@ -305,14 +306,16 @@ export class CloudStore implements Store, DeriveStore {
 		if (serials.length === 0)
 			return new Map();
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
-		    `WHERE serial IN (${serials.map((_, i) => `?${i + 1}`).join(",")})`)
+		    `WHERE serial IN (${serials.map((_, i) => `?${i + 1}`).join(",")}) ` +
+		    "AND serial IN (SELECT serial FROM shown)")
 		    .bind(...serials).all<ChangeRow>();
 		return new Map(results.map((r) => [r.serial, r]));
 	}
 
 	async recentChanges(limit: number): Promise<ChangeRow[]> {
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
-		    "WHERE error IS NULL ORDER BY serial DESC LIMIT ?1").bind(limit)
+		    "WHERE error IS NULL AND serial IN (SELECT serial FROM shown) " +
+		    "ORDER BY serial DESC LIMIT ?1").bind(limit)
 		    .all<ChangeRow>();
 		return results;
 	}
@@ -328,7 +331,8 @@ export class CloudStore implements Store, DeriveStore {
 	    Promise<{ serial: number; text: string; fetched_at: number }[]> {
 		const { results } = await this.db.prepare("SELECT t.serial, " +
 		    "t.text, c.fetched_at FROM tld_changes t JOIN changes c ON " +
-		    "c.serial = t.serial WHERE t.tld = ?1 ORDER BY t.serial DESC " +
+		    "c.serial = t.serial WHERE t.tld = ?1 AND t.serial IN (SELECT " +
+		    "serial FROM shown) ORDER BY t.serial DESC " +
 		    "LIMIT ?2").bind(tld, limit)
 		    .all<{ serial: number; text: string; fetched_at: number }>();
 		return results;
@@ -359,7 +363,8 @@ export class CloudStore implements Store, DeriveStore {
 	async statRows(): Promise<(SizeRow & SignRow & KeyRow)[]> {
 		const { results } = await this.db.prepare("SELECT serial, tlds, " +
 		    "cc, generic, special, test, idn, signed, algorithms, digests, " +
-		    "keys FROM stats ORDER BY serial")
+		    "keys FROM stats WHERE serial IN (SELECT serial FROM shown) " +
+		    "ORDER BY serial")
 		    .all<SizeRow & SignRow & KeyRow>();
 		return results;
 	}

@@ -25,8 +25,9 @@ span it covers, with its gaps (Joe, 19 December 2026). A source not
 allowed is not listed.
 
 The first such archives are Tony Finch's saveroot (zone transfers from
-2014 to 2021) and the BIND journal in it, from David Malone (changes
-from 2005 to 2014).
+2014 to 2021) and the BIND journal in it (changes from 2005 to 2014),
+kept by David Malone and published by Tony Finch. Joe asks Tony for
+both, and Tony asks David for the journal.
 
 ## Reason
 
