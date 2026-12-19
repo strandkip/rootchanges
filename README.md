@@ -45,7 +45,9 @@ text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.
 The Atom feed `/feed` has every revision's summary, and
 `/tld/NAME/feed` one TLD's changes. `/coverage` shows which days the
 archive holds a revision for, from the earliest to today, and lists
-every gap; `/coverage.txt` is the same as text.
+every gap; `/coverage.txt` is the same as text. The front page also
+charts how many TLDs the root has held, by kind, and `/size.txt` gives
+the numbers day by day.
 
 What comes next, in order: pictures; back-filling from older archives;
 webhooks; an MCP interface. The design and its reasons are in

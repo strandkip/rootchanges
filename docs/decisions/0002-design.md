@@ -213,8 +213,11 @@ with the same Content-Security-Policy as the www sites. Five to start:
    page: its summary, its full diff, its file.
 2. **Size of the root.** TLDs over time, split by kind (ccTLD,
    legacy gTLD, new gTLD from 2013, IDN). The kinds come from the
-   names themselves and IANA's root zone database, which whēkau
-   already reads.
+   names alone (src/stats.ts), so that any revision, however old, can
+   be counted without asking anyone: two letters is a ccTLD, xn-- an
+   IDN (a country's or not), the gTLDs from before the 2012 round
+   legacy, and the rest new. Telling IDN ccTLDs from IDN gTLDs would
+   need IANA's root zone database; left for later.
 3. **DNSSEC.** Share of TLDs with a DS, and the mix of DS algorithms
    and digest types over time: RSA/SHA-1 giving way to RSA/SHA-256 and
    ECDSA, SHA-1 digests going.

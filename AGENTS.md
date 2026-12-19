@@ -36,6 +36,9 @@ reference: never work in it). Get the DNS exactly right.
   and working out what changed, after each poll. `src/feed.ts`: the
   Atom feeds. `src/coverage.ts`: which days the archive holds, from
   the dates in the serials, and the strip that draws them.
+  `src/stats.ts`: the numbers behind the pictures, one row per
+  revision in D1's `stats`, worked out with the changes.
+  `src/size.ts`: the chart of the root's size.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, and the same as text at `/llms.txt`. `src/index.ts`: the Worker.

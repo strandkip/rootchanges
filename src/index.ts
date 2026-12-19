@@ -30,7 +30,8 @@ import { workersNet } from "./net.ts";
 import { derive } from "./derive.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
 import { coverage } from "./coverage.ts";
-import { coveragePage, coverageTextPage, CSP, frontPage, type RevisionData,
+import { sizePoints } from "./size.ts";
+import { coveragePage, coverageTextPage, CSP, frontPage, sizeTextPage, type RevisionData,
     revisionPage, revisionText, textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
@@ -81,9 +82,10 @@ export default {
 		const url = new URL(req.url);
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		if (url.pathname === "/" || url.pathname === "/llms.txt") {
-			const [revisions, problems, hist, count, held] =
+			const [revisions, problems, hist, count, held, sizes] =
 			    await Promise.all([store.revisions(50), store.problems(10),
-			    store.history(), store.count(), store.held()]);
+			    store.history(), store.count(), store.held(),
+			    store.sizes()]);
 			const changes = await store.changesFor([...new Set(
 			    revisions.map((r) => r.serial))]);
 			const text = url.pathname === "/llms.txt";
@@ -96,6 +98,7 @@ export default {
 				servers: SERVERS.map((server) => ({ server,
 				    h: hist.get(server.address) })),
 				problems, changes, coverage: coverage(held, Date.now()),
+				size: sizePoints(sizes),
 				now: Date.now(),
 			};
 			return new Response(req.method === "HEAD" ? null : text ?
@@ -150,6 +153,13 @@ export default {
 			h.set("cache-control", "max-age=300");
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
+		}
+		if (url.pathname === "/size.txt") {
+			const h = headers("text/plain; charset=utf-8");
+			h.set("cache-control", "max-age=300");
+			return new Response(req.method === "HEAD" ? null :
+			    sizeTextPage(sizePoints(await store.sizes())),
+			    { headers: h });
 		}
 		if (url.pathname === "/feed") {
 			const h = headers("application/atom+xml; charset=utf-8");

@@ -26,6 +26,7 @@
  * beyond the newest 100 (docs/decisions/0003).
  */
 
+import type { SizeRow } from "./size.ts";
 import { type History } from "./servers.ts";
 import { type Held } from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
@@ -228,8 +229,10 @@ export class CloudStore implements Store, DeriveStore {
 	async pending(limit: number): Promise<Kept[]> {
 		const { results } = await this.db.prepare("SELECT r.serial, " +
 		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM revisions r " +
-		    "LEFT JOIN changes c ON c.serial = r.serial WHERE " +
-		    "r.verified = 1 AND r.quarantined = 0 AND c.serial IS NULL " +
+		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
+		    "ON s.serial = r.serial WHERE r.verified = 1 AND " +
+		    "r.quarantined = 0 AND (c.serial IS NULL OR (s.serial IS NULL " +
+		    "AND c.error IS NULL)) " +
 		    "AND r.fetched_at = (SELECT min(fetched_at) FROM revisions " +
 		    "WHERE serial = r.serial AND verified = 1 AND quarantined = 0) " +
 		    "ORDER BY r.serial LIMIT ?1").bind(limit).all<Kept>();
@@ -263,6 +266,14 @@ export class CloudStore implements Store, DeriveStore {
 			    "tld_changes (tld, serial, ord, text) VALUES (?1, ?2, ?3, ?4)")
 			    .bind(l.tld, c.serial, i, l.text)),
 		];
+		const s = d.stats;
+		if (s !== null)
+			stmts.push(this.db.prepare("INSERT OR REPLACE INTO stats " +
+			    "(serial, tlds, cc, legacy, gtld, idn, signed, algorithms, " +
+			    "digests) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
+			    .bind(s.serial, s.tlds, s.kinds.cc, s.kinds.legacy,
+			    s.kinds.gtld, s.kinds.idn, s.signed,
+			    JSON.stringify(s.algorithms), JSON.stringify(s.digests)));
 		for (let i = 0; i < stmts.length; i += BATCH)
 			await this.db.batch(stmts.slice(i, i + BATCH));
 		/* The row last, so that a run cut short is done again. */
@@ -334,6 +345,13 @@ export class CloudStore implements Store, DeriveStore {
 		const { results } = await this.db.prepare("SELECT * FROM " +
 		    "revisions WHERE serial = ?1 ORDER BY fetched_at").bind(serial)
 		    .all<Row>();
+		return results;
+	}
+
+	/* The numbers for the size of the root, in serial order. */
+	async sizes(): Promise<SizeRow[]> {
+		const { results } = await this.db.prepare("SELECT serial, cc, " +
+		    "legacy, gtld, idn FROM stats ORDER BY serial").all<SizeRow>();
 		return results;
 	}
 

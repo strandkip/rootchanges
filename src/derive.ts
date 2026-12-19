@@ -33,6 +33,7 @@ import { rrText } from "./present.ts";
 import { Axfr, WireError } from "./wire.ts";
 import { ZoneError } from "./name.ts";
 import { parseZone, type RR } from "./zone.ts";
+import { type Stats, zoneStats } from "./stats.ts";
 
 /* How many revisions one scheduled run works out, at most. */
 export const DERIVE_PER_RUN = 2;
@@ -50,11 +51,15 @@ export interface Derived {
 	removed: number;
 	summary: string;
 	full: string | null;	/* the full diff; null for a baseline */
+	stats: Stats | null;	/* null when error is set */
 	error: string | null;
 }
 
 export interface DeriveStore {
-	/* Checked revisions with nothing worked out yet, oldest first. */
+	/*
+	 * Checked revisions with nothing worked out yet, or no numbers,
+	 * oldest first.
+	 */
 	pending(limit: number): Promise<Kept[]>;
 	/* The newest checked revision older than serial. */
 	before(serial: number): Promise<Kept | null>;
@@ -114,7 +119,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 		removed: prev === null ? 0 : d.removed.length,
 		summary: summaryText(changes),
 		full: prev === null ? null : fullDiff(prev.serial, k.serial, d, rrText),
-		error: null,
+		stats: zoneStats(k.serial, newer), error: null,
 	};
 }
 
@@ -142,7 +147,8 @@ export async function derive(store: DeriveStore, now: number,
 			    fetchedAt: k.fetchedAt, tlds: 0, lines: [],
 			    rrsig: { added: 0, removed: 0 },
 			    nsec: { added: 0, removed: 0 } },
-			    added: 0, removed: 0, summary: "", full: null, error };
+			    added: 0, removed: 0, summary: "", full: null, stats: null,
+			    error };
 		}
 		await store.saveDerived(d, now);
 	}
