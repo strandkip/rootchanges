@@ -72,7 +72,29 @@ export function frame(first: number, last: number, top: number,
 		out.push(`<text x="${LEFT - 4}" y="${y(v) + 3}" class="tick" ` +
 		    `text-anchor="end">${thousands(v)}${percent ? "%" : ""}</text>`);
 	}
-	/* The axis: first and last day, and each new year between. */
+	axis(out, x, first, last, TOP + height);
+	return { first, end, ymax, height, x, y, out };
+}
+
+/* A frame for days first to last with no gridlines, height tall. */
+export function timeFrame(first: number, last: number, height: number):
+    Frame {
+	const end = last + 1;
+	const x = (d: number) => +(LEFT + (d - first) / (end - first) * PLOT)
+	    .toFixed(1);
+	const out: string[] = [`<line x1="${LEFT}" x2="${LEFT + PLOT}" ` +
+	    `y1="${TOP + height}" y2="${TOP + height}" class="grid"/>`];
+	axis(out, x, first, last, TOP + height);
+	return { first, end, ymax: height, height, x, y: (v) => v, out };
+}
+
+/*
+ * The time axis, under base: the first and last day, and each new year
+ * between.
+ */
+function axis(out: string[], x: (d: number) => number, first: number,
+    last: number, base: number): void {
+	const end = last + 1;
 	const ticks = new Map<number, string>([[first, isoDay(first)]]);
 	const y0 = new Date(first * DAY_MS).getUTCFullYear();
 	const y1 = new Date(last * DAY_MS).getUTCFullYear();
@@ -99,10 +121,9 @@ export function frame(first: number, last: number, top: number,
 		if (placed.some(([a, b]) => from < b + 6 && from + w > a - 6))
 			continue;
 		placed.push([from, from + w]);
-		out.push(`<text x="${tx}" y="${TOP + height + 14}" class="tick" ` +
+		out.push(`<text x="${tx}" y="${base + 14}" class="tick" ` +
 		    `text-anchor="${anchor}">${label}</text>`);
 	}
-	return { first, end, ymax, height, x, y, out };
 }
 
 export interface Name {
@@ -193,6 +214,10 @@ svg.chart path.line.s6 { stroke: var(--s6); }
 svg.chart path.line.s7 { stroke: var(--s7); }
 svg.chart path.line.s8 { stroke: var(--s8); }
 svg.chart path.line.other { stroke: var(--dim); }
+svg.chart .pale { fill-opacity: 0.35; }
+svg.chart rect.rev { fill: transparent; stroke-width: 1.5; }
+svg.chart rect.rev.s1 { stroke: var(--s1); }
+svg.chart rect.rev.s2 { stroke: var(--s2); }
 svg.chart .hit { fill: transparent; }
 svg.chart .hit:hover { fill: var(--fg); fill-opacity: 0.08; }
 `;

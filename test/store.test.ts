@@ -97,11 +97,20 @@ test("Revisions worked out before there were numbers are done again",
 	add.run(2026121901, "b", 2);
 	add.run(2026121902, "c", 3);
 	add.run(2026121903, "d", 4);
+	add.run(2026121904, "e", 5);
+	add.run(2026121905, "f", 6);
 	done.run(2026121900, null);	/* before the stats table */
 	done.run(2026121901, "broken");	/* could not be read: left alone */
+	done.run(2026121904, null);	/* before the keys */
+	done.run(2026121905, null);	/* all done */
+	const stat = d.db.prepare("INSERT INTO stats (serial, tlds, cc, " +
+	    "generic, special, test, idn, signed, algorithms, digests, keys) " +
+	    "VALUES (?, 0, 0, 0, 0, 0, 0, 0, '{}', '{}', ?)");
+	stat.run(2026121904, null);
+	stat.run(2026121905, "[]");
 	const store = new CloudStore(d.d1, { put: async () => {} } as any);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
-	    [2026121900, 2026121902, 2026121903]);
+	    [2026121900, 2026121902, 2026121903, 2026121904]);
 	await store.saveDerived({
 		changes: { serial: 2026121900, previous: null, fetchedAt: 1,
 		    tlds: 2, lines: [], rrsig: { added: 0, removed: 0 },
@@ -110,13 +119,14 @@ test("Revisions worked out before there were numbers are done again",
 		stats: { serial: 2026121900, tlds: 2,
 		    kinds: { cc: 1, generic: 1, special: 0, test: 0 }, idn: 1,
 		    signed: 1,
-		    algorithms: { 8: 1 }, digests: { 2: 1 } },
+		    algorithms: { 8: 1 }, digests: { 2: 1 }, keys: [] },
 	}, 5);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
-	    [2026121902, 2026121903]);
-	assert.deepEqual((await store.statRows()).map((r) => ({ ...r })), [
+	    [2026121902, 2026121903, 2026121904]);
+	assert.deepEqual((await store.statRows()).map((r) => ({ ...r }))
+	    .slice(0, 1), [
 		{ serial: 2026121900, tlds: 2, cc: 1, generic: 1, special: 0,
 		    test: 0, idn: 1, signed: 1, algorithms: '{"8":1}',
-		    digests: '{"2":1}' },
+		    digests: '{"2":1}', keys: "[]" },
 	]);
 });

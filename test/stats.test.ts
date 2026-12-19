@@ -24,7 +24,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dayOf } from "../src/coverage.ts";
-import { kindOf, zoneStats } from "../src/stats.ts";
+import { apexKeys, kindOf, rsaBits, zoneStats } from "../src/stats.ts";
+import { keyTag } from "../src/dnssec.ts";
 import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
 import { MAX_STEPS, frame, niceStep, thin } from "../src/chart.ts";
 import { sizeSentence, sizeTextPage } from "../src/page.ts";
@@ -72,7 +73,7 @@ test("A revision's numbers", () => {
 		kinds: { cc: 2, generic: 2, special: 1, test: 1 }, idn: 2,
 		signed: 3,
 		algorithms: { 8: 2, 13: 2 },
-		digests: { 1: 1, 2: 3 },
+		digests: { 1: 1, 2: 3 }, keys: [],
 	});
 });
 
@@ -177,4 +178,55 @@ test("The chart stacks the kinds and names each at the right", () => {
 	assert.deepEqual(hits, [[44, 300], [344, 300]]);
 	assert.match(two, /<path d="M44,158\.2L344,158\.2L344,158L644,158L/);
 	assert.match(two, /<text x="644" y="[0-9.]+" class="tick" text-anchor="end">2026-12-19<\/text>/);
+});
+
+/* The root's keys on 19 December 2026, as the root servers had them. */
+const KSK2017 = "AwEAAaz/tAm8yTn4Mfeh5eyI96WSVexTBAvkMgJzkKTOiW1vkIbzxeF3+/4RgWOq7HrxRixHlFlExOLAJr5emLvN7SWXgnLh4+B5xQlNVz8Og8kvArMtNROxVQuCaSnIDdD5LKyWbRd2n9WGe2R8PzgCmr3EgVLrjyBxWezF0jLHwVN8efS3rCj/EWgvIWgb9tarpVUDK/b58Da+sqqls3eNbuv7pr+eoZG+SrDK6nWeL3c6H5Apxz7LjVc1uTIdsIXxuOLYA4/ilBmSVIzuDWfdRUfhHdY6+cn8HFRm+2hM8AnXGXws9555KrUB5qihylGa8subX2Nn6UwNR1AkUTV74bU=";
+const KSK2024 = "AwEAAa96jeuknZlaeSrvyAJj6ZHv28hhOKkx3rLGXVaC6rXTsDc449/cidltpkyGwCJNnOAlFNKF2jBosZBU5eeHspaQWOmOElZsjICMQMC3aeHbGiShvZsx4wMYSjH8e7Vrhbu6irwCzVBApESjbUdpWWmEnhathWu1jo+siFUiRAAxm9qyJNg/wOZqqzL/dL/q8PkcRU5oUKEpUge71M3ej2/7CPqpdVwuMoTvoB+ZOT4YeGyxMvHmbrxlFzGOHOijtzN+u1TQNatX2XBuzZNQ1K+s2CXkPIZo7s6JgZyvaBevYtxPvYLw4z9mR7K2vaF18UYH9Z9GNUUeayffKC73PYc=";
+const ZSK = "AwEAAcorNxNc9t0ue1ZenPjVMRujlQ2YLBJ0pR/4XMjHby9vr03cRxFSKnWpxeg5PL384D9VeqdS1bjrGyTsHtoagzI3NiXFd8sjHMOnZxu5pp/+UBIg7tasYgVMMdUiM1Yu/c+t30d1Qw/v6NYLNnOnywTu6HuUh7Y1sZRq/GZcrxLENXHQoyKpOrOr8R3+qd6wK69IKB80ZBZtkX9rdEqKJk+yYXjEZzZ0zkAFthmNgCreAoU9PVlU66dyOsaLjf3wKUlUm9SNOKs+tK6LuSmRbK6+1T/tPaRaMBSEuv2G6vXfnJ1uyMbGvtpRn/YDcvTjrp6DzE6XyF44QdwJ3oKx4ek=";
+const sig = (type: string, tag: number) => `.\t172800\tIN\tRRSIG\t${type} 8 0 ` +
+    `172800 20261231000000 20261210000000 ${tag} . ${"AAAA".repeat(64)}`;
+
+test("The root's own keys, and what each signs", () => {
+	const rrs = parseZone([
+		`.\t172800\tIN\tDNSKEY\t257 3 8 ${KSK2024}`,
+		`.\t172800\tIN\tDNSKEY\t257 3 8 ${KSK2017}`,
+		`.\t172800\tIN\tDNSKEY\t256 3 8 ${ZSK}`,
+		sig("DNSKEY", 38696), sig("SOA", 8763), sig("NS", 20326),
+		"nl.\t86400\tIN\tRRSIG\tDNSKEY 8 1 86400 20261231000000 " +
+		    `20261210000000 20326 . ${"AAAA".repeat(64)}`,
+		".\t86400\tIN\tSOA\ta.root-servers.net. nstld.verisign-grs.com. " +
+		    "2026121900 1800 900 604800 86400",
+	].join("\n") + "\n");
+	const rsa = { algorithm: 8, bits: 2048, revoked: false };
+	assert.deepEqual(apexKeys(rrs), [
+		{ tag: 8763, ksk: false, ...rsa, signsKeys: false, signsZone: true },
+		{ tag: 20326, ksk: true, ...rsa, signsKeys: false,
+		    signsZone: false },
+		{ tag: 38696, ksk: true, ...rsa, signsKeys: true, signsZone: false },
+	], "a signature below the apex, or over other RRsets, does not count");
+	/* Revoked, KSK-2017 has another tag, and signs the keys with it. */
+	const revoked = parseZone(`.\t172800\tIN\tDNSKEY\t385 3 8 ${KSK2017}\n`)[0];
+	const rtag = keyTag(revoked.rdata);
+	assert.notEqual(rtag, 20326);
+	assert.deepEqual(apexKeys([revoked, ...parseZone(sig("DNSKEY", rtag) +
+	    "\n")]), [{ tag: 20326, ksk: true, revoked: true, algorithm: 8,
+	    bits: 2048, signsKeys: true, signsZone: false }]);
+	assert.deepEqual(apexKeys([revoked, ...parseZone(".\t172800\tIN\t" +
+	    `DNSKEY\t257 3 8 ${KSK2017}\n`)]).map((k) => k.revoked),
+	    [false, true], "the unrevoked first");
+	/* Only RSA keys have a length worth giving. */
+	assert.equal(apexKeys(parseZone(".\t172800\tIN\tDNSKEY\t256 3 13 " +
+	    "AAAA".repeat(21) + "AA==\n"))[0].bits, null);
+});
+
+test("An RSA modulus's length in bits", () => {
+	assert.equal(rsaBits(new Uint8Array([3, 1, 0, 1, 0x7f, 0xff])), 15);
+	assert.equal(rsaBits(new Uint8Array([1, 3, 0, 0, 0x80, 0])), 16,
+	    "leading zero octets are not counted");
+	assert.equal(rsaBits(new Uint8Array([0, 0, 1, 3, 1, 0])), 9,
+	    "a long exponent length");
+	assert.equal(rsaBits(new Uint8Array([3, 1, 0, 1])), null, "no modulus");
+	assert.equal(rsaBits(new Uint8Array([0, 0, 0, 1])), null);
+	assert.equal(rsaBits(new Uint8Array([])), null);
 });

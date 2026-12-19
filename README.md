@@ -49,7 +49,8 @@ every gap; `/coverage.txt` is the same as text. The front page also
 charts how many TLDs the root has held, by IANA's types, and `/size.txt` gives
 the numbers day by day; then DNSSEC: the share of TLDs with a DS, and
 how many have a DS of each algorithm and digest type, with the
-numbers at `/dnssec.txt`.
+numbers at `/dnssec.txt`; then the root's own keys, a bar for each
+DNSKEY at the apex through its life, with every key at `/keys.txt`.
 
 What comes next, in order: pictures; back-filling from older archives;
 webhooks; an MCP interface. The design and its reasons are in

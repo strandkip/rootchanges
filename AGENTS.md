@@ -40,14 +40,18 @@ reference: never work in it). Get the DNS exactly right.
   revision in D1's `stats`, worked out with the changes.
   `src/chart.ts`: what the charts share (frame, axis, names,
   hover columns, style). `src/size.ts`: the chart of the root's size.
-  `src/signing.ts`: the DNSSEC charts. `src/tlds.ts`: the
+  `src/signing.ts`: the DNSSEC charts. `src/keys.ts`: the root's
+  own keys, from the apex DNSKEYs that `src/stats.ts` records with
+  each revision's numbers. `src/tlds.ts`: the
   TLD types that the names alone would get wrong, generated from
   IANA's root zone database by `tools/tlds.ts` (`make tlds`); do not
   edit it by hand.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, and the same as text at `/llms.txt`. `src/index.ts`: the Worker.
-- `migrations/`: D1's schema, applied by CI before each deploy.
+- `migrations/`: D1's schema, applied by CI before each deploy. A
+  revision whose `stats` row lacks a column added later (`keys` is
+  NULL) is pending again, so the next scheduled runs fill it in.
 - `test/helpers.ts`: a root zone signed with keys made on the spot, a
   fake network, an archive in memory. `test/rfc8976/`: RFC 8976's
   example zones, as printed.

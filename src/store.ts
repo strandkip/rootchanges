@@ -27,6 +27,7 @@
  */
 
 import type { SizeRow } from "./size.ts";
+import type { KeyRow } from "./keys.ts";
 import type { SignRow } from "./signing.ts";
 import { type History } from "./servers.ts";
 import { type Held } from "./coverage.ts";
@@ -232,8 +233,8 @@ export class CloudStore implements Store, DeriveStore {
 		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM revisions r " +
 		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
 		    "ON s.serial = r.serial WHERE r.verified = 1 AND " +
-		    "r.quarantined = 0 AND (c.serial IS NULL OR (s.serial IS NULL " +
-		    "AND c.error IS NULL)) " +
+		    "r.quarantined = 0 AND (c.serial IS NULL OR ((s.serial IS NULL " +
+		    "OR s.keys IS NULL) AND c.error IS NULL)) " +
 		    "AND r.fetched_at = (SELECT min(fetched_at) FROM revisions " +
 		    "WHERE serial = r.serial AND verified = 1 AND quarantined = 0) " +
 		    "ORDER BY r.serial LIMIT ?1").bind(limit).all<Kept>();
@@ -271,10 +272,11 @@ export class CloudStore implements Store, DeriveStore {
 		if (s !== null)
 			stmts.push(this.db.prepare("INSERT OR REPLACE INTO stats " +
 			    "(serial, tlds, cc, generic, special, test, idn, signed, " +
-			    "algorithms, digests) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, " +
-			    "?8, ?9, ?10)").bind(s.serial, s.tlds, s.kinds.cc,
+			    "algorithms, digests, keys) VALUES (?1, ?2, ?3, ?4, ?5, ?6, " +
+			    "?7, ?8, ?9, ?10, ?11)").bind(s.serial, s.tlds, s.kinds.cc,
 			    s.kinds.generic, s.kinds.special, s.kinds.test, s.idn, s.signed,
-			    JSON.stringify(s.algorithms), JSON.stringify(s.digests)));
+			    JSON.stringify(s.algorithms), JSON.stringify(s.digests),
+			    JSON.stringify(s.keys)));
 		for (let i = 0; i < stmts.length; i += BATCH)
 			await this.db.batch(stmts.slice(i, i + BATCH));
 		/* The row last, so that a run cut short is done again. */
@@ -350,10 +352,11 @@ export class CloudStore implements Store, DeriveStore {
 	}
 
 	/* The numbers behind the pictures, in serial order. */
-	async statRows(): Promise<(SizeRow & SignRow)[]> {
+	async statRows(): Promise<(SizeRow & SignRow & KeyRow)[]> {
 		const { results } = await this.db.prepare("SELECT serial, tlds, " +
-		    "cc, generic, special, test, idn, signed, algorithms, digests " +
-		    "FROM stats ORDER BY serial").all<SizeRow & SignRow>();
+		    "cc, generic, special, test, idn, signed, algorithms, digests, " +
+		    "keys FROM stats ORDER BY serial")
+		    .all<SizeRow & SignRow & KeyRow>();
 		return results;
 	}
 
