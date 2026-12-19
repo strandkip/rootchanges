@@ -239,8 +239,10 @@ export function hits(f: Frame, days: number[], title: (i: number) => string):
  * be far apart with nothing missing between them. A gap narrower than
  * a pixel is left out: drawn, it only speckles the lines it crosses,
  * and cannot be seen as a gap at this scale. /coverage lists them all.
+ * none says what is missing, in each gap's title.
  */
-export function gaps(f: Frame, days: number[]): void {
+export function gaps(f: Frame, days: number[],
+    none = "No revision held"): void {
 	const top = TOP, bottom = TOP + f.height;
 	days.forEach((d, i) => {
 		const next = days[i + 1];
@@ -255,8 +257,8 @@ export function gaps(f: Frame, days: number[]): void {
 			    `M${m + 1},${y + 4}L${m + 5},${y - 4}" class="brk"/>`;
 		})() : "";
 		f.out.push(`<g class="gap"><title>${esc(next === d + 2 ?
-		    `No revision held for ${isoDay(d + 1)}` :
-		    `No revision held from ${isoDay(d + 1)} to ` +
+		    `${none} for ${isoDay(d + 1)}` :
+		    `${none} from ${isoDay(d + 1)} to ` +
 		    `${isoDay(next - 1)}`)}</title>` +
 		    `<rect x="${x0}" y="${top}" width="${w}" ` +
 		    `height="${bottom - top}"/>` +
