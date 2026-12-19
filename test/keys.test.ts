@@ -199,4 +199,10 @@ test("The keys chart starts at the first signed root; unsigned days are gaps", (
 	assert.match(c, /class="gap"><title>No DNSSEC held for 2026-10-11<\/title>/);
 	assert.doesNotMatch(c, /2026-10-0[89]/);
 	assert.equal(keyChart(keyPoints([row(2026100800, [])])), "");
+	/* The bar before the unsigned day ends where its gap begins. */
+	const bar = /<rect x="([0-9.]+)" y="[0-9.]+" width="([0-9.]+)" height="[0-9.]+" rx="2"/.exec(c);
+	const gap = /class="gap"><title>[^<]*<\/title><rect x="([0-9.]+)"/.exec(c);
+	assert.ok(bar !== null && gap !== null);
+	assert.ok(Math.abs(Number(bar[1]) + Number(bar[2]) - Number(gap[1])) < 0.11,
+	    `bar ${bar[1]}+${bar[2]}, gap ${gap[1]}`);
 });
