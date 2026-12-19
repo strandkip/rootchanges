@@ -258,3 +258,27 @@ test("A revision saved with an archive's origin is held, not shown",
 	    "serial").all().map((r: any) => r.origin),
 	    ["saveroot", "rootchanges"]);
 });
+
+test("Revisions are worked out only from a usable source's copy",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin) VALUES (?, ?, 'zone', " +
+	    "'s', ?, 1, 1, '', NULL, NULL, 'p', ?, 0, ?)");
+	/* Held copy first: the earliest usable copy is still ours. */
+	add.run(2026121900, "a", 1, "held-a", "saveroot");
+	add.run(2026121900, "b", 5, "ours-b", "rootchanges");
+	/* Fetched at the same moment: ours alone, and only once. */
+	add.run(2026121901, "c", 7, "held-c", "saveroot");
+	add.run(2026121901, "d", 7, "ours-d", "rootchanges");
+	const store = new CloudStore(d.d1, {} as any);
+	assert.deepEqual((await store.pending(10)).map((k) => k.object),
+	    ["ours-b", "ours-d"]);
+});

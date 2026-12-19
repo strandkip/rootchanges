@@ -589,7 +589,8 @@ ${list.map((s) => `<h2>${esc(s.title)}</h2>\n<p>${esc(s.credit)} ` +
 <p class="dim">Days covered counts the days, by the dates in the
 serials, from a source's first to its last, and how many of them it
 holds a revision for. A serial held from more than one source counts
-for each.</p>
+for each, so these can add up to more than <a href="/coverage">the
+coverage</a>, which counts each serial once.</p>
 ${footer(contact, "/sources.txt")}
 </body>
 </html>
@@ -602,7 +603,8 @@ export function sourcesTextPage(list: SourceStats[]): string {
 	    "those who kept them. Days covered counts the days, by the dates " +
 	    "in the serials, from a source's first to its last, and how many " +
 	    "of them it holds a revision for. A serial held from more than " +
-	    "one source counts for each.", "",
+	    "one source counts for each, so these can add up to more than " +
+	    "the coverage (/coverage.txt), which counts each serial once.", "",
 	    mdRow(["Source", "URL", "Held", "Days covered"]),
 	    mdRow(["---", "---", "---", "---"]),
 	    ...list.map((s) => mdRow([s.title, s.url, heldText(s),
