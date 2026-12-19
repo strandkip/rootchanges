@@ -97,7 +97,7 @@ test("A revision's page says when there is nothing to show yet", () => {
 	assert.match(revisionPage(err), /could not be worked out: line 7: bad/);
 	assert.ok(!/full diff/.test(revisionPage(err)));
 	const quiet = { ...data, lines: [] };
-	assert.match(revisionPage(quiet), /Nothing but signatures changed since 2026121900/);
+	assert.match(revisionPage(quiet), /Nothing but the serial and signatures changed since 2026121900/);
 	const first = { ...data, lines: [], changes: { ...row, previous: null } };
 	assert.match(revisionPage(first), /The first revision in the archive, with 1,442 TLDs/);
 	assert.ok(!/full diff/.test(revisionPage(first)));

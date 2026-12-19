@@ -89,7 +89,7 @@ export function title(h: Headline): string {
 	if (h.previous === null)
 		return `Root zone ${h.serial}: the first in the archive`;
 	if (h.changed === 0 && !h.apex)
-		return `Root zone ${h.serial}: ${h.signed ? "signatures" :
+		return `Root zone ${h.serial}: ${h.signed ? "the serial and signatures" :
 		    "the serial"} only`;
 	const parts: string[] = [];
 	if (h.changed > 0)
@@ -118,7 +118,7 @@ export function summaryText(c: Changes): string {
 		return `${head}: the first in the archive, with ` +
 		    `${thousands(c.tlds)} TLDs. ${link}\n`;
 	if (c.lines.length === 0)
-		return `${head}: ${signaturesChanged(c) ? "signatures" : "the serial"} ` +
+		return `${head}: ${signaturesChanged(c) ? "the serial and signatures" : "the serial"} ` +
 		    `only since ${c.previous}. ${link}\n`;
 	const n = delegationsChanged(c);
 	const foot = n === 0 ? "The apex changed" :

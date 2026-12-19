@@ -470,7 +470,7 @@ function changesProse(d: RevisionData): string {
 		    `${thousands(c.tlds)} TLDs: nothing to compare it with.`;
 	if (d.lines.length === 0)
 		return `Nothing but ${c.rrsig_added + c.rrsig_removed > 0 ?
-		    "signatures" : "the serial"} changed since ${c.previous}. ` +
+		    "the serial and signatures" : "the serial"} changed since ${c.previous}. ` +
 		    churn(c);
 	return "";
 }
