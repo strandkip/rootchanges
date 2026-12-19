@@ -53,7 +53,11 @@ export interface Coverage {
 	undated: number;	/* revisions whose serial is not a date */
 }
 
-/* A serial's day, in days since 1970, or null if it is not a date. */
+/*
+ * A serial's day, in days since 1970, or null if it is not a date. The
+ * DNS is younger than 1980, so no root zone's serial is a date before
+ * it; the upper bound keeps the year to four digits.
+ */
 export function dayOf(serial: number): number | null {
 	const date = Math.floor(serial / 100);
 	const y = Math.floor(date / 10000), m = Math.floor(date / 100) % 100,

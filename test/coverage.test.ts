@@ -39,6 +39,8 @@ test("A serial's day is its date, if it is one", () => {
 	assert.equal(dayOf(1979123100), null);
 	assert.equal(dayOf(1980010100), day("1980-01-01"));
 	assert.equal(dayOf(42), null);
+	assert.equal(dayOf(2999123100), day("2999-12-31"));
+	assert.equal(dayOf(3000010100), null);
 	assert.equal(isoDay(day("1999-03-04")), "1999-03-04");
 });
 
