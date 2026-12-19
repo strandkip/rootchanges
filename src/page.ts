@@ -217,6 +217,12 @@ function mixTable(points: SignPoint[], which: Which): string {
 	    .join("")) + "</table>";
 }
 
+/*
+ * The pages that change as the archive grows reload themselves each
+ * minute, as often as the cron can change them, with no script.
+ */
+const REFRESH = '<meta http-equiv="refresh" content="60">';
+
 /* What the confidence column means. */
 const CONFIDENCE = "Confidence runs from 1 to 5: 5 when a revision's " +
     "ZONEMD and DNSSEC check, 4 when every signature checks but there " +
@@ -338,6 +344,7 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${REFRESH}
 <title>rootchanges</title>
 <link rel="alternate" type="text/plain" href="/llms.txt">
 <link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
@@ -352,14 +359,14 @@ with the <a href="/feed">Atom feed</a>, or one TLD's at
 <code>/tld/NAME/feed</code>.</p>
 
 <h2>Size of the root</h2>
-<p>${esc(sizeSentence(d.size))} <a href="/size.txt">Day by day</a>.</p>
+<p>${esc(sizeSentence(d.size))} <a href="/size">Day by day</a>.</p>
 ${sizeChart(d.size)}
 <p class="dim">By the types in IANA's root zone database: country code,
 generic, special use (arpa) and test. Hover over the chart for a day's
 numbers.</p>
 
 <h2>DNSSEC</h2>
-<p>${esc(signSentence(d.signing))} <a href="/dnssec.txt">Day by
+<p>${esc(signSentence(d.signing))} <a href="/dnssec">Day by
 day</a>.</p>
 ${shareChart(d.signing)}
 <p class="dim">Above, the share of TLDs with a DS. Below, how many have
@@ -374,7 +381,7 @@ ${mixTable(d.signing, "digests")}
 ${mixChart(d.signing, "digests")}
 
 <h2>The root's keys</h2>
-<p>${esc(keySentence(d.keys))} <a href="/keys.txt">Every key</a>.</p>
+<p>${esc(keySentence(d.keys))} <a href="/keys">Every key</a>.</p>
 ${keyChart(d.keys)}
 <p class="dim">A bar for each DNSKEY at the apex, KSKs above and ZSKs
 below: solid while the key signs, pale while it is published but signs
@@ -578,6 +585,7 @@ export function coveragePage(c: Coverage, contact = CONTACT): string {
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${REFRESH}
 <title>Coverage - rootchanges</title>
 <link rel="alternate" type="text/plain" href="/coverage.txt">
 <style>${STYLE}</style>
@@ -617,6 +625,7 @@ export function sourcesPage(list: SourceStats[], contact = CONTACT):
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+${REFRESH}
 <title>Sources - rootchanges</title>
 <link rel="alternate" type="text/plain" href="/sources.txt">
 <style>${STYLE}</style>
@@ -670,58 +679,138 @@ export function sizeSentence(size: SizePoint[]): string {
 	    `${p.serial} has ${sizeText(p)}.`;
 }
 
-/* Every day's numbers, as text: the chart's table. */
-export function sizeTextPage(size: SizePoint[]): string {
-	return ["# Size of the root zone, day by day", "",
-	    "How many TLDs of each type the root zone held, from each day's " +
-	    "last revision in the archive. The types are those of IANA's " +
-	    "root zone database: Country Code, Generic, Special Use and " +
-	    "Test. IDNs, whose names start xn--, are of any type, and are " +
-	    "counted among them too.", "",
-	    mdRow(["Day", "Serial", "TLDs", "ccTLDs", "gTLDs", "Special use",
-	    "Test", "IDNs"]),
-	    mdRow(["---", "---", "---", "---", "---", "---", "---", "---"]),
-	    ...size.map((p) => mdRow([isoDay(p.day), String(p.serial),
-	    String(p.total), String(p.kinds.cc), String(p.kinds.generic),
-	    String(p.kinds.special), String(p.kinds.test), String(p.idn)])),
-	    ""].join("\n");
+/*
+ * A page that is one table: the charts' numbers and the root's keys.
+ * Each is described once and given both as Markdown text, for robots,
+ * and as HTML, so that the two cannot drift apart.
+ */
+type Tabled = {
+	path: string;		/* "/size"; the text is at path + ".txt" */
+	title: string;
+	about: string;
+	head: string[];
+	rows: string[][];
+	after: string;		/* a closing sentence, or "" */
+	newestFirst: boolean;	/* in HTML; the text stays oldest first */
+};
+
+function tabledText(t: Tabled): string {
+	return [`# ${t.title}`, "", t.about, "", mdRow(t.head),
+	    mdRow(t.head.map(() => "---")), ...t.rows.map(mdRow), "",
+	    ...(t.after === "" ? [] : [t.after, ""])].join("\n");
 }
 
-/* Every day's DNSSEC numbers, as text: the charts' table. */
-export function signTextPage(points: SignPoint[]): string {
+/* A cell: serials link to their revisions, numbers line up. */
+function tabledCell(head: string, v: string): string {
+	if (head === "Serial" && /^[0-9]+$/.test(v))
+		return `<td class="num"><a href="/${v}">${v}</a></td>`;
+	return /^[0-9]+$/.test(v) ?
+	    `<td class="num">${thousands(Number(v))}</td>` :
+	    `<td>${esc(v)}</td>`;
+}
+
+function tabledPage(t: Tabled, contact: string): string {
+	const rows = t.newestFirst ? [...t.rows].reverse() : t.rows;
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${REFRESH}
+<title>${esc(t.title)} - rootchanges</title>
+<link rel="alternate" type="text/plain" href="${t.path}.txt">
+<style>${STYLE}</style>
+</head>
+<body>
+<p class="dim"><a href="/">rootchanges</a></p>
+<h1>${esc(t.title)}</h1>
+<p class="lede">${esc(t.about)}${t.newestFirst && rows.length > 1 ?
+	    " Newest first." : ""}</p>
+${rows.length === 0 ? "<p>Nothing worked out yet.</p>" :
+	    `${t.after === "" ? "" : `<p>${esc(t.after)}</p>\n`}<table>
+<tr>${t.head.map((h) => `<th>${esc(h)}</th>`).join("")}</tr>
+${rows.map((r) => `<tr>${r.map((v, i) => tabledCell(t.head[i], v))
+	    .join("")}</tr>`).join("\n")}
+</table>`}
+${footer(contact, `${t.path}.txt`)}
+</body>
+</html>
+`;
+}
+
+function sizeTable(size: SizePoint[]): Tabled {
+	return { path: "/size", title: "Size of the root zone, day by day",
+	    about: "How many TLDs of each type the root zone held, from " +
+	    "each day's last revision in the archive. The types are those " +
+	    "of IANA's root zone database: Country Code, Generic, Special " +
+	    "Use and Test. IDNs, whose names start xn--, are of any type, " +
+	    "and are counted among them too.",
+	    head: ["Day", "Serial", "TLDs", "ccTLDs", "gTLDs", "Special use",
+	    "Test", "IDNs"],
+	    rows: size.map((p) => [isoDay(p.day), String(p.serial),
+	    String(p.total), String(p.kinds.cc), String(p.kinds.generic),
+	    String(p.kinds.special), String(p.kinds.test), String(p.idn)]),
+	    after: "", newestFirst: true };
+}
+
+function signTable(points: SignPoint[]): Tabled {
 	const algs = seen(points, "algorithms");
 	const digs = seen(points, "digests");
-	const head = ["Day", "Serial", "TLDs", "With a DS",
+	return { path: "/dnssec", title: "DNSSEC in the root zone, day by day",
+	    about: "How many TLDs had a DS in the root zone, and how many " +
+	    "had a DS of each algorithm and of each digest type, from each " +
+	    "day's last revision in the archive. A TLD with DS records of " +
+	    "two algorithms or digest types counts under both.",
+	    head: ["Day", "Serial", "TLDs", "With a DS",
 	    ...algs.map((a) => `${mixName("algorithms", a)} (${a})`),
-	    ...digs.map((g) => `${mixName("digests", g)} (${g})`)];
-	return ["# DNSSEC in the root zone, day by day", "",
-	    "How many TLDs had a DS in the root zone, and how many had a DS " +
-	    "of each algorithm and of each digest type, from each day's last " +
-	    "revision in the archive. A TLD with DS records of two algorithms " +
-	    "or digest types counts under both.", "",
-	    mdRow(head), mdRow(head.map(() => "---")),
-	    ...points.map((p) => mdRow([isoDay(p.day), String(p.serial),
+	    ...digs.map((g) => `${mixName("digests", g)} (${g})`)],
+	    rows: points.map((p) => [isoDay(p.day), String(p.serial),
 	    String(p.tlds), String(p.signed),
 	    ...algs.map((a) => String(p.algorithms[a] ?? 0)),
-	    ...digs.map((g) => String(p.digests[g] ?? 0))])),
-	    "", points.length === 0 ? "Nothing worked out yet." :
-	    `Newest: ${shareText(points[points.length - 1])}.`, ""].join("\n");
+	    ...digs.map((g) => String(p.digests[g] ?? 0))]),
+	    after: points.length === 0 ? "Nothing worked out yet." :
+	    `Newest: ${shareText(points[points.length - 1])}.`,
+	    newestFirst: true };
+}
+
+function keysTable(points: KeyPoint[]): Tabled {
+	return { path: "/keys", title: "The root's own keys",
+	    about: "Each DNSKEY at the apex of the root zone, and what it " +
+	    "did, from the first revision in the archive with the key doing " +
+	    "that to the last. A key's tag is given without the REVOKE flag, " +
+	    "so a key keeps its tag once revoked. A KSK has the SEP flag; a " +
+	    "ZSK does not. Signing the zone means signing its SOA.",
+	    head: ["Key", "Doing", "From", "Serial", "To", "Serial"],
+	    rows: keySpans(points).map((s) => [keyText(s.key), s.doing,
+	    isoDay(s.from.day), String(s.from.serial), isoDay(s.to.day),
+	    String(s.to.serial)]),
+	    after: keySentence(points), newestFirst: false };
+}
+
+/* Every day's numbers: the chart's table. */
+export function sizeTextPage(size: SizePoint[]): string {
+	return tabledText(sizeTable(size));
+}
+
+export function sizePage(size: SizePoint[], contact = CONTACT): string {
+	return tabledPage(sizeTable(size), contact);
+}
+
+/* Every day's DNSSEC numbers: the charts' table. */
+export function signTextPage(points: SignPoint[]): string {
+	return tabledText(signTable(points));
+}
+
+export function signPage(points: SignPoint[], contact = CONTACT): string {
+	return tabledPage(signTable(points), contact);
 }
 
 export function keysTextPage(points: KeyPoint[]): string {
-	const spans = keySpans(points);
-	return ["# The root's own keys", "",
-	    "Each DNSKEY at the apex of the root zone, and what it did, from " +
-	    "the first revision in the archive with the key doing that to the " +
-	    "last. A key's tag is given without the REVOKE flag, so a key " +
-	    "keeps its tag once revoked. A KSK has the SEP flag; a ZSK does " +
-	    "not. Signing the zone means signing its SOA.", "",
-	    mdRow(["Key", "Doing", "From", "Serial", "To", "Serial"]),
-	    mdRow(["---", "---", "---", "---", "---", "---"]),
-	    ...spans.map((s) => mdRow([keyText(s.key), s.doing,
-	    isoDay(s.from.day), String(s.from.serial), isoDay(s.to.day),
-	    String(s.to.serial)])),
-	    "", keySentence(points), ""].join("\n");
+	return tabledText(keysTable(points));
+}
+
+export function keysPage(points: KeyPoint[], contact = CONTACT): string {
+	return tabledPage(keysTable(points), contact);
 }
 
 export function coverageTextPage(c: Coverage): string {

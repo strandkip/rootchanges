@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
-import { byRecent, CSP, frontPage, textPage } from "../src/page.ts";
+import { byRecent, coveragePage, CSP, frontPage, sourcesPage, textPage } from "../src/page.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -178,4 +178,18 @@ test("The front page names a file it may not offer, without a link", () => {
 test("Both pages say what confidence means", () => {
 	for (const p of [page, text])
 		assert.match(p, /Confidence runs from 1 to 5: 5 when a revision's ZONEMD and DNSSEC check, 4 when every signature checks but there is no ZONEMD/);
+});
+
+test("The front page, coverage and sources reload each minute", () => {
+	const refresh = /<meta http-equiv="refresh" content="60">/;
+	assert.match(page, refresh);
+	assert.match(coveragePage(coverage([], 0)), refresh);
+	assert.match(sourcesPage([]), refresh);
+});
+
+test("The front page links the tables' pages, not their text", () => {
+	for (const p of ["/size", "/dnssec", "/keys"]) {
+		assert.match(page, new RegExp(`<a href="${p}">`));
+		assert.doesNotMatch(page, new RegExp(`<a href="${p}\\.txt">`));
+	}
 });

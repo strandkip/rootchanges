@@ -37,7 +37,7 @@ import { sizePoints } from "./size.ts";
 import { signPoints } from "./signing.ts";
 import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
-import { coveragePage, coverageTextPage, CSP, frontPage, keysTextPage, signTextPage, sizeTextPage, sourcesPage, sourcesTextPage, type RevisionData,
+import { coveragePage, coverageTextPage, CSP, frontPage, keysPage, keysTextPage, signPage, signTextPage, sizePage, sizeTextPage, sourcesPage, sourcesTextPage, type RevisionData,
     revisionPage, revisionText, textPage } from "./page.ts";
 import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
@@ -62,6 +62,9 @@ const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
  */
 const FRESH = "max-age=60";
 const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff)?$/;
+
+/* The pages that are one table, as HTML or as text. */
+const TABLED = /^\/(size|dnssec|keys)(\.txt)?$/;
 
 /* One TLD's feed: a label as the root zone has them, lower case. */
 const TLD_FEED = /^\/tld\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/feed$/;
@@ -184,17 +187,21 @@ export default {
 			return new Response(text ? sourcesTextPage(s) : sourcesPage(s),
 			    { headers: h });
 		}
-		if (url.pathname === "/size.txt" || url.pathname === "/dnssec.txt" ||
-		    url.pathname === "/keys.txt") {
-			const h = headers("text/plain; charset=utf-8");
+		const tm = TABLED.exec(url.pathname);
+		if (tm !== null) {
+			const text = tm[2] === ".txt";
+			const h = headers(text ? "text/plain; charset=utf-8" :
+			    "text/html; charset=utf-8");
 			h.set("cache-control", FRESH);
-			const rows = req.method === "HEAD" ? [] : await store.statRows();
-			return new Response(req.method === "HEAD" ? null :
-			    url.pathname === "/size.txt" ?
-			    sizeTextPage(sizePoints(rows)) :
-			    url.pathname === "/dnssec.txt" ?
-			    signTextPage(signPoints(rows)) :
-			    keysTextPage(keyPoints(rows)), { headers: h });
+			if (req.method === "HEAD")
+				return new Response(null, { headers: h });
+			const rows = await store.statRows();
+			return new Response(tm[1] === "size" ? (text ?
+			    sizeTextPage(sizePoints(rows)) : sizePage(sizePoints(rows))) :
+			    tm[1] === "dnssec" ? (text ?
+			    signTextPage(signPoints(rows)) : signPage(signPoints(rows))) :
+			    text ? keysTextPage(keyPoints(rows)) :
+			    keysPage(keyPoints(rows)), { headers: h });
 		}
 		if (url.pathname === "/feed") {
 			const h = headers("application/atom+xml; charset=utf-8");

@@ -46,11 +46,13 @@ The Atom feed `/feed` has every revision's summary, and
 `/tld/NAME/feed` one TLD's changes. `/coverage` shows which days the
 archive holds a revision for, from the earliest to today, and lists
 every gap; `/coverage.txt` is the same as text. The front page also
-charts how many TLDs the root has held, by IANA's types, and `/size.txt` gives
+charts how many TLDs the root has held, by IANA's types, and `/size` gives
 the numbers day by day; then DNSSEC: the share of TLDs with a DS, and
 how many have a DS of each algorithm and digest type, with the
-numbers at `/dnssec.txt`; then the root's own keys, a bar for each
-DNSKEY at the apex through its life, with every key at `/keys.txt`.
+numbers at `/dnssec`; then the root's own keys, a bar for each
+DNSKEY at the apex through its life, with every key at `/keys`. Each
+of those three is a table, newest first for the two by day, and the
+same table as text at `/size.txt`, `/dnssec.txt` and `/keys.txt`.
 `/sources` lists where the revisions come from, with credit to those
 who kept them, how much of the root's history each holds, and what
 its terms allow. A source's files can be downloaded only once its
