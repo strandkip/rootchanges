@@ -77,7 +77,10 @@ that, D1 keeps one row per server (its last answer, overwritten) and
 the newest 100 problems. What changed in each revision is kept as long
 as the revision: in D1, a row in `changes` and a line in `tld_changes`
 for each TLD that changed, and in R2, the full diff under
-`derived/diffs/`. All of that is worked out from the archive and can
+`derived/diffs/`, and each revision's records in canonical form,
+under `canonical/`, so that copies of one serial can be compared
+([decision 0006](docs/decisions/0006-copies-compared-by-content.md)).
+All of that is worked out from the archive and can
 be deleted and worked out again. Nothing about visitors is kept: Workers Logs
 are off in `wrangler.jsonc`.
 

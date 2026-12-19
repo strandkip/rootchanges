@@ -183,7 +183,11 @@ without constraint (Joe, 19 December 2026). Each source has a row in D1's
 `sources`, and its revisions are shown only once it is marked usable
 (decision 0005): the fanf2/saveroot repository on GitHub, zone
 transfers from 2014 to 2021 and a BIND journal from 2005 to 2014,
-waits on its owner's agreement. Others to look at later:
+waits on its owner's agreement, as do the mandatoryprogrammer/TLDR
+and flotwig/TLDR-2 repositories, whose root zone transfers run from
+2016 to 2019 and from 2022 to 2025. Copies of one serial from several
+places are compared by their content digest (decision 0006). Others
+to look at later:
 DNS-OARC's archives (members only, so may not be republishable), and anyone running a long-lived
 root server or local root (RFC 8806) who kept them. Worth asking on
 dns-operations once there is something to show.

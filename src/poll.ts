@@ -55,6 +55,7 @@ export interface Revision {
 	fetchedAt: number;
 	size: number;
 	verified: boolean;	/* ZONEMD and DNSSEC both checked */
+	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
 	detail: string;		/* what the checks said */
 	zonemd: string | null;	/* the matching ZONEMD's digest, hex */
 	anchor: number | null;	/* the trust anchor's key tag */
@@ -95,6 +96,7 @@ export function serialCompare(a: number, b: number): number {
 export interface Checked {
 	serial: number | null;
 	verified: boolean;
+	checks: number;	/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
 	detail: string;
 	zonemd: string | null;
 	anchor: number | null;
@@ -112,6 +114,8 @@ export async function checkZone(rrs: RR[], nowMs: number | null,
 	const ds = await checkDnssec(rrs, [], anchors, nowMs);
 	return {
 		serial, verified: md.ok && ds.ok,
+		/* 1, every signature in a zone with no ZONEMD, comes later. */
+		checks: md.ok && ds.ok ? 2 : 0,
 		detail: `${md.detail}; ${ds.detail}`,
 		zonemd: md.zonemd !== undefined ? hex(md.zonemd.digest) : null,
 		anchor: ds.anchor ?? null,
@@ -273,6 +277,7 @@ async function revision(rrs: RR[], body: Uint8Array, kind: "zone" | "axfr",
 	return {
 		serial: c.serial ?? 0, sha256: await sha256(body), kind, source,
 		fetchedAt: now, size: body.length, verified: c.verified,
+		checks: c.checks,
 		detail: c.detail, zonemd: c.zonemd, anchor: c.anchor,
 		provenance: "fetched",
 		origin: "rootchanges",

@@ -35,6 +35,8 @@ import { type Held } from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
 import { type Revision, type Store } from "./poll.ts";
+import { type CanonicalStore, canonicalKey, type Uncanonical } from
+    "./canonical.ts";
 
 export const PROBLEMS_KEPT = 100;
 
@@ -75,6 +77,8 @@ export interface Row {
 	object: string;
 	quarantined: number;
 	origin: string;		/* its source's name, in sources */
+	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
+	content: string | null;	/* its canonical form's digest (decision 0006) */
 }
 
 export async function gunzip(b: Uint8Array): Promise<Uint8Array> {
@@ -109,7 +113,7 @@ export interface ChangeRow {
 /* How many lines go into D1 in one batch. */
 const BATCH = 50;
 
-export class CloudStore implements Store, DeriveStore {
+export class CloudStore implements Store, DeriveStore, CanonicalStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
 
@@ -166,19 +170,21 @@ export class CloudStore implements Store, DeriveStore {
 				serial: String(rev.serial), sha256: rev.sha256,
 				kind: rev.kind, source: rev.source,
 				fetchedAt: String(rev.fetchedAt), size: String(rev.size),
-				verified: String(rev.verified), detail: rev.detail,
+				verified: String(rev.verified), checks: String(rev.checks),
+				detail: rev.detail,
 				zonemd: rev.zonemd ?? "", anchor: String(rev.anchor ?? ""),
 				provenance: rev.provenance, origin: rev.origin,
 			},
 		});
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
-		    "anchor, provenance, object, quarantined, origin) VALUES (?1, " +
-		    "?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)")
+		    "anchor, provenance, object, quarantined, origin, checks) " +
+		    "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, " +
+		    "?14, ?15)")
 		    .bind(rev.serial, rev.sha256, rev.kind, rev.source,
 		    rev.fetchedAt, rev.size, rev.verified ? 1 : 0, rev.detail,
 		    rev.zonemd, rev.anchor, rev.provenance, key,
-		    quarantined ? 1 : 0, rev.origin).run();
+		    quarantined ? 1 : 0, rev.origin, rev.checks).run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {
@@ -235,22 +241,43 @@ export class CloudStore implements Store, DeriveStore {
 	 */
 	async pending(limit: number): Promise<Kept[]> {
 		const { results } = await this.db.prepare("SELECT r.serial, " +
-		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM shown r " +
+		    "r.kind, r.object, r.fetched_at AS fetchedAt FROM preferred r " +
 		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
-		    "ON s.serial = r.serial WHERE r.verified = 1 AND " +
-		    "r.quarantined = 0 AND (c.serial IS NULL OR ((s.serial IS NULL " +
-		    "OR s.keys IS NULL) AND c.error IS NULL)) " +
-		    "AND r.fetched_at = (SELECT min(fetched_at) FROM shown " +
-		    "WHERE serial = r.serial AND verified = 1 AND quarantined = 0) " +
+		    "ON s.serial = r.serial WHERE c.serial IS NULL OR " +
+		    "((s.serial IS NULL OR s.keys IS NULL) AND c.error IS NULL) " +
 		    "ORDER BY r.serial LIMIT ?1").bind(limit).all<Kept>();
 		return results;
 	}
 
 	async before(serial: number): Promise<Kept | null> {
 		return this.db.prepare("SELECT serial, kind, object, fetched_at " +
-		    "AS fetchedAt FROM shown WHERE verified = 1 AND " +
-		    "quarantined = 0 AND serial < ?1 ORDER BY serial DESC, " +
-		    "fetched_at LIMIT 1").bind(serial).first<Kept>();
+		    "AS fetchedAt FROM preferred WHERE serial < ?1 ORDER BY " +
+		    "serial DESC LIMIT 1").bind(serial).first<Kept>();
+	}
+
+	/* From every source, held ones too, so that copies can be compared. */
+	async uncanonical(limit: number): Promise<Uncanonical[]> {
+		const { results } = await this.db.prepare("SELECT serial, sha256, " +
+		    "kind, object FROM revisions WHERE content IS NULL ORDER BY " +
+		    "serial, fetched_at LIMIT ?1").bind(limit).all<Uncanonical>();
+		return results;
+	}
+
+	async putCanonical(content: string, text: Uint8Array): Promise<void> {
+		const key = canonicalKey(content);
+		if (await this.bucket.head(key) !== null)
+			return;
+		await this.bucket.put(key, await gzip(text), {
+			httpMetadata: { contentType: "application/gzip" },
+			customMetadata: { content },
+		});
+	}
+
+	async setContent(serial: number, sha256: string, content: string):
+	    Promise<void> {
+		await this.db.prepare("UPDATE revisions SET content = ?3 WHERE " +
+		    "serial = ?1 AND sha256 = ?2").bind(serial, sha256, content)
+		    .run();
 	}
 
 	async read(object: string): Promise<Uint8Array | null> {

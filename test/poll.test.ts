@@ -53,6 +53,7 @@ test("A new serial is fetched over HTTP, checked and filed", async () => {
 	assert.equal(rev.serial, S1);
 	assert.equal(rev.kind, "zone");
 	assert.equal(rev.verified, true);
+	assert.equal(rev.checks, 2);
 	assert.equal(rev.anchor, keys.ksk.tag);
 	assert.deepEqual(body, enc(z1), "the bytes as served");
 	assert.equal(rev.sha256.length, 64);
@@ -144,6 +145,7 @@ test("A zone that fails its checks is quarantined, and AXFR tried",
 		assert.equal(r.filed!.kind, "axfr");
 		assert.equal(store.quarantined.length, 1);
 		assert.equal(store.quarantined[0].rev.verified, false);
+		assert.equal(store.quarantined[0].rev.checks, 0);
 		assert.match(store.quarantined[0].rev.detail, /does not match/);
 		assert.match(store.problems[0].text, /failed its checks/);
 	});

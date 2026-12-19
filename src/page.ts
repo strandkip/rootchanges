@@ -49,6 +49,8 @@ export interface PageRevision {
 	fetchedAt: number;
 	size: number;
 	verified: boolean;
+	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
+	content: string | null;	/* its canonical form's digest */
 	detail: string;
 	object: string;
 	quarantined: boolean;
@@ -142,8 +144,17 @@ export function changedText(c: ChangeRow | null | undefined): string {
 }
 
 function checked(r: PageRevision): string {
-	return r.quarantined ? "failed its checks" :
-	    r.verified ? "ZONEMD and DNSSEC" : "unchecked";
+	return r.quarantined ? "failed its checks" : r.checks === 2 ?
+	    "ZONEMD and DNSSEC" : r.checks === 1 ? "DNSSEC" : "unchecked";
+}
+
+/*
+ * A copy's content digest, short: copies of a serial with the same one
+ * hold the same records (decision 0006).
+ */
+function contentText(r: PageRevision): string {
+	return r.content === null ? "not worked out yet" :
+	    r.content === "" ? "unreadable" : r.content.slice(0, 12);
 }
 
 /* A server's last answer, or null if it has never been asked. */
@@ -279,7 +290,7 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <td class="num"><a href="/${r.serial}">${r.serial}</a></td>
 <td>${when(r.fetchedAt)}</td>
 <td>${r.quarantined ? `<span class="bad">${checked(r)}</span>` :
-	    r.verified ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
+	    r.checks > 0 ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
 <td>${r.quarantined ? "" : esc(changedText(d.changes.get(r.serial)))}</td>
 <td>${esc(r.source)}</td>
 <td class="num"><a href="/${esc(r.object)}">${size(r.size)}</a></td>
@@ -460,7 +471,8 @@ added or removed, as text.</p>` : "";
 <td>${when(r.fetchedAt)}</td>
 <td>${esc(r.source)}</td>
 <td>${r.quarantined ? `<span class="bad">failed its checks</span>: ${esc(r.detail)}` :
-	    r.verified ? "ZONEMD and DNSSEC" : '<span class="dim">unchecked</span>'}</td>
+	    r.checks > 0 ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
+<td><code>${contentText(r)}</code></td>
 <td class="num">${size(r.size)}</td>
 </tr>`).join("\n");
 	const heading = c !== null && c.error === null ? title({
@@ -489,7 +501,7 @@ ${full}
 
 <h2>Files</h2>
 <table>
-<tr><th>File</th><th>Fetched</th><th>From</th><th>Checked</th><th>Size</th></tr>
+<tr><th>File</th><th>Fetched</th><th>From</th><th>Checked</th><th>Content</th><th>Size</th></tr>
 ${copies}
 </table>
 <p class="dim">Each file is gzipped, and is the revision as it was
@@ -517,8 +529,9 @@ export function revisionText(d: RevisionData): string {
 	l.push("", "Files, each gzipped:");
 	for (const r of d.copies)
 		l.push(`  ${SITE}/${r.object} (${r.kind}, from ${r.source}, ` +
-		    `${r.quarantined ? "failed its checks" : r.verified ?
-		    "ZONEMD and DNSSEC checked" : "unchecked"})`);
+		    `${r.quarantined ? "failed its checks" : r.checks > 0 ?
+		    `${checked(r)} checked` : "unchecked"}, content ` +
+		    `${contentText(r)})`);
 	return l.join("\n") + "\n";
 }
 
