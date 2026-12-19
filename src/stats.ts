@@ -17,6 +17,7 @@
  * author claims no rights in it, and anyone may use, copy, modify and
  * distribute it for any purpose without restriction. The disclaimer
  * above applies to it too.
+ */
 
 /*
  * The numbers behind the pictures, one row per revision: how many TLDs

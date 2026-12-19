@@ -17,6 +17,7 @@
  * author claims no rights in it, and anyone may use, copy, modify and
  * distribute it for any purpose without restriction. The disclaimer
  * above applies to it too.
+ */
 
 /*
  * The size of the root: how many TLDs of each kind, day by day, as a
