@@ -20,8 +20,9 @@
  */
 
 /*
- * The Worker: a cron trigger polls every fifteen minutes, and then
- * works out what changed in anything new; the front page, each
+ * The Worker: a cron trigger runs every minute, polling on every
+ * fifteenth, filing a few zones from the inbox, and working out what
+ * changed in anything new; the front page, each
  * revision's page, the feeds, their text forms for robots, and the
  * archive's files are served from fetch().
  */
