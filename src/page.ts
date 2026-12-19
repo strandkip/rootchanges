@@ -89,7 +89,7 @@ a { color: inherit; }
 `;
 
 /* Where to write about problems or suggestions; left out if empty. */
-const CONTACT = "";
+const CONTACT = "jabley@strandkip.nl";
 const REPO = "https://github.com/strandkip/rootchanges";
 /* Fixed, not taken from the request, so no Host header can change it. */
 export const SITE = "https://rootchanges.strandkip.nl";
