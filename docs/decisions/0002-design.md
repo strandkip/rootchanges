@@ -71,10 +71,14 @@ has it). So the Worker polls often rather than fetching once a day.
 
   Each address's history is kept in D1: when it last worked, when it
   last failed and how. They are tried in that order: those that worked
-  last time, then those never tried, then those that failed. A failed
-  address goes to the back and is tried again at most once a day, so
-  that one that starts working is noticed without beating our head
-  against it every 15 minutes. The SOA poll uses the same list.
+  last time, then those never tried, then those that failed. Within
+  each of those groups the order is random, so that over time every
+  server that answers is asked, and the small burden of our queries is
+  spread across all of them rather than falling on the same few (Joe,
+  19 December 2026). A failed address goes to the back and is tried
+  again at most once a day, so that one that starts working is noticed
+  without beating our head against it every 15 minutes. The SOA poll
+  uses the same list.
 
   E and F stay in the list, though they are not expected to work: their
   addresses are on Cloudflare's edge, where a Worker cannot reach them,

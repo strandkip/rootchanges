@@ -27,8 +27,8 @@
  */
 
 import { type TrustAnchor, ROOT_ANCHORS, checkDnssec } from "./dnssec.ts";
-import { type Server, type History, SERVERS, ordered, pollSet, standing }
-    from "./servers.ts";
+import { type Server, type History, type Random, SERVERS, ordered, pollSet,
+    standing } from "./servers.ts";
 import { type RR, parseZone, soaSerial } from "./zone.ts";
 import { checkZonemd } from "./zonemd.ts";
 
@@ -138,16 +138,18 @@ export interface PollResult {
 export interface PollOptions {
 	servers?: Server[];
 	anchors?: TrustAnchor[];
+	random?: Random;
 }
 
 export async function poll(net: Net, store: Store, now: number,
     opts: PollOptions = {}): Promise<PollResult> {
 	const servers = opts.servers ?? SERVERS;
 	const anchors = opts.anchors ?? ROOT_ANCHORS;
+	const random = opts.random ?? Math.random;
 	const notes: string[] = [];
 	const latest = await store.latest();
 	const hist = await store.history();
-	const set = pollSet(servers, hist, now, POLL_SERVERS);
+	const set = pollSet(servers, hist, now, POLL_SERVERS, random);
 	const answers = await Promise.all(set.map(async (server) => {
 		try {
 			const serial = await net.soa(server.address);
@@ -210,7 +212,7 @@ export async function poll(net: Net, store: Store, now: number,
 	const first = answers.filter((a) => a.serial === newest)
 	    .map((a) => a.server);
 	const asked = new Set(answers.map((a) => a.server.address));
-	const rest = ordered(servers, hist, now).filter((s) =>
+	const rest = ordered(servers, hist, now, random).filter((s) =>
 	    !asked.has(s.address) && standing(hist.get(s.address), now) !==
 	    "resting");
 	let tries = 0;
