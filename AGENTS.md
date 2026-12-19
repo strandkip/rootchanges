@@ -73,6 +73,9 @@ reference: never work in it). Get the DNS exactly right.
   resolver can be a day behind (Joe, 19 December 2026).
 - Never transfer from a server whose SOA is older than the newest seen
   (Joe, 19 December 2026).
+- Public queries read the `shown` view, never `revisions`: a source's
+  revisions are shown only once its row in `sources` is usable
+  (decision 0005). Our own fetches always are.
 - E and F: their addresses are on Cloudflare's edge, so a Worker
   cannot reach them, because Cloudflare provides additional
   infrastructure that supports them. Cloudflare does not run them: E is

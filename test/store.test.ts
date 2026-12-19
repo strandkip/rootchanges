@@ -130,3 +130,62 @@ test("Revisions worked out before there were numbers are done again",
 		    digests: '{"2":1}', keys: "[]" },
 	]);
 });
+
+test("Revisions from a source not yet usable are held but never shown",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin) VALUES (?, ?, 'zone', " +
+	    "'s', ?, 1, 1, '', NULL, NULL, 'p', ?, 0, ?)");
+	add.run(2015010100, "a", 1, "zones/2015/2015010100.zone.gz", "saveroot");
+	add.run(2026121900, "b", 2, "zones/2026/2026121900.zone.gz",
+	    "rootchanges");
+	/* Our own fetches need no origin: they are the default. */
+	d.db.prepare("INSERT INTO revisions (serial, sha256, kind, source, " +
+	    "fetched_at, size, verified, detail, zonemd, anchor, provenance, " +
+	    "object, quarantined) VALUES (2026121901, 'c', 'zone', 's', 3, 1, " +
+	    "1, '', NULL, NULL, 'p', 'zones/2026/2026121901.zone.gz', 0)").run();
+	const store = new CloudStore(d.d1, {} as any);
+	const shown = async () => ({
+		revisions: (await store.revisions(10)).map((r) => r.serial),
+		count: await store.count(),
+		held: (await store.held()).map((h) => h.date),
+		pending: (await store.pending(10)).map((k) => k.serial),
+		before: (await store.before(2026121900))?.serial ?? null,
+		older: (await store.neighbours(2026121900)).older,
+		newer: (await store.neighbours(2010010100)).newer,
+		copies: (await store.copies(2015010100)).length,
+		download: (await store.byObject("zones/2015/2015010100.zone.gz"))
+		    ?.serial ?? null,
+	});
+	assert.deepEqual(await shown(), {
+		revisions: [2026121901, 2026121900], count: 2,
+		held: [20261219], pending: [2026121900, 2026121901],
+		before: null, older: null, newer: 2026121900, copies: 0,
+		download: null,
+	});
+	assert.equal(await store.latest(), 2026121901, "latest sees every source");
+	assert.deepEqual((await store.revisions(10)).map((r) => r.origin),
+	    ["rootchanges", "rootchanges"]);
+	/* Once the source is allowed, its revisions are shown like ours. */
+	d.db.prepare("UPDATE sources SET usable = 1 WHERE name = 'saveroot'")
+	    .run();
+	assert.deepEqual(await shown(), {
+		revisions: [2026121901, 2026121900, 2015010100], count: 3,
+		held: [20150101, 20261219],
+		pending: [2015010100, 2026121900, 2026121901],
+		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
+		download: 2015010100,
+	});
+	const sources = d.db.prepare("SELECT name, usable FROM sources ORDER " +
+	    "BY name").all().map((r: any) => `${r.name} ${r.usable}`);
+	assert.deepEqual(sources, ["rootchanges 1", "saveroot 1",
+	    "saveroot-journal 0"]);
+});
