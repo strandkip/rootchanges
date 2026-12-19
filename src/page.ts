@@ -22,7 +22,8 @@
 /*
  * The front page: what the archive holds, newest first, with each
  * revision's file to download; how the servers answered; and recent
- * problems. Plain HTML, no JavaScript.
+ * problems. Plain HTML, no JavaScript, and the same as Markdown text
+ * at /llms.txt, for robots.
  */
 
 import { type History, type Server } from "./servers.ts";
@@ -87,23 +88,107 @@ footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
 `;
 
-export function frontPage(d: PageData): string {
+/* Where to write about problems or suggestions; left out if empty. */
+const CONTACT = "jabley@strandkip.nl";
+const REPO = "https://github.com/strandkip/rootchanges";
+/* Fixed, not taken from the request, so no Host header can change it. */
+export const SITE = "https://rootchanges.strandkip.nl";
+const ZONE_URL = "https://www.internic.net/domain/root.zone";
+
+const EF = "E and F are not expected to answer: their addresses are " +
+    "on Cloudflare's edge, where a Cloudflare Worker such as this cannot " +
+    "reach them, because Cloudflare provides additional infrastructure " +
+    "that supports them. E is run by NASA, F by ISC.";
+
+function checked(r: PageRevision): string {
+	return r.quarantined ? "failed its checks" :
+	    r.verified ? "ZONEMD and DNSSEC" : "unchecked";
+}
+
+/* A server's last answer, or null if it has never been asked. */
+function serverState(h: History | undefined):
+    { ok: boolean, at: number, error: string } | null {
+	const ok = h?.lastOk, fail = h?.lastFail;
+	if (ok === undefined && fail === undefined)
+		return null;
+	if (fail === undefined || (ok !== undefined && ok > fail))
+		return { ok: true, at: ok as number, error: "" };
+	return { ok: false, at: fail, error: h?.lastError ?? "" };
+}
+
+/* One line of a Markdown table: no pipes or line breaks in a cell. */
+function mdRow(cells: string[]): string {
+	return "| " + cells.map((c) => c.replace(/[|\r\n]/g, " "))
+	    .join(" | ") + " |";
+}
+
+/* The front page as Markdown text, for /llms.txt. */
+export function textPage(d: PageData, contact = CONTACT): string {
+	const l: string[] = ["# rootchanges", "",
+	    "> Every revision of the DNS root zone, kept as it was published, " +
+	    "and in time what changed in each.", "",
+	    "Every fifteen minutes this asks root servers and ICANN's " +
+	    "transfer servers for the root zone's serial. When a new one " +
+	    "appears it fetches the zone, from the file IANA publishes " +
+	    `(${ZONE_URL}) or by zone transfer, checks its ZONEMD and the ` +
+	    "DNSSEC signatures over it, and keeps it, byte for byte, for " +
+	    `good. ${d.count} revision${d.count === 1 ? "" : "s"} so far.`, "",
+	    `The same as HTML, for people: ${SITE}/`, "",
+	    "## Newest revisions", ""];
+	if (d.revisions.length === 0)
+		l.push("None yet.", "");
+	else {
+		l.push(mdRow(["Serial", "Fetched", "Checked", "From", "Octets",
+		    "File"]), mdRow(["---", "---", "---", "---", "---", "---"]));
+		for (const r of d.revisions)
+			l.push(mdRow([String(r.serial), when(r.fetchedAt),
+			    checked(r), r.source, String(r.size),
+			    `${SITE}/${r.object}`]));
+		l.push("");
+	}
+	l.push("Each file is gzipped; octets are counted before gzip. A " +
+	    "zone file is as IANA served it; an AXFR is the DNS messages as " +
+	    "the server sent them, each after its two-octet length, as on " +
+	    "the wire.", "", "## Servers", "",
+	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
+	    mdRow(["---", "---", "---", "---"]));
+	for (const { server: s, h } of d.servers) {
+		const st = serverState(h);
+		l.push(mdRow([s.name, s.address, String(h?.lastSerial ?? ""),
+		    st === null ? "not yet asked" : st.ok ?
+		    `answered ${when(st.at)}` :
+		    `failed ${when(st.at)}: ${st.error}`]));
+	}
+	l.push("", EF, "", "## Recent problems", "");
+	if (d.problems.length === 0)
+		l.push("None.");
+	else
+		for (const p of d.problems)
+			l.push(`- ${when(p.at)}: ${p.text.replace(/[\r\n]/g, " ")}`);
+	l.push("", "## About", "",
+	    "The root zone is published by IANA; this is not an IANA or " +
+	    `ICANN service. Source and design: ${REPO}. Problems or ` +
+	    `suggestions: ${REPO}/issues` +
+	    (contact === "" ? "." : `, or e-mail ${contact}.`), "");
+	return l.join("\n");
+}
+
+export function frontPage(d: PageData, contact = CONTACT): string {
 	const revs = d.revisions.map((r) => `<tr>
 <td class="num"><a href="/${esc(r.object)}">${r.serial}</a></td>
 <td>${when(r.fetchedAt)}</td>
-<td>${r.quarantined ? '<span class="bad">failed its checks</span>' :
-	    r.verified ? "ZONEMD and DNSSEC" : '<span class="dim">unchecked</span>'}</td>
+<td>${r.quarantined ? `<span class="bad">${checked(r)}</span>` :
+	    r.verified ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
 <td>${esc(r.source)}</td>
 <td class="num">${size(r.size)}</td>
 </tr>`).join("\n");
 	const servers = d.servers.map(({ server: s, h }) => {
-		const ok = h?.lastOk, fail = h?.lastFail;
-		const state = ok === undefined && fail === undefined ?
-		    '<span class="dim">not yet asked</span>' :
-		    fail === undefined || (ok !== undefined && ok > fail) ?
-		    `answered ${when(ok as number)}` :
-		    `<span class="bad">failed ${when(fail)}</span>: ` +
-		    esc(h?.lastError ?? "");
+		const st = serverState(h);
+		const state = st === null ?
+		    '<span class="dim">not yet asked</span>' : st.ok ?
+		    `answered ${when(st.at)}` :
+		    `<span class="bad">failed ${when(st.at)}</span>: ` +
+		    esc(st.error);
 		return `<tr><td>${esc(s.name)}</td><td>${esc(s.address)}</td>` +
 		    `<td class="num">${h?.lastSerial ?? ""}</td><td>${state}</td></tr>`;
 	}).join("\n");
@@ -117,6 +202,7 @@ export function frontPage(d: PageData): string {
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>rootchanges</title>
+<link rel="alternate" type="text/plain" href="/llms.txt">
 <style>${STYLE}</style>
 </head>
 <body>
@@ -146,18 +232,18 @@ two-octet length, as on the wire.</p>
 <tr><th>Name</th><th>Address</th><th>Last serial</th><th>Last asked</th></tr>
 ${servers}
 </table>
-<p class="dim">E and F are not expected to answer: their addresses are
-on Cloudflare's edge, where a Cloudflare Worker such as this cannot
-reach them, because Cloudflare provides additional infrastructure that
-supports them. E is run by NASA, F by ISC.</p>
+<p class="dim">${EF}</p>
 
 <h2>Recent problems</h2>
 ${problems}
 
 <footer>
 <p>The root zone is published by IANA; this is not an IANA or ICANN
-service. Source, design, and where to report problems or suggestions:
-<a href="https://github.com/strandkip/rootchanges">github.com/strandkip/rootchanges</a>.</p>
+service. Source and design:
+<a href="${REPO}">github.com/strandkip/rootchanges</a>. Problems or
+suggestions: <a href="${REPO}/issues">an issue</a>${contact === "" ? "" :
+	    `, or e-mail <a href="mailto:${esc(contact)}">${esc(contact)}</a>`}.
+For robots, the same as text: <a href="/llms.txt">llms.txt</a>.</p>
 </footer>
 </body>
 </html>

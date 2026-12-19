@@ -21,11 +21,12 @@
 
 /*
  * The Worker: a cron trigger polls every fifteen minutes; the front
- * page and the archive's files are served from fetch().
+ * page, its text form for robots, and the archive's files are served
+ * from fetch().
  */
 
 import { workersNet } from "./net.ts";
-import { CSP, frontPage } from "./page.ts";
+import { CSP, frontPage, textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
 import { CloudStore } from "./store.ts";
@@ -56,14 +57,16 @@ export default {
 			    headers: { allow: "GET, HEAD" } });
 		const url = new URL(req.url);
 		const store = new CloudStore(env.DB, env.ARCHIVE);
-		if (url.pathname === "/") {
+		if (url.pathname === "/" || url.pathname === "/llms.txt") {
 			const [revisions, problems, hist, count] = await Promise.all([
 				store.revisions(50), store.problems(10), store.history(),
 				store.count(),
 			]);
-			const h = headers("text/html; charset=utf-8");
+			const text = url.pathname === "/llms.txt";
+			const h = headers(text ? "text/plain; charset=utf-8" :
+			    "text/html; charset=utf-8");
 			h.set("cache-control", "max-age=60");
-			return new Response(req.method === "HEAD" ? null : frontPage({
+			const data = {
 				revisions: revisions.map((r) => ({ serial: r.serial,
 				    kind: r.kind, source: r.source, fetchedAt: r.fetched_at,
 				    size: r.size, verified: r.verified === 1,
@@ -73,7 +76,10 @@ export default {
 				servers: SERVERS.map((server) => ({ server,
 				    h: hist.get(server.address) })),
 				problems, now: Date.now(),
-			}), { headers: h });
+			};
+			return new Response(req.method === "HEAD" ? null : text ?
+			    textPage(data) : frontPage(data),
+			    { headers: h });
 		}
 		const m = OBJECT.exec(url.pathname);
 		if (m !== null) {
