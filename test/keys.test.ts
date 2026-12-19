@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyChart, keyPoints, keySentence, keySpans, keyText }
     from "../src/keys.ts";
-import { keysTextPage } from "../src/page.ts";
+import { keysPage, keysTextPage } from "../src/page.ts";
 import { type ApexKey, apexKeys } from "../src/stats.ts";
 import { svg, timeFrame } from "../src/chart.ts";
 import { parseZone } from "../src/zone.ts";
@@ -170,6 +170,14 @@ test("The text page lists every run", () => {
 	assert.match(t, /\n\| KSK 20326 \(RSASHA256, 2048 bits\) \| revoked \| 2026-10-13 \| 2026101300 \| 2026-10-13 \| 2026101300 \|\n/);
 	assert.match(t, /\nIn 2026101400, the root's DNSKEY RRset holds 2 keys: KSK 38696 .*\.\n$/);
 	assert.match(keysTextPage([]), /\|\n\nNothing worked out yet\.\n$/);
+	const h = keysPage(ROLL);
+	assert.match(h, /<h1>The root's own keys<\/h1>/);
+	assert.match(h, /<tr><td>KSK 20326 \(RSASHA256, 2048 bits\)<\/td><td>revoked<\/td><td>2026-10-13<\/td><td class="num"><a href="\/2026101300">2026101300<\/a><\/td>/);
+	assert.match(h, /<p>In 2026101400, the root's DNSKEY RRset holds 2 keys: KSK 38696 /);
+	assert.ok(h.indexOf("2026-10-13") < h.lastIndexOf("2026-10-14"),
+	    "oldest first");
+	assert.match(keysPage([]), /<p>Nothing worked out yet\.<\/p>\n<footer>/);
+	assert.equal(keysPage([]).split("Nothing worked out yet").length, 2);
 });
 
 test("Text in a chart's markup is escaped", () => {

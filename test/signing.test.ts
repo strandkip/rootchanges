@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mixChart, mixRows, mixText, percent, seen, shareChart, shareText,
     signPoints, signSentence, slotOf } from "../src/signing.ts";
-import { frontPage, signTextPage, textPage } from "../src/page.ts";
+import { frontPage, signPage, signTextPage, textPage } from "../src/page.ts";
 import { coverage } from "../src/coverage.ts";
 
 const row = (serial: number, signed: number, algorithms: object | string,
@@ -144,6 +144,12 @@ test("The table has a column for every algorithm and digest type seen", () => {
 	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n$/);
 	const none = signTextPage([]);
 	assert.match(none, /\n\| Day \| Serial \| TLDs \| With a DS \|\n\| --- \| --- \| --- \| --- \|\n\nNothing worked out yet\.\n$/);
+	const h = signPage(signPoints([row(2026121800, 3, { 8: 2, 12: 1 }),
+	    row(2026121900, 3, { 8: 1, 13: 2 }, { 2: 3, 1: 1 })]));
+	assert.match(h, /<th>ECC-GOST \(12\)<\/th>/);
+	assert.match(h, /<p>Newest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.<\/p>/);
+	assert.ok(h.indexOf("2026-12-19") < h.indexOf("2026-12-18"),
+	    "newest first");
 });
 
 test("The newest mixes are tables, on the page and for robots", () => {

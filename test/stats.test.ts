@@ -28,7 +28,7 @@ import { apexKeys, kindOf, rsaBits, zoneStats } from "../src/stats.ts";
 import { keyTag } from "../src/dnssec.ts";
 import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
 import { MAX_STEPS, frame, niceStep, thin } from "../src/chart.ts";
-import { sizeSentence, sizeTextPage } from "../src/page.ts";
+import { sizePage, sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 
 test("Types of TLD, as IANA has them", () => {
@@ -95,6 +95,13 @@ test("Each day shows its last revision; serials that are not dates are left out"
 	    "1,000 gTLDs and 1 special use; 150 are IDNs.");
 	assert.equal(sizeSentence([]), "Nothing worked out yet.");
 	assert.match(sizeTextPage(p), /\n\| 2026-12-19 \| 2026121901 \| 1004 \| 3 \| 1000 \| 1 \| 0 \| 150 \|\n/);
+	const html = sizePage(p);
+	assert.match(html, /<tr><td>2026-12-19<\/td><td class="num"><a href="\/2026121901">2026121901<\/a><\/td><td class="num">1,004<\/td>/);
+	assert.ok(html.indexOf("2026-12-21") < html.indexOf("2026-12-19"),
+	    "newest first");
+	assert.match(html, /<link rel="alternate" type="text\/plain" href="\/size.txt">/);
+	assert.match(html, /<meta http-equiv="refresh" content="60">/);
+	assert.doesNotMatch(html, /<script/);
 	const [a, b, c] = sizePoints([row(2008010100, 240, 20, 1, 11, 11),
 	    row(2008010200, 0, 0, 0, 0, 0), row(2008010300, 2, 0, 0, 0, 1)]);
 	assert.equal(sizeText(a), "272 TLDs: 240 ccTLDs, 20 gTLDs, 1 special " +

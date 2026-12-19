@@ -186,3 +186,10 @@ test("The front page, coverage and sources reload each minute", () => {
 	assert.match(coveragePage(coverage([], 0)), refresh);
 	assert.match(sourcesPage([]), refresh);
 });
+
+test("The front page links the tables' pages, not their text", () => {
+	for (const p of ["/size", "/dnssec", "/keys"]) {
+		assert.match(page, new RegExp(`<a href="${p}">`));
+		assert.doesNotMatch(page, new RegExp(`<a href="${p}\\.txt">`));
+	}
+});
