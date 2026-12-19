@@ -188,5 +188,15 @@ test("Text in a chart's markup is escaped", () => {
 test("The keys chart shows days with no revision as gaps", () => {
 	const c = keyChart(keyPoints([row(2026101000, [key(1, false, "z")]),
 	    row(2026101200, [key(1, false, "z")])]));
-	assert.match(c, /class="gap"><title>No revision held for 2026-10-11<\/title>/);
+	assert.match(c, /class="gap"><title>No DNSSEC held for 2026-10-11<\/title>/);
+});
+
+test("The keys chart starts at the first signed root; unsigned days are gaps", () => {
+	const c = keyChart(keyPoints([row(2026100800, []), row(2026100900, []),
+	    row(2026101000, [key(1, false, "z")]), row(2026101100, []),
+	    row(2026101200, [key(1, false, "z")])]));
+	assert.match(c, /2026-10-10 to 2026-10-12/);
+	assert.match(c, /class="gap"><title>No DNSSEC held for 2026-10-11<\/title>/);
+	assert.doesNotMatch(c, /2026-10-0[89]/);
+	assert.equal(keyChart(keyPoints([row(2026100800, [])])), "");
 });
