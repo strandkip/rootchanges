@@ -92,7 +92,8 @@ export function sizeChart(all: SizePoint[]): string {
 	const pts = thin(all);
 	const last = pts[pts.length - 1];
 	const f = frame(pts[0].day, last.day,
-	    Math.max(...pts.map((p) => p.total)));
+	    Math.max(...pts.map((p) => p.total)), 180, false,
+	    all.map((p) => p.day));
 	const { x, y } = f;
 	/* Each type's band, from the stack below it to its own top. */
 	const below = pts.map(() => 0);

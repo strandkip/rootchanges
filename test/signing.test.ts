@@ -223,3 +223,32 @@ test("A thinned chart still breaks its lines at each gap", () => {
 	assert.equal(shareChart(signPoints(rows)).split('class="gap"').length - 1,
 	    2);
 });
+
+test("A lone day before a gap keeps a pixel, and gaps keep the gridlines",
+    () => {
+	/*
+	 * 2,000 days from 2020, a third of a pixel each, with ten missing
+	 * after the thousandth: too short to break the axis for, so the
+	 * day before them keeps a whole pixel.
+	 */
+	const rows = [];
+	for (let i = 0; i < 2000; i++)
+		if (i < 1000 || i >= 1010)
+			rows.push(row(Number(new Date(Date.UTC(2020, 0, 1) + i *
+			    86400000).toISOString().slice(0, 10).replaceAll("-", "")) *
+			    100, 2, { 8: 2 }));
+	const pts = signPoints(rows);
+	const c = shareChart(pts);
+	const line = /<path d="([^"]*)" class="line s1"\/>/.exec(c)![1];
+	const rect = /<g class="gap"><title>[^<]*<\/title><rect x="([0-9.]+)"/.exec(c)!;
+	/* Day 999 starts at 343.7; the line stops, and the gap starts, at 344.7. */
+	assert.equal(rect[1], "344.7");
+	assert.match(line, /H344\.7M/);
+	assert.doesNotMatch(c, /class="brk"/);
+	for (const chart of [c, mixChart(pts, "algorithms")]) {
+		const gap = /<g class="gap">.*?<\/g>/.exec(chart)![0];
+		assert.equal([...gap.matchAll(/class="grid"/g)].length,
+		    [...chart.matchAll(/<line x1="44" x2="644" [^>]*class="grid"/g)]
+		    .length);
+	}
+});

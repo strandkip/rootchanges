@@ -27,7 +27,7 @@ import { dayOf } from "../src/coverage.ts";
 import { apexKeys, kindOf, rsaBits, zoneStats } from "../src/stats.ts";
 import { keyTag } from "../src/dnssec.ts";
 import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
-import { MAX_STEPS, frame, niceStep, thin } from "../src/chart.ts";
+import { MAX_STEPS, frame, gapSpan, niceStep, pickBreak, thin } from "../src/chart.ts";
 import { sizePage, sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 
@@ -191,7 +191,7 @@ test("Days with no revision show as gaps, not as the day before", () => {
 	const gapped = sizeChart(sizePoints([row(2026121000, 248),
 	    row(2026121100, 249), row(2026121500, 250), row(2026121700, 251),
 	    row(2026121800, 252)]));
-	const blanks = [...gapped.matchAll(/<rect x="[0-9.]+" y="8" width="[0-9.]+" height="180" class="gap"><title>([^<]*)<\/title>/g)]
+	const blanks = [...gapped.matchAll(/<g class="gap"><title>([^<]*)<\/title><rect x="[0-9.]+" y="8" width="[0-9.]+" height="180"\/>/g)]
 	    .map((m) => m[1]);
 	assert.deepEqual(blanks, ["No revision held from 2026-12-12 to " +
 	    "2026-12-14", "No revision held for 2026-12-16"]);
@@ -211,7 +211,25 @@ test("Days with no revision show as gaps, not as the day before", () => {
 	const days600 = daily.slice(0, 600);
 	days600.splice(300, 1);
 	assert.match(sizeChart(sizePoints(days600)),
-	    /<rect x="[0-9.]+" y="8" width="1" height="180" class="gap">/);
+	    /<g class="gap"><title>[^<]*<\/title><rect x="[0-9.]+" y="8" width="1" height="180"\/>/);
+});
+
+test("A lone day among gaps, or the newest, shows at least a pixel wide",
+    () => {
+	const c = sizeChart(sizePoints([row(2000010100, 248),
+	    row(2013060100, 249), row(2026121900, 250)]));
+	const g = [...c.matchAll(/<rect x="([0-9.]+)" y="8" width="([0-9.]+)" height="180"\/>/g)]
+	    .map((m) => [Number(m[1]), +(Number(m[1]) + Number(m[2])).toFixed(1)]);
+	assert.equal(g.length, 2);
+	/* The first day, the lone one in 2013 and the newest each keep a pixel. */
+	assert.ok(g[0][0] >= 45, `first ${g[0]}`);
+	assert.ok(g[1][0] - g[0][1] >= 1, `lone ${g}`);
+	assert.equal(g[1][1], 643);
+	assert.match(c, /L643,[0-9.]+L644,/);
+	/* The gridlines carry on across each gap. */
+	const gap = /<g class="gap">.*?<\/g>/.exec(c)![0];
+	assert.equal([...gap.matchAll(/class="grid"/g)].length,
+	    [...c.matchAll(/<line x1="44" x2="644" [^>]*class="grid"/g)].length);
 });
 
 /* The root's keys on 19 December 2026, as the root servers had them. */
@@ -266,4 +284,66 @@ test("An RSA modulus's length in bits", () => {
 	assert.equal(rsaBits(new Uint8Array([3, 1, 0, 1])), null, "no modulus");
 	assert.equal(rsaBits(new Uint8Array([0, 0, 0, 1])), null);
 	assert.equal(rsaBits(new Uint8Array([])), null);
+});
+
+test("The longest gap, if long enough, breaks the time axis", () => {
+	assert.equal(pickBreak([]), null);
+	assert.equal(pickBreak([100]), null);
+	/* 29 days missing in 60: too short. 30 in 400: too small a share. */
+	assert.equal(pickBreak([0, 30, 59]), null);
+	assert.equal(pickBreak([0, ...Array.from({ length: 369 }, (_, i) =>
+	    31 + i)]), null);
+	assert.deepEqual(pickBreak([0, 31, 299]), { from: 32, next: 299 });
+	assert.deepEqual(pickBreak([0, 1, 41, 70, 300]), { from: 71, next: 300 });
+	/* 1999 to 2004, then 2022 on: the gap gets 12 pixels, the rest 588. */
+	const rows = [row(1999053100, 243), row(2004063000, 250),
+	    row(2022010100, 1500), row(2026121900, 1435)];
+	const c = sizeChart(sizePoints(rows));
+	const brk = /<g class="gap"><title>No revision held from 2004-07-01 to 2021-12-31<\/title><rect x="([0-9.]+)" y="8" width="([0-9.]+)"/.exec(c)!;
+	assert.ok(brk, "the break is a gap");
+	/* Twelve, less the pixel each neighbouring day keeps. */
+	assert.ok(Number(brk[2]) > 10 && Number(brk[2]) <= 12, brk[2]);
+	assert.match(c, /class="brk"\/>/);
+	assert.equal([...c.matchAll(/class="brk"/g)].length, 1);
+	/* No year inside it, though there are years either side. */
+	for (let yr = 2005; yr <= 2021; yr++)
+		assert.doesNotMatch(c, new RegExp(`>${yr}</text>`));
+	assert.match(c, />2003<\/text>/);
+	assert.match(c, />2023<\/text>/);
+	/* 1999-2004 is five years of the eleven held: over 40% of the room. */
+	assert.ok(Number(brk[1]) > 44 + 0.4 * 588, `${brk[1]}`);
+});
+
+test("Years inside the break do not thin out the years outside it", () => {
+	/*
+	 * 2010 to mid-2019 is nine new years; the break, a year from July
+	 * 2014, holds one of them. Eight left, every one labelled.
+	 */
+	const rows = [];
+	for (let d = Date.UTC(2010, 0, 1); d <= Date.UTC(2019, 5, 1);
+	    d += 86400000)
+		if (d < Date.UTC(2014, 6, 1) || d >= Date.UTC(2015, 5, 26))
+			rows.push(row(Number(new Date(d).toISOString().slice(0, 10)
+			    .replaceAll("-", "")) * 100, 248));
+	const c = sizeChart(sizePoints(rows));
+	assert.match(c, /class="brk"/);
+	assert.match(c, />2013<\/text>/);
+	assert.doesNotMatch(c, />2015<\/text>/);
+});
+
+test("A lone day just after the break keeps a pixel", () => {
+	/* 0..99 held, the break to 1500, held alone, then 1600..6000. */
+	const held = [];
+	for (let d = 0; d <= 99; d++)
+		held.push(d);
+	held.push(1500);
+	for (let d = 1600; d <= 6000; d++)
+		held.push(d);
+	const f = frame(0, 6000, 0, 180, false, held);
+	assert.notEqual(f.brk, null);
+	assert.equal(f.brk?.next, 1500);
+	const before = gapSpan(f, 99, 1500), after = gapSpan(f, 1500, 1600);
+	assert.ok(before !== null && after !== null);
+	assert.ok(after[0] - before[1] >= 1,
+	    `day 1500 has ${after[0] - before[1]}px`);
 });
