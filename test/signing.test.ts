@@ -23,9 +23,10 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mixChart, mixText, percent, seen, shareChart, shareText,
+import { mixChart, mixRows, mixText, percent, seen, shareChart, shareText,
     signPoints, signSentence, slotOf } from "../src/signing.ts";
-import { signTextPage } from "../src/page.ts";
+import { frontPage, signTextPage, textPage } from "../src/page.ts";
+import { coverage } from "../src/coverage.ts";
 
 const row = (serial: number, signed: number, algorithms: object | string,
     digests: object | string = { 2: signed }, tlds = 1435) => ({
@@ -75,9 +76,12 @@ test("The numbers as words", () => {
 	    "RSASHA256 1,034, ECDSAP256SHA256 320, ED25519 16");
 	assert.equal(mixText(p, "digests"), "SHA-256 1,360, SHA-1 12, SHA-384 3");
 	assert.equal(signSentence([p]), "In 2026121900, 1,370 of 1,435 TLDs " +
-	    "have a DS (95.5%). TLDs with a DS of each algorithm: RSASHA256 " +
-	    "1,034, ECDSAP256SHA256 320, ED25519 16; of each digest type: " +
-	    "SHA-256 1,360, SHA-1 12, SHA-384 3.");
+	    "have a DS (95.5%).");
+	assert.deepEqual(mixRows(p, "algorithms"), [
+		{ number: 8, name: "RSASHA256", tlds: 1034, share: "75.5%" },
+		{ number: 13, name: "ECDSAP256SHA256", tlds: 320, share: "23.4%" },
+		{ number: 15, name: "ED25519", tlds: 16, share: "1.2%" },
+	]);
 	assert.equal(signSentence([]), "Nothing worked out yet.");
 	const [one] = signPoints([row(1999010100, 1, { 5: 1, 3: 1 }, {}, 250)]);
 	assert.equal(shareText(one), "1 of 250 TLDs has a DS (0.4%)");
@@ -140,4 +144,23 @@ test("The table has a column for every algorithm and digest type seen", () => {
 	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n$/);
 	const none = signTextPage([]);
 	assert.match(none, /\n\| Day \| Serial \| TLDs \| With a DS \|\n\| --- \| --- \| --- \| --- \|\n\nNothing worked out yet\.\n$/);
+});
+
+test("The newest mixes are tables, on the page and for robots", () => {
+	const pts = signPoints([row(2026121900, 3, { 8: 2, 13: 1, 15: 1 },
+	    { 2: 3 })]);
+	const d = { revisions: [], count: 0, servers: [], problems: [],
+	    changes: new Map(), coverage: coverage([], 0), size: [],
+	    signing: pts, keys: [], now: 0 };
+	const html = frontPage(d);
+	assert.match(html, /<h3>Algorithms<\/h3>\n<table class="mix">\n<tr><th>Algorithm<\/th><th class="num">Number<\/th><th class="num">TLDs with a DS<\/th><th class="num">Share<\/th><\/tr>\n<tr><td>RSASHA256<\/td><td class="num">8<\/td><td class="num">2<\/td><td class="num">66.7%<\/td><\/tr>\n<tr><td>ECDSAP256SHA256<\/td>/);
+	assert.match(html, /<h3>Digest types<\/h3>\n<table class="mix">\n<tr><th>Digest type<\/th>.*\n<tr><td>SHA-256<\/td><td class="num">2<\/td><td class="num">3<\/td><td class="num">100\.0%<\/td><\/tr>\n<\/table>/);
+	const text = textPage(d);
+	assert.match(text, /\n## DNSSEC\n\nIn 2026121900, 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n\n\| Algorithm \| Number \| TLDs with a DS \| Share \|\n\| --- \| --- \| --- \| --- \|\n\| RSASHA256 \| 8 \| 2 \| 66\.7% \|\n/);
+	assert.match(text, /\| Digest type \| Number \| TLDs with a DS \| Share \|\n\| --- \| --- \| --- \| --- \|\n\| SHA-256 \| 2 \| 3 \| 100\.0% \|\n\n/);
+	const none = signPoints([row(2026121900, 0, {}, {})]);
+	assert.match(frontPage({ ...d, signing: none }),
+	    /<tr><td>None<\/td><td><\/td><td><\/td><td><\/td><\/tr>/);
+	assert.match(textPage({ ...d, signing: none }), /\| none \| {2}\| {2}\| {2}\|/);
+	assert.doesNotMatch(frontPage({ ...d, signing: [] }), /class="mix"/);
 });

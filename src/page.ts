@@ -30,8 +30,8 @@ import { type Coverage, coverageText, isoDay, runText, strip, STRIP_STYLE }
     from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
-import { mixChart, mixName, type SignPoint, seen, shareChart, shareText,
-    signSentence } from "./signing.ts";
+import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
+    shareText, signSentence, type Which } from "./signing.ts";
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
@@ -109,6 +109,8 @@ table { border-collapse: collapse; width: 100%; font-size: 0.9rem; }
 th, td { text-align: left; padding: 0.3rem 0.6rem 0.3rem 0;
   border-bottom: 1px solid var(--line); vertical-align: top; }
 td.num { font-variant-numeric: tabular-nums; }
+table.mix { width: auto; margin-bottom: 0.5rem; }
+table.mix .num { text-align: right; padding-left: 1.2rem; }
 .bad { color: var(--bad); }
 .dim { color: var(--dim); }
 summary { cursor: pointer; margin: 1rem 0 0.5rem; }
@@ -160,6 +162,36 @@ function mdRow(cells: string[]): string {
 	    .join(" | ") + " |";
 }
 
+const MIX_HEAD = (which: Which) => [which === "algorithms" ? "Algorithm" :
+    "Digest type", "Number", "TLDs with a DS", "Share"];
+
+/* The newest revision's mix as a Markdown table and a blank line. */
+function mixMarkdown(points: SignPoint[], which: Which): string[] {
+	const p = points[points.length - 1];
+	if (p === undefined)
+		return [];
+	const rows = mixRows(p, which);
+	return [mdRow(MIX_HEAD(which)), mdRow(["---", "---", "---", "---"]),
+	    ...(rows.length === 0 ? [mdRow(["none", "", "", ""])] :
+	    rows.map((r) => mdRow([r.name, String(r.number), String(r.tlds),
+	    r.share]))), ""];
+}
+
+/* And as HTML. */
+function mixTable(points: SignPoint[], which: Which): string {
+	const p = points[points.length - 1];
+	if (p === undefined)
+		return "";
+	const rows = mixRows(p, which);
+	return `<table class="mix">\n<tr>${MIX_HEAD(which).map((h, i) =>
+	    `<th${i > 0 ? ' class="num"' : ""}>${h}</th>`).join("")}</tr>\n` +
+	    (rows.length === 0 ? "<tr><td>None</td><td></td><td></td><td></td>" +
+	    "</tr>\n" : rows.map((r) => `<tr><td>${esc(r.name)}</td>` +
+	    `<td class="num">${r.number}</td><td class="num">` +
+	    `${thousands(r.tlds)}</td><td class="num">${r.share}</td></tr>\n`)
+	    .join("")) + "</table>";
+}
+
 /* The front page as Markdown text, for /llms.txt. */
 export function textPage(d: PageData, contact = CONTACT): string {
 	const l: string[] = ["# rootchanges", "",
@@ -198,6 +230,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "the wire.", "", "## Size of the root", "", sizeSentence(d.size),
 	    "", `Day by day, as text: ${SITE}/size.txt`, "",
 	    "## DNSSEC", "", signSentence(d.signing), "",
+	    ...mixMarkdown(d.signing, "algorithms"),
+	    ...mixMarkdown(d.signing, "digests"),
 	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
 	    "## The root's keys", "", keySentence(d.keys), "",
 	    `Every key, as text: ${SITE}/keys.txt`, "",
@@ -298,11 +332,14 @@ numbers.</p>
 day</a>.</p>
 ${shareChart(d.signing)}
 <p class="dim">Above, the share of TLDs with a DS. Below, how many have
-a DS of each algorithm, then of each digest type; a TLD rolling from one
-to another counts under both.</p>
+a DS of each algorithm, then of each digest type, in the newest revision
+and over time; a TLD rolling from one to another counts under both, so
+the shares can add up to more than 100%.</p>
 <h3>Algorithms</h3>
+${mixTable(d.signing, "algorithms")}
 ${mixChart(d.signing, "algorithms")}
 <h3>Digest types</h3>
+${mixTable(d.signing, "digests")}
 ${mixChart(d.signing, "digests")}
 
 <h2>The root's keys</h2>
