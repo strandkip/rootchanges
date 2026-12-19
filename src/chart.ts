@@ -1,0 +1,198 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/*
+ * What the charts share: a plot of days against a count or a share,
+ * with gridlines, a time axis, names at the right pushed apart to be
+ * legible, and a transparent column per step whose title says what it
+ * holds, for hover. All SVG, no JavaScript; the colours are the
+ * categorical slots s1 to s8 in the page's stylesheet.
+ */
+
+import { isoDay } from "./coverage.ts";
+import { thousands } from "./summary.ts";
+
+export const LEFT = 44, PLOT = 600, RIGHT = 172, TOP = 8, BOTTOM = 20;
+const DAY_MS = 86400000;
+
+/* A round step for about n gridlines up to max. */
+export function niceStep(max: number, n = 4): number {
+	const raw = Math.max(max, 1) / n;
+	const p = 10 ** Math.floor(Math.log10(raw));
+	for (const m of [1, 2, 2.5, 5, 10])
+		if (m * p >= raw)
+			return m * p;
+	return 10 * p;
+}
+
+export interface Frame {
+	first: number;		/* the first day */
+	end: number;		/* the day after the last */
+	ymax: number;
+	height: number;
+	x: (day: number) => number;
+	y: (v: number) => number;
+	out: string[];
+}
+
+/*
+ * The frame for days first to last, with gridlines up to top: counts by
+ * default, or percentages from 0 to 100.
+ */
+export function frame(first: number, last: number, top: number,
+    height = 180, percent = false): Frame {
+	const end = last + 1;
+	const step = percent ? 25 : niceStep(top);
+	const ymax = percent ? 100 : Math.ceil(top / step) * step || step;
+	const x = (d: number) => +(LEFT + (d - first) / (end - first) * PLOT)
+	    .toFixed(1);
+	const y = (v: number) => +(TOP + height - v / ymax * height).toFixed(1);
+	const out: string[] = [];
+	for (let v = 0; v <= ymax; v += step) {
+		out.push(`<line x1="${LEFT}" x2="${LEFT + PLOT}" y1="${y(v)}" ` +
+		    `y2="${y(v)}" class="grid"/>`);
+		out.push(`<text x="${LEFT - 4}" y="${y(v) + 3}" class="tick" ` +
+		    `text-anchor="end">${thousands(v)}${percent ? "%" : ""}</text>`);
+	}
+	/* The axis: first and last day, and each new year between. */
+	const ticks = new Map<number, string>([[first, isoDay(first)]]);
+	const y0 = new Date(first * DAY_MS).getUTCFullYear();
+	const y1 = new Date(last * DAY_MS).getUTCFullYear();
+	const every = Math.max(1, Math.ceil((y1 - y0) / 8));
+	for (let yr = y0 + 1; yr <= y1; yr++)
+		if ((yr - y0) % every === 0)
+			ticks.set(Date.UTC(yr, 0, 1) / DAY_MS, String(yr));
+	if (last !== first)
+		ticks.set(last, isoDay(last));
+	/* The ends first; a year whose label would touch another is left out. */
+	const order = [...ticks.keys()].sort((a, b) =>
+	    Number(b === first || b === last) - Number(a === first || a === last) ||
+	    a - b);
+	const placed: [number, number][] = [];
+	for (const d of order) {
+		const label = ticks.get(d)!;
+		/* The last day's label ends where its step does. */
+		const tx = d === last && d !== first ? x(end) : x(d);
+		const w = label.length * 6;
+		const anchor = d === first ? "start" : d === last ? "end" :
+		    "middle";
+		const from = anchor === "start" ? tx : anchor === "end" ? tx - w :
+		    tx - w / 2;
+		if (placed.some(([a, b]) => from < b + 6 && from + w > a - 6))
+			continue;
+		placed.push([from, from + w]);
+		out.push(`<text x="${tx}" y="${TOP + height + 14}" class="tick" ` +
+		    `text-anchor="${anchor}">${label}</text>`);
+	}
+	return { first, end, ymax, height, x, y, out };
+}
+
+export interface Name {
+	want: number;		/* where the label would go, ideally */
+	slot: string;		/* its colour: s1 to s8, or other */
+	text: string;
+}
+
+/*
+ * Names at the right, each with a swatch of its colour, as near as can
+ * be to where each wants to be but never closer than 13 units, and all
+ * inside the plot.
+ */
+export function names(f: Frame, list: Name[]): void {
+	const sorted = list.slice().sort((a, b) => b.want - a.want);
+	const ly = sorted.map((n) => n.want);
+	for (let i = 1; i < ly.length; i++)
+		ly[i] = Math.min(ly[i], ly[i - 1] - 13);
+	for (let i = ly.length - 1; i >= 0; i--)
+		ly[i] = Math.max(ly[i], TOP + 9 + (ly.length - 1 - i) * 13);
+	const lx = LEFT + PLOT + 6;
+	sorted.forEach((n, i) => {
+		f.out.push(`<rect x="${lx}" y="${ly[i] - 8}" width="8" height="8" ` +
+		    `rx="2" class="${n.slot}"/><text x="${lx + 12}" y="${ly[i]}" ` +
+		    `class="name">${n.text}</text>`);
+	});
+}
+
+/* One transparent column per step, from its day to the next. */
+export function hits(f: Frame, days: number[], title: (i: number) => string):
+    void {
+	days.forEach((d, i) => {
+		const x0 = f.x(d), x1 = f.x(days[i + 1] ?? f.end);
+		f.out.push(`<rect x="${x0}" y="${TOP}" width="${+(x1 - x0)
+		    .toFixed(1)}" height="${f.height}" class="hit"><title>` +
+		    `${title(i)}</title></rect>`);
+	});
+}
+
+/* The finished SVG. The label must hold no markup or quotes. */
+export function svg(f: Frame, cls: string, label: string): string {
+	const width = LEFT + PLOT + RIGHT, height = TOP + f.height + BOTTOM;
+	return `<svg class="chart ${cls}" viewBox="0 0 ${width} ${height}" ` +
+	    `width="${width}" height="${height}" role="img" ` +
+	    `aria-label="${label}" xmlns="http://www.w3.org/2000/svg">\n` +
+	    `${f.out.join("\n")}\n</svg>`;
+}
+
+/* "2026-12-19" or "2026-12-18 to 2026-12-19" */
+export function span(f: Frame): string {
+	return f.end - 1 === f.first ? isoDay(f.first) :
+	    `${isoDay(f.first)} to ${isoDay(f.end - 1)}`;
+}
+
+/* At most this many steps are drawn; more are thinned evenly. */
+export const MAX_STEPS = 620;
+
+export function thin<T>(points: T[], max = MAX_STEPS): T[] {
+	if (points.length <= max)
+		return points;
+	const out: T[] = [];
+	for (let i = 0; i < max - 1; i++)
+		out.push(points[Math.floor(i * (points.length - 1) / (max - 1))]);
+	out.push(points[points.length - 1]);
+	return out;
+}
+
+/* The style the charts need, for the page's stylesheet. */
+export const CHART_STYLE = `
+svg.chart { max-width: 100%; height: auto; display: block; }
+svg.chart .tick, svg.chart .name { font: 10px system-ui, sans-serif;
+  fill: var(--dim); }
+svg.chart .name { fill: var(--fg); }
+svg.chart .grid { stroke: var(--line); stroke-width: 1; }
+svg.chart .s1 { fill: var(--s1); } svg.chart .s2 { fill: var(--s2); }
+svg.chart .s3 { fill: var(--s3); } svg.chart .s4 { fill: var(--s4); }
+svg.chart .s5 { fill: var(--s5); } svg.chart .s6 { fill: var(--s6); }
+svg.chart .s7 { fill: var(--s7); } svg.chart .s8 { fill: var(--s8); }
+svg.chart .other { fill: var(--dim); }
+svg.chart path.area { fill-opacity: 0.2; }
+svg.chart path.line { fill: none; stroke-width: 2; stroke-linejoin: round; }
+svg.chart path.line.s1 { stroke: var(--s1); }
+svg.chart path.line.s2 { stroke: var(--s2); }
+svg.chart path.line.s3 { stroke: var(--s3); }
+svg.chart path.line.s4 { stroke: var(--s4); }
+svg.chart path.line.s5 { stroke: var(--s5); }
+svg.chart path.line.s6 { stroke: var(--s6); }
+svg.chart path.line.s7 { stroke: var(--s7); }
+svg.chart path.line.s8 { stroke: var(--s8); }
+svg.chart path.line.other { stroke: var(--dim); }
+svg.chart .hit { fill: transparent; }
+svg.chart .hit:hover { fill: var(--fg); fill-opacity: 0.08; }
+`;

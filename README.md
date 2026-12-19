@@ -47,7 +47,9 @@ The Atom feed `/feed` has every revision's summary, and
 archive holds a revision for, from the earliest to today, and lists
 every gap; `/coverage.txt` is the same as text. The front page also
 charts how many TLDs the root has held, by IANA's types, and `/size.txt` gives
-the numbers day by day.
+the numbers day by day; then DNSSEC: the share of TLDs with a DS, and
+how many have a DS of each algorithm and digest type, with the
+numbers at `/dnssec.txt`.
 
 What comes next, in order: pictures; back-filling from older archives;
 webhooks; an MCP interface. The design and its reasons are in

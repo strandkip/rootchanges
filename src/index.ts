@@ -31,7 +31,8 @@ import { derive } from "./derive.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
 import { coverage } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
-import { coveragePage, coverageTextPage, CSP, frontPage, sizeTextPage, type RevisionData,
+import { signPoints } from "./signing.ts";
+import { coveragePage, coverageTextPage, CSP, frontPage, signTextPage, sizeTextPage, type RevisionData,
     revisionPage, revisionText, textPage } from "./page.ts";
 import { poll } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
@@ -82,10 +83,10 @@ export default {
 		const url = new URL(req.url);
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		if (url.pathname === "/" || url.pathname === "/llms.txt") {
-			const [revisions, problems, hist, count, held, sizes] =
+			const [revisions, problems, hist, count, held, stats] =
 			    await Promise.all([store.revisions(50), store.problems(10),
 			    store.history(), store.count(), store.held(),
-			    store.sizes()]);
+			    store.statRows()]);
 			const changes = await store.changesFor([...new Set(
 			    revisions.map((r) => r.serial))]);
 			const text = url.pathname === "/llms.txt";
@@ -98,7 +99,7 @@ export default {
 				servers: SERVERS.map((server) => ({ server,
 				    h: hist.get(server.address) })),
 				problems, changes, coverage: coverage(held, Date.now()),
-				size: sizePoints(sizes),
+				size: sizePoints(stats), signing: signPoints(stats),
 				now: Date.now(),
 			};
 			return new Response(req.method === "HEAD" ? null : text ?
@@ -154,12 +155,14 @@ export default {
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
 		}
-		if (url.pathname === "/size.txt") {
+		if (url.pathname === "/size.txt" || url.pathname === "/dnssec.txt") {
 			const h = headers("text/plain; charset=utf-8");
 			h.set("cache-control", "max-age=300");
+			const rows = req.method === "HEAD" ? [] : await store.statRows();
 			return new Response(req.method === "HEAD" ? null :
-			    sizeTextPage(sizePoints(await store.sizes())),
-			    { headers: h });
+			    url.pathname === "/size.txt" ?
+			    sizeTextPage(sizePoints(rows)) :
+			    signTextPage(signPoints(rows)), { headers: h });
 		}
 		if (url.pathname === "/feed") {
 			const h = headers("application/atom+xml; charset=utf-8");

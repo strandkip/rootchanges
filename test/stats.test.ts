@@ -25,8 +25,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { dayOf } from "../src/coverage.ts";
 import { kindOf, zoneStats } from "../src/stats.ts";
-import { MAX_STEPS, niceStep, sizeChart, sizePoints, sizeText, thin }
-    from "../src/size.ts";
+import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
+import { MAX_STEPS, niceStep, thin } from "../src/chart.ts";
 import { sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 

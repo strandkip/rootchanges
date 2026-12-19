@@ -65,6 +65,7 @@ const data = {
 	changes: new Map(),
 	coverage: coverage([], 0),
 	size: [],
+	signing: [],
 	now: 0,
 };
 const page = frontPage(data);

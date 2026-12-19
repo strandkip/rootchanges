@@ -114,11 +114,9 @@ test("Revisions worked out before there were numbers are done again",
 	}, 5);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
 	    [2026121902, 2026121903]);
-	assert.deepEqual((await store.sizes()).map((r) => ({ ...r })), [
-		{ serial: 2026121900, cc: 1, generic: 1, special: 0, test: 0,
-		    idn: 1 },
+	assert.deepEqual((await store.statRows()).map((r) => ({ ...r })), [
+		{ serial: 2026121900, tlds: 2, cc: 1, generic: 1, special: 0,
+		    test: 0, idn: 1, signed: 1, algorithms: '{"8":1}',
+		    digests: '{"2":1}' },
 	]);
-	assert.deepEqual({ ...d.db.prepare("SELECT signed, algorithms, " +
-	    "digests FROM stats").get() }, { signed: 1,
-	    algorithms: '{"8":1}', digests: '{"2":1}' });
 });

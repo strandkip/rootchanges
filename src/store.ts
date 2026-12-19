@@ -27,6 +27,7 @@
  */
 
 import type { SizeRow } from "./size.ts";
+import type { SignRow } from "./signing.ts";
 import { type History } from "./servers.ts";
 import { type Held } from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
@@ -348,11 +349,11 @@ export class CloudStore implements Store, DeriveStore {
 		return results;
 	}
 
-	/* The numbers for the size of the root, in serial order. */
-	async sizes(): Promise<SizeRow[]> {
-		const { results } = await this.db.prepare("SELECT serial, cc, " +
-		    "generic, special, test, idn FROM stats ORDER BY serial")
-		    .all<SizeRow>();
+	/* The numbers behind the pictures, in serial order. */
+	async statRows(): Promise<(SizeRow & SignRow)[]> {
+		const { results } = await this.db.prepare("SELECT serial, tlds, " +
+		    "cc, generic, special, test, idn, signed, algorithms, digests " +
+		    "FROM stats ORDER BY serial").all<SizeRow & SignRow>();
 		return results;
 	}
 

@@ -38,7 +38,9 @@ reference: never work in it). Get the DNS exactly right.
   the dates in the serials, and the strip that draws them.
   `src/stats.ts`: the numbers behind the pictures, one row per
   revision in D1's `stats`, worked out with the changes.
-  `src/size.ts`: the chart of the root's size. `src/tlds.ts`: the
+  `src/chart.ts`: what the charts share (frame, axis, names,
+  hover columns, style). `src/size.ts`: the chart of the root's size.
+  `src/signing.ts`: the DNSSEC charts. `src/tlds.ts`: the
   TLD types that the names alone would get wrong, generated from
   IANA's root zone database by `tools/tlds.ts` (`make tlds`); do not
   edit it by hand.
