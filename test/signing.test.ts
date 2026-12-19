@@ -180,3 +180,46 @@ test("The DNSSEC charts show days with no revision as gaps", () => {
 	    mixChart(pts, "digests")])
 		assert.match(c, /class="gap"><title>No revision held from 2026-12-11 to 2026-12-12<\/title>/);
 });
+
+test("Each algorithm's line runs only from its first TLD to its last", () => {
+	const c = mixChart(signPoints([row(2026121000, 0, {}),
+	    row(2026121100, 2, { 8: 2 }), row(2026121200, 3, { 8: 3, 13: 1 }),
+	    row(2026121300, 1, { 13: 1 })]), "algorithms");
+	const d = Object.fromEntries([...c.matchAll(/<path d="([^"]*)" class="line (s[0-9])"><title>([^<]*)</g)]
+	    .map((m) => [m[3], m[1]]));
+	/* Four days over 600 pixels from 44: 150 a day; y runs 168 (0) up. */
+	assert.match(d.RSASHA256, /^M194,[0-9.]+H344V[0-9.]+H494V168$/);
+	assert.match(d.ECDSAP256SHA256, /^M344,[0-9.]+H494V[0-9.]+H644$/);
+	assert.doesNotMatch(c, /M44,168/);
+});
+
+test("A line starts afresh after a gap, not from the gap's edge", () => {
+	const pts = signPoints([row(2026121000, 2, { 8: 2 }),
+	    row(2026121100, 2, { 8: 2 }), row(2026121400, 3, { 8: 3 })]);
+	/*
+	 * Five days, 120 pixels each; the gap is 12 and 13 December. The
+	 * line stops where it begins; the area runs on under the blanking.
+	 */
+	assert.match(mixChart(pts, "algorithms"),
+	    /<path d="M44,[0-9.]+H164V[0-9.]+H284M524,[0-9.]+H644" class="line s1">/);
+	assert.match(shareChart(pts),
+	    /<path d="M44,[0-9.]+H164V[0-9.]+H284M524,[0-9.]+H644" class="line s1"\/>/);
+	assert.match(shareChart(pts), /<path d="M44,[0-9.]+H164V[0-9.]+H524V[0-9.]+H644V108H44Z" class="s1 area"\/>/);
+});
+
+test("A thinned chart still breaks its lines at each gap", () => {
+	const rows = [];
+	for (let d = Date.UTC(2020, 0, 1); d < Date.UTC(2020, 0, 1) + 2000 *
+	    86400000; d += 86400000) {
+		const i = (d - Date.UTC(2020, 0, 1)) / 86400000;
+		if ((i >= 500 && i < 510) || (i >= 1500 && i < 1510))
+			continue;
+		rows.push(row(Number(new Date(d).toISOString().slice(0, 10)
+		    .replaceAll("-", "")) * 100, 2, { 8: 2 }));
+	}
+	const c = mixChart(signPoints(rows), "algorithms");
+	const line = /<path d="([^"]*)" class="line s1">/.exec(c)![1];
+	assert.equal(line.split("M").length - 1, 3);
+	assert.equal(shareChart(signPoints(rows)).split('class="gap"').length - 1,
+	    2);
+});

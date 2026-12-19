@@ -28,7 +28,7 @@
 
 import { algorithmName, digestName } from "./registry.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { esc, frame, gaps, hits, names, span, svg, thin } from "./chart.ts";
+import { esc, frame, type Frame, gaps, hits, names, span, svg, thin } from "./chart.ts";
 import { thousands } from "./summary.ts";
 
 export interface SignRow {
@@ -154,14 +154,45 @@ export function signSentence(points: SignPoint[]): string {
 	    `In ${p.serial}, ${shareText(p)}.`;
 }
 
-/* A step line through the values, each lasting until the next day. */
-function stepLine(xs: number[], ys: number[], end: number): string {
+/*
+ * A step line through the values, each lasting until the next day.
+ * Where breaks[i] is set, a gap comes before point i, and the line
+ * starts afresh there rather than climbing out of the gap's edge, and
+ * the step before it stops where the gap begins, at stops[i].
+ */
+function stepLine(xs: number[], ys: number[], end: number,
+    stops: (number | null)[] = []): string {
 	const d: string[] = [];
 	xs.forEach((x, i) => {
-		d.push(i === 0 ? `M${x},${ys[i]}` : `V${ys[i]}`,
-		    `H${xs[i + 1] ?? end}`);
+		d.push(i === 0 || stops[i] != null ? `M${x},${ys[i]}` :
+		    `V${ys[i]}`, `H${stops[i + 1] ?? xs[i + 1] ?? end}`);
 	});
 	return d.join("");
+}
+
+/*
+ * For each point, where the gap before it begins, if days with no
+ * revision come just before it, enough of them to show: a gap narrower
+ * than a pixel is not drawn, and breaking the line there would only
+ * lose a step's riser.
+ */
+function breaksOf(pts: SignPoint[], all: SignPoint[], f: Frame):
+    (number | null)[] {
+	const missing: { from: number; to: number }[] = [];
+	all.forEach((p, i) => {
+		if (i > 0 && f.x(p.day) - f.x(all[i - 1].day + 1) >= 1)
+			missing.push({ from: all[i - 1].day + 1, to: p.day });
+	});
+	let j = 0;
+	return pts.map((p, i) => {
+		let stop: number | null = null;
+		while (j < missing.length && missing[j].to <= p.day) {
+			if (i > 0 && stop === null && missing[j].to > pts[i - 1].day)
+				stop = f.x(missing[j].from);
+			j++;
+		}
+		return stop;
+	});
 }
 
 /* The share of TLDs with a DS, as a percentage. */
@@ -173,9 +204,11 @@ export function shareChart(all: SignPoint[]): string {
 	const xs = pts.map((p) => f.x(p.day));
 	const ys = pts.map((p) => f.y(p.tlds === 0 ? 0 : 100 * p.signed /
 	    p.tlds));
-	const line = stepLine(xs, ys, f.x(f.end));
-	f.out.push(`<path d="${line}V${f.y(0)}H${xs[0]}Z" class="s1 area"/>`,
-	    `<path d="${line}" class="line s1"/>`);
+	/* The area is one shape, the gaps blanked over it; the line breaks. */
+	const area = stepLine(xs, ys, f.x(f.end));
+	f.out.push(`<path d="${area}V${f.y(0)}H${xs[0]}Z" class="s1 area"/>`,
+	    `<path d="${stepLine(xs, ys, f.x(f.end), breaksOf(pts, all, f))}" ` +
+	    `class="line s1"/>`);
 	hits(f, pts.map((p) => p.day), (i) =>
 	    `${isoDay(pts[i].day)} (${pts[i].serial}): ${shareText(pts[i])}`);
 	gaps(f, all.map((p) => p.day));
@@ -196,10 +229,25 @@ export function mixChart(all: SignPoint[], which: Which): string {
 	const f = frame(pts[0].day, last.day, Math.max(...pts.flatMap((p) =>
 	    Object.values(p[which]))), 160);
 	const xs = pts.map((p) => f.x(p.day));
-	for (const k of keys)
-		f.out.push(`<path d="${stepLine(xs, pts.map((p) =>
-		    f.y(p[which][k] ?? 0)), f.x(f.end))}" class="line ` +
-		    `${slotOf(which, k)}"><title>${esc(mixName(which, k))}</title></path>`);
+	const breaks = breaksOf(pts, all, f);
+	/*
+	 * Each line runs from its first TLD to its last, dropping to the
+	 * axis after it: drawn along zero before and after, every line lay
+	 * on the axis, coloured it, and broke into specks between gaps.
+	 */
+	for (const k of keys) {
+		const vs = pts.map((p) => p[which][k] ?? 0);
+		const fi = vs.findIndex((v) => v > 0);
+		if (fi < 0)
+			continue;
+		const li = vs.length - 1 - [...vs].reverse().findIndex((v) => v > 0);
+		const end = li + 1 < xs.length ? xs[li + 1] : f.x(f.end);
+		f.out.push(`<path d="${stepLine(xs.slice(fi, li + 1),
+		    vs.slice(fi, li + 1).map(f.y), end,
+		    breaks.slice(fi, li + 1))}${li + 1 < xs.length ?
+		    `V${f.y(0)}` : ""}" class="line ${slotOf(which, k)}"><title>` +
+		    `${esc(mixName(which, k))}</title></path>`);
+	}
 	names(f, keys.map((k) => ({ want: f.y(last[which][k] ?? 0) + 4,
 	    slot: slotOf(which, k),
 	    text: `${thousands(last[which][k] ?? 0)} ${mixName(which, k)}` })));
