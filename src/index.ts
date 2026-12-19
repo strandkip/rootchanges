@@ -53,6 +53,14 @@ const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
     "\\.(?:zone|axfr)\\.gz)$");
 
 /* A revision's page, its text, and its full diff. */
+/*
+ * The cron runs every minute and anything it does, a poll, a zone filed
+ * from the inbox, a revision worked out again because an older one
+ * arrived, can change any page, a revision's diff included. So every
+ * page may be kept for a minute and no longer; only the zones are
+ * fixed.
+ */
+const FRESH = "max-age=60";
 const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff)?$/;
 
 /* One TLD's feed: a label as the root zone has them, lower case. */
@@ -99,7 +107,7 @@ export default {
 			const text = url.pathname === "/llms.txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");
-			h.set("cache-control", "max-age=60");
+			h.set("cache-control", FRESH);
 			const data = {
 				revisions: revisions.map(page),
 				count,
@@ -134,7 +142,7 @@ export default {
 					    headers: headers("text/plain; charset=utf-8") });
 				}
 				const h = headers("text/plain; charset=utf-8");
-				h.set("cache-control", "max-age=3600");
+				h.set("cache-control", FRESH);
 				return new Response(req.method === "HEAD" ? null : body,
 				    { headers: h });
 			}
@@ -150,7 +158,7 @@ export default {
 			const text = rv[2] === ".txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");
-			h.set("cache-control", "max-age=60");
+			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null : text ?
 			    revisionText(d) : revisionPage(d), { headers: h });
 		}
@@ -159,7 +167,7 @@ export default {
 			const text = url.pathname === "/coverage.txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");
-			h.set("cache-control", "max-age=300");
+			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
 		}
@@ -167,7 +175,7 @@ export default {
 			const text = url.pathname === "/sources.txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");
-			h.set("cache-control", "max-age=300");
+			h.set("cache-control", FRESH);
 			if (req.method === "HEAD")
 				return new Response(null, { headers: h });
 			const [list, held] = await Promise.all([store.sources(),
@@ -179,7 +187,7 @@ export default {
 		if (url.pathname === "/size.txt" || url.pathname === "/dnssec.txt" ||
 		    url.pathname === "/keys.txt") {
 			const h = headers("text/plain; charset=utf-8");
-			h.set("cache-control", "max-age=300");
+			h.set("cache-control", FRESH);
 			const rows = req.method === "HEAD" ? [] : await store.statRows();
 			return new Response(req.method === "HEAD" ? null :
 			    url.pathname === "/size.txt" ?
@@ -190,7 +198,7 @@ export default {
 		}
 		if (url.pathname === "/feed") {
 			const h = headers("application/atom+xml; charset=utf-8");
-			h.set("cache-control", "max-age=300");
+			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null :
 			    revisionsFeed(await store.recentChanges(FEED_ENTRIES)),
 			    { headers: h });
@@ -198,7 +206,7 @@ export default {
 		const tf = TLD_FEED.exec(url.pathname);
 		if (tf !== null) {
 			const h = headers("application/atom+xml; charset=utf-8");
-			h.set("cache-control", "max-age=300");
+			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null : tldFeed(tf[1],
 			    await store.tldLines(tf[1], FEED_ENTRIES)), { headers: h });
 		}
