@@ -19,7 +19,7 @@ for zones from before ZONEMD, and 0 for neither. Our own fetches are
 
 Of the copies of a serial that may be shown, the one worked from is
 the best checked, then our own fetch over an archive's, then the first
-fetched; a quarantined copy never is. This is worked out each time,
+fetched, then the lowest SHA-256; a quarantined copy never is. This is worked out each time,
 by D1's `preferred` view, not stored.
 
 ## Reason

@@ -127,12 +127,16 @@ test("A copy that cannot be read is marked, and one missing tried again",
 	const s = new Store();
 	s.add(2026121900, "a", "zone", enc("this is not a zone\n"));
 	s.add(2026121901, "b", "zone", null);
-	assert.equal(await canonicalise(s, NOW), 2);
-	assert.equal(s.rows[0].content, "");
-	assert.equal(s.rows[1].content, null, "tried again next run");
-	assert.equal(s.problems.length, 2);
+	s.add(2026121902, "c", "zone", enc(""));
+	s.add(2026121903, "d", "zone", enc(baseZone(2026121900)));
+	assert.equal(await canonicalise(s, NOW, 4), 4);
+	assert.deepEqual(s.rows.map((r) => r.content), ["", null, "", ""],
+	    "the missing one is tried again next run");
+	assert.equal(s.problems.length, 4);
 	assert.match(s.problems[0], /could not put 2026121900 \(a\) in canonical form/);
 	assert.match(s.problems[1], /missing from the archive/);
+	assert.match(s.problems[2], /no SOA/);
+	assert.match(s.problems[3], /its SOA serial is 2026121900/);
 	assert.equal(s.kept.size, 0);
 	s.broken = true;
 	await assert.rejects(canonicalise(s, NOW), /no D1/);

@@ -317,9 +317,12 @@ test("The best checked copy is worked from, ours before an archive's",
 	add.run(2015010103, "h", 4, "h-first", 0, "saveroot", 1);
 	/* Only quarantined: nothing to work from. */
 	add.run(2015010104, "i", 1, "i-bad", 1, "saveroot", 0);
+	/* Fetched at the same moment: the lower SHA-256. */
+	add.run(2015010105, "k", 3, "k-higher", 0, "saveroot", 1);
+	add.run(2015010105, "j", 3, "j-lower", 0, "saveroot", 1);
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual((await store.pending(10)).map((k) => k.object),
-	    ["b-1", "d-ours", "f-ok", "h-first"]);
+	    ["b-1", "d-ours", "f-ok", "h-first", "j-lower"]);
 	assert.equal((await store.before(2015010103))?.object, "f-ok");
 	assert.equal((await store.before(2015010105))?.object, "h-first");
 	assert.equal(await store.before(2015010100), null);

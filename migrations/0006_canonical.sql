@@ -14,7 +14,8 @@ UPDATE revisions SET checks = 2 WHERE verified = 1;
 
 -- One copy of each serial that may be shown, the one to work from:
 -- the best checked, then our own fetch over an archive's, then the
--- first fetched. Quarantined copies are never preferred.
+-- first fetched, then by SHA-256, so that the choice never wavers.
+-- Quarantined copies are never preferred.
 CREATE VIEW preferred AS SELECT * FROM (SELECT s.*, row_number() OVER
     (PARTITION BY s.serial ORDER BY s.checks DESC,
     s.origin = 'rootchanges' DESC, s.fetched_at, s.sha256) AS rank

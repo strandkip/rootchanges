@@ -35,7 +35,7 @@ import { WireError } from "./wire.ts";
 import { ZoneError } from "./name.ts";
 import { message, sha256 } from "./poll.ts";
 import { rrText } from "./present.ts";
-import { type RR } from "./zone.ts";
+import { type RR, soaSerial } from "./zone.ts";
 import { compareRRs } from "./zonemd.ts";
 
 /* How many revisions one scheduled run puts in canonical form, at most. */
@@ -81,7 +81,8 @@ export interface CanonicalStore {
 
 /*
  * Puts the revisions with no content digest yet in canonical form,
- * oldest first. One whose records cannot be read gets the digest ""
+ * oldest first. One whose records cannot be read, or whose SOA does
+ * not carry the serial it was filed under, gets the digest ""
  * and a problem, so it is not tried every run; any other failure, such
  * as the archive not answering, is noted and tried again next run.
  */
@@ -93,8 +94,12 @@ export async function canonicalise(store: CanonicalStore, now: number,
 			const b = await store.read(u.object);
 			if (b === null)
 				throw new Error(`${u.object} is missing from the archive`);
-			const text = new TextEncoder().encode(
-			    canonicalText(loadZone(u.kind, b)));
+			const rrs = loadZone(u.kind, b);
+			const serial = soaSerial(rrs);
+			if (serial !== u.serial)
+				throw new ZoneError(serial === null ? "no SOA" :
+				    `its SOA serial is ${serial}`);
+			const text = new TextEncoder().encode(canonicalText(rrs));
 			const content = await sha256(text);
 			await store.putCanonical(content, text);
 			await store.setContent(u.serial, u.sha256, content);
