@@ -34,6 +34,10 @@ export interface Changes {
 	serial: number;
 	previous: number | null;	/* null for a baseline */
 	fetchedAt: number;
+	/* Where the copy worked from came from, and how well it was
+	   checked (decision 0006). */
+	origin: string;
+	checks: number;
 	tlds: number;
 	lines: Line[];
 	rrsig: { added: number; removed: number };
@@ -71,12 +75,13 @@ export interface Headline {
 	previous: number | null;
 	changed: number;	/* delegations changed */
 	apex: boolean;
+	signed: boolean;	/* any RRSIG added or removed */
 }
 
 export function headline(c: Changes): Headline {
 	return { serial: c.serial, previous: c.previous,
 	    changed: delegationsChanged(c), apex: c.lines.some((l) =>
-	    l.tld === ".") };
+	    l.tld === "."), signed: signaturesChanged(c) };
 }
 
 /* A one-line title, for a feed entry or a page. */
@@ -84,7 +89,8 @@ export function title(h: Headline): string {
 	if (h.previous === null)
 		return `Root zone ${h.serial}: the first in the archive`;
 	if (h.changed === 0 && !h.apex)
-		return `Root zone ${h.serial}: signatures only`;
+		return `Root zone ${h.serial}: ${h.signed ? "signatures" :
+		    "the serial"} only`;
 	const parts: string[] = [];
 	if (h.changed > 0)
 		parts.push(`${thousands(h.changed)} delegation` +
@@ -94,15 +100,26 @@ export function title(h: Headline): string {
 	return `Root zone ${h.serial}: ${parts.join(", ")}`;
 }
 
+/* How a revision was checked, by its checks (decision 0006). */
+const CHECKED = ["not checked", "every signature checked",
+    "ZONEMD and DNSSEC checked"];
+
+/* Did signatures change, as they do in every signed revision? */
+function signaturesChanged(c: Changes): boolean {
+	return c.rrsig.added + c.rrsig.removed > 0;
+}
+
 export function summaryText(c: Changes): string {
 	const link = `${SITE}/${c.serial}`;
-	const head = `Root zone ${c.serial} (fetched ${when(c.fetchedAt)}, ` +
-	    "ZONEMD and DNSSEC checked)";
+	const head = `Root zone ${c.serial} (` + (c.origin === "rootchanges" ?
+	    `fetched ${when(c.fetchedAt)}` : `from ${c.origin}, dated ` +
+	    when(c.fetchedAt)) + `, ${CHECKED[c.checks] ?? `checks ${c.checks}`})`;
 	if (c.previous === null)
 		return `${head}: the first in the archive, with ` +
 		    `${thousands(c.tlds)} TLDs. ${link}\n`;
 	if (c.lines.length === 0)
-		return `${head}: signatures only since ${c.previous}. ${link}\n`;
+		return `${head}: ${signaturesChanged(c) ? "signatures" : "the serial"} ` +
+		    `only since ${c.previous}. ${link}\n`;
 	const n = delegationsChanged(c);
 	const foot = n === 0 ? "The apex changed" :
 	    `${thousands(n)} delegation${n === 1 ? "" : "s"} changed`;

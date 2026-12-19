@@ -144,7 +144,9 @@ export function changedText(c: ChangeRow | null | undefined): string {
 	if (c.error !== null)
 		return "could not be worked out";
 	return title({ serial: c.serial, previous: c.previous,
-	    changed: c.changed, apex: c.apex === 1 }).replace(/^[^:]*: /, "");
+	    changed: c.changed, apex: c.apex === 1,
+	    signed: c.rrsig_added + c.rrsig_removed > 0 })
+	    .replace(/^[^:]*: /, "");
 }
 
 function checked(r: PageRevision): string {
@@ -451,7 +453,8 @@ function changesProse(d: RevisionData): string {
 		return "The first revision in the archive, with " +
 		    `${thousands(c.tlds)} TLDs: nothing to compare it with.`;
 	if (d.lines.length === 0)
-		return `Nothing but signatures changed since ${c.previous}. ` +
+		return `Nothing but ${c.rrsig_added + c.rrsig_removed > 0 ?
+		    "signatures" : "the serial"} changed since ${c.previous}. ` +
 		    churn(c);
 	return "";
 }
@@ -484,7 +487,8 @@ added or removed, as text.</p>` : "";
 </tr>`).join("\n");
 	const heading = c !== null && c.error === null ? title({
 	    serial: c.serial, previous: c.previous, changed: c.changed,
-	    apex: c.apex === 1 }) : `Root zone ${d.serial}`;
+	    apex: c.apex === 1, signed: c.rrsig_added + c.rrsig_removed > 0 }) :
+	    `Root zone ${d.serial}`;
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>

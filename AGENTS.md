@@ -70,6 +70,9 @@ reference: never work in it). Get the DNS exactly right.
   R2, can be rebuilt from those objects and their metadata. Never
   delete or rewrite a revision. To redo what changed in one, delete
   its row in `changes`: the next scheduled run works it out again.
+  Pending revisions are worked out newest first, so that a back-fill
+  never holds up today's; a revision's `stats` row depends on it
+  alone, so filing an older one never deletes it.
 - Summaries say what changed in an operator's terms, one line per
   delegation, and never list RRSIG, NSEC or the SOA serial, which
   change every time. A test zone's TLDs include an IDN (`xn--`),

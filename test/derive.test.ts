@@ -37,7 +37,7 @@ class Archive implements DeriveStore {
 
 	async pending(limit: number): Promise<Kept[]> {
 		return this.kept.filter((k) => k.verified &&
-		    !this.derived.has(k.serial)).sort((a, b) => a.serial - b.serial)
+		    !this.derived.has(k.serial)).sort((a, b) => b.serial - a.serial)
 		    .slice(0, limit);
 	}
 	async before(serial: number): Promise<Kept | null> {
@@ -57,7 +57,8 @@ class Archive implements DeriveStore {
 	add(serial: number, kind: string, bytes: Uint8Array | null,
 	    verified = true): void {
 		this.kept.push({ serial, kind, object: `${serial}.${kind}`,
-		    fetchedAt: NOW, verified, bytes });
+		    fetchedAt: NOW, origin: "rootchanges", checks: 2, verified,
+		    bytes });
 	}
 }
 
@@ -77,14 +78,16 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	a.add(2026121901, "axfr", axfr(baseZone(2026121901,
 	    "new.\t172800\tIN\tNS\tns1.example.")));
 	a.add(2026121902, "zone", enc(baseZone(2026121902)), false);
+	/* Newest first, each against the one before it. */
 	assert.equal(await derive(a, NOW, 1), 1);
+	assert.deepEqual([...a.derived.keys()], [2026121901]);
+	assert.equal(await derive(a, NOW), 1);
 	const first = a.derived.get(2026121900)!;
 	assert.equal(first.changes.previous, null);
 	assert.deepEqual(first.changes.lines, []);
 	assert.equal(first.added, 0);
 	assert.equal(first.full, null);
 	assert.match(first.summary, /: the first in the archive, with 2 TLDs\. https:\/\/rootchanges\.strandkip\.nl\/2026121900\n$/);
-	assert.equal(await derive(a, NOW), 1);
 	const second = a.derived.get(2026121901)!;
 	assert.equal(second.changes.previous, 2026121900);
 	assert.deepEqual(second.changes.lines, [{ tld: "new",
@@ -108,12 +111,12 @@ test("A revision that cannot be read is noted, and saved only if it never will b
 	assert.match(a.derived.get(1)!.error!, /line 1/);
 	assert.equal(a.derived.has(2), false);
 	assert.equal(a.problems.length, 2);
-	assert.match(a.problems[1], /could not work out what changed in 2: 2\.zone is missing/);
+	assert.match(a.problems[0], /could not work out what changed in 2: 2\.zone is missing/);
 });
 
 const changes = {
 	serial: 2026121901, previous: 2026121900, fetchedAt: Date.UTC(2026, 11,
-	    19, 12, 3), tlds: 1442,
+	    19, 12, 3), origin: "rootchanges", checks: 2, tlds: 1442,
 	lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
 	    { tld: "example", text: "DS added: 12345 13 2 (ECDSAP256SHA256, " +
 	    "SHA-256), now signed." }],
@@ -133,6 +136,16 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
 	    "DNSSEC checked): signatures only since 2026121900. " +
 	    "https://rootchanges.strandkip.nl/2026121901\n");
+	assert.equal(summaryText({ ...changes, lines: [], origin:
+	    "root-zone-history", checks: 0, rrsig: { added: 0, removed: 0 } }),
+	    "Root zone 2026121901 (from root-zone-history, dated 2026-12-19 " +
+	    "12:03 UTC, not checked): the serial only since 2026121900. " +
+	    "https://rootchanges.strandkip.nl/2026121901\n",
+	    "an archive's copy, from before the root was signed");
+	assert.match(summaryText({ ...changes, origin: "root-zone-history",
+	    checks: 1 }), /^Root zone 2026121901 \(from root-zone-history, dated 2026-12-19 12:03 UTC, every signature checked\), changes/);
+	assert.match(summaryText({ ...changes, checks: 7 }), /UTC, checks 7\)/,
+	    "a grade it does not know is shown, not taken for none");
 	assert.match(summaryText({ ...changes, lines: [changes.lines[0]] }),
 	    /SOA refresh 1800 to 3600\.\n\nThe apex changed; 1,442 TLDs\. /);
 	assert.equal(lineText(changes.lines[1], 2026121901),
@@ -141,8 +154,11 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 });
 
 test("Titles", () => {
-	const h = { serial: 5, previous: 4, changed: 0, apex: false };
+	const h = { serial: 5, previous: 4, changed: 0, apex: false,
+	    signed: true };
 	assert.equal(title(h), "Root zone 5: signatures only");
+	assert.equal(title({ ...h, signed: false }),
+	    "Root zone 5: the serial only", "before the root was signed");
 	assert.equal(title({ ...h, previous: null }),
 	    "Root zone 5: the first in the archive");
 	assert.equal(title({ ...h, changed: 1 }),

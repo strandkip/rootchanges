@@ -43,6 +43,8 @@ export interface Kept {
 	kind: string;
 	object: string;
 	fetchedAt: number;
+	origin: string;		/* its source, as in sources */
+	checks: number;		/* as in revisions (decision 0006) */
 }
 
 export interface Derived {
@@ -58,7 +60,7 @@ export interface Derived {
 export interface DeriveStore {
 	/*
 	 * Checked revisions with nothing worked out yet, or no numbers,
-	 * oldest first.
+	 * newest first, so that a back-fill never holds up today's.
 	 */
 	pending(limit: number): Promise<Kept[]>;
 	/* The newest checked revision older than serial. */
@@ -111,7 +113,8 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	const d: Diff = diffZones(older ?? [], newer);
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
-		fetchedAt: k.fetchedAt, tlds: d.tlds,
+		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,
+		tlds: d.tlds,
 		lines: prev === null ? [] : d.lines, rrsig: d.rrsig, nsec: d.nsec,
 	};
 	return {
@@ -124,7 +127,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 }
 
 /*
- * Works out the oldest revisions still to do. One whose records cannot
+ * Works out the newest revisions still to do. One whose records cannot
  * be read is noted as a problem and saved with its error, so that it
  * is not tried again every run (delete its row to try again); any
  * other failure, such as the archive not answering, is noted and
@@ -144,7 +147,8 @@ export async function derive(store: DeriveStore, now: number,
 			if (!(e instanceof WireError || e instanceof ZoneError))
 				continue;
 			d = { changes: { serial: k.serial, previous: null,
-			    fetchedAt: k.fetchedAt, tlds: 0, lines: [],
+			    fetchedAt: k.fetchedAt, origin: k.origin,
+			    checks: k.checks, tlds: 0, lines: [],
 			    rrsig: { added: 0, removed: 0 },
 			    nsec: { added: 0, removed: 0 } },
 			    added: 0, removed: 0, summary: "", full: null, stats: null,

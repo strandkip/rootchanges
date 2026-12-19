@@ -87,10 +87,11 @@ test("Revisions worked out before there were numbers are done again",
 	stat.run(2026121905, "[]");
 	const store = new CloudStore(d.d1, { put: async () => {} } as any);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
-	    [2026121900, 2026121902, 2026121903, 2026121904]);
+	    [2026121904, 2026121903, 2026121902, 2026121900], "newest first");
 	await store.saveDerived({
 		changes: { serial: 2026121900, previous: null, fetchedAt: 1,
-		    tlds: 2, lines: [], rrsig: { added: 0, removed: 0 },
+		    origin: "rootchanges", checks: 2, tlds: 2, lines: [],
+		    rrsig: { added: 0, removed: 0 },
 		    nsec: { added: 0, removed: 0 } },
 		added: 0, removed: 0, summary: "s", full: null, error: null,
 		stats: { serial: 2026121900, tlds: 2,
@@ -99,7 +100,7 @@ test("Revisions worked out before there were numbers are done again",
 		    algorithms: { 8: 1 }, digests: { 2: 1 }, keys: [] },
 	}, 5);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
-	    [2026121902, 2026121903, 2026121904]);
+	    [2026121904, 2026121903, 2026121902]);
 	assert.deepEqual((await store.statRows()).map((r) => ({ ...r }))
 	    .slice(0, 1), [
 		{ serial: 2026121900, tlds: 2, cc: 1, generic: 1, special: 0,
@@ -162,7 +163,7 @@ test("Revisions from a source not yet usable are held but never shown",
 	});
 	assert.deepEqual(await shown(), {
 		revisions: [2026121901, 2026121900], count: 2,
-		held: [20261219], pending: [2026121900, 2026121901],
+		held: [20261219], pending: [2026121901, 2026121900],
 		before: null, older: null, newer: 2026121900, copies: 0,
 		download: null, changes: null, changesFor: 0, recent: 0, tld: 0,
 		stats: 0,
@@ -186,7 +187,7 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.deepEqual(await shown(), {
 		revisions: [2026121901, 2026121900, 2015010100], count: 3,
 		held: [20150101, 20261219],
-		pending: [2026121900, 2026121901],	/* 2015010100 is done */
+		pending: [2026121901, 2026121900],	/* 2015010100 is done */
 		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
 		download: null, changes: 2015010100, changesFor: 1, recent: 1,
 		tld: 1, stats: 1,
@@ -262,7 +263,7 @@ test("Revisions are worked out only from a usable source's copy",
 	add.run(2026121901, "d", 7, "ours-d", "rootchanges");
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual((await store.pending(10)).map((k) => k.object),
-	    ["ours-b", "ours-d"]);
+	    ["ours-d", "ours-b"]);
 });
 
 test("The best checked copy is worked from, ours before an archive's",
@@ -299,7 +300,7 @@ test("The best checked copy is worked from, ours before an archive's",
 	add.run(2015010105, "j", 3, "j-lower", 0, "saveroot", 1);
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual((await store.pending(10)).map((k) => k.object),
-	    ["b-1", "d-ours", "f-ok", "h-first", "j-lower"]);
+	    ["j-lower", "h-first", "f-ok", "d-ours", "b-1"]);
 	assert.equal((await store.before(2015010103))?.object, "f-ok");
 	assert.equal((await store.before(2015010105))?.object, "h-first");
 	assert.equal(await store.before(2015010100), null);
