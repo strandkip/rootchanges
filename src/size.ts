@@ -27,7 +27,7 @@
 
 import { type Kind, KINDS, KIND_NAMES } from "./stats.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { frame, hits, names, span, svg, thin } from "./chart.ts";
+import { frame, gaps, hits, names, span, svg, thin } from "./chart.ts";
 import { thousands } from "./summary.ts";
 
 export interface SizeRow {
@@ -118,6 +118,7 @@ export function sizeChart(all: SizePoint[]): string {
 	}));
 	hits(f, pts.map((p) => p.day), (i) =>
 	    `${isoDay(pts[i].day)} (${pts[i].serial}): ${sizeText(pts[i])}`);
+	gaps(f, all.map((p) => p.day));
 	return svg(f, "size", `TLDs in the root by type, ${span(f)}; ` +
 	    `latest ${sizeText(last)}`);
 }

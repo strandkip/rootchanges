@@ -169,6 +169,29 @@ export function hits(f: Frame, days: number[], title: (i: number) => string):
 	});
 }
 
+/*
+ * Days with no revision in the archive, blanked: a column of the page's
+ * background over whatever the steps either side drew, so that a gap
+ * shows as a gap and not as the day before carried on. days is every
+ * day held, in order, not the thinned points, which can be far apart
+ * with nothing missing between them. A gap narrower than a pixel all
+ * but vanishes, as it should at this scale; /coverage lists them all.
+ */
+export function gaps(f: Frame, days: number[]): void {
+	const top = TOP, bottom = TOP + f.height;
+	days.forEach((d, i) => {
+		const next = days[i + 1];
+		if (next === undefined || next <= d + 1)
+			return;
+		const x0 = f.x(d + 1), x1 = f.x(next);
+		f.out.push(`<rect x="${x0}" y="${top}" width="${+(x1 - x0)
+		    .toFixed(1)}" height="${bottom - top}" class="gap"><title>` +
+		    `${esc(next === d + 2 ? `No revision held for ${isoDay(d + 1)}` :
+		    `No revision held from ${isoDay(d + 1)} to ${isoDay(next - 1)}`)}` +
+		    `</title></rect>`);
+	});
+}
+
 /* The finished SVG, labelled for screen readers. */
 export function svg(f: Frame, cls: string, label: string): string {
 	const width = LEFT + PLOT + RIGHT, height = TOP + f.height + BOTTOM;
@@ -224,6 +247,7 @@ svg.chart .pale { fill-opacity: 0.35; }
 svg.chart rect.rev { fill: transparent; stroke-width: 1.5; }
 svg.chart rect.rev.s1 { stroke: var(--s1); }
 svg.chart rect.rev.s2 { stroke: var(--s2); }
+svg.chart .gap { fill: var(--bg); }
 svg.chart .hit { fill: transparent; }
 svg.chart .hit:hover { fill: var(--fg); fill-opacity: 0.08; }
 `;

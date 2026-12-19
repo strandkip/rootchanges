@@ -172,3 +172,11 @@ test("The newest mixes are tables, on the page and for robots", () => {
 	assert.match(textPage({ ...d, signing: none }), /\| none \| {2}\| {2}\| {2}\|/);
 	assert.doesNotMatch(frontPage({ ...d, signing: [] }), /class="mix"/);
 });
+
+test("The DNSSEC charts show days with no revision as gaps", () => {
+	const pts = signPoints([row(2026121000, 2, { 8: 2 }),
+	    row(2026121300, 3, { 8: 3 })]);
+	for (const c of [shareChart(pts), mixChart(pts, "algorithms"),
+	    mixChart(pts, "digests")])
+		assert.match(c, /class="gap"><title>No revision held from 2026-12-11 to 2026-12-12<\/title>/);
+});

@@ -28,7 +28,7 @@
 
 import { algorithmName, digestName } from "./registry.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { esc, frame, hits, names, span, svg, thin } from "./chart.ts";
+import { esc, frame, gaps, hits, names, span, svg, thin } from "./chart.ts";
 import { thousands } from "./summary.ts";
 
 export interface SignRow {
@@ -178,6 +178,7 @@ export function shareChart(all: SignPoint[]): string {
 	    `<path d="${line}" class="line s1"/>`);
 	hits(f, pts.map((p) => p.day), (i) =>
 	    `${isoDay(pts[i].day)} (${pts[i].serial}): ${shareText(pts[i])}`);
+	gaps(f, all.map((p) => p.day));
 	return svg(f, "share", `Share of TLDs with a DS, ${span(f)}; latest ` +
 	    `${shareText(pts[pts.length - 1])}`);
 }
@@ -204,6 +205,7 @@ export function mixChart(all: SignPoint[], which: Which): string {
 	    text: `${thousands(last[which][k] ?? 0)} ${mixName(which, k)}` })));
 	hits(f, pts.map((p) => p.day), (i) => `${isoDay(pts[i].day)} ` +
 	    `(${pts[i].serial}): ${mixText(pts[i], which)}`);
+	gaps(f, all.map((p) => p.day));
 	return svg(f, which, `TLDs with a DS of each ` +
 	    `${which === "algorithms" ? "algorithm" : "digest type"}, ` +
 	    `${span(f)}; latest ${mixText(last, which)}`);
