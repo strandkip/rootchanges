@@ -61,7 +61,7 @@ const TLD_FEED = /^\/tld\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/feed$/;
 function page(r: Row) {
 	return { serial: r.serial, kind: r.kind, source: r.source,
 	    fetchedAt: r.fetched_at, size: r.size, verified: r.verified === 1,
-	    checks: r.checks, content: r.content,
+	    checks: r.checks, confidence: r.confidence, content: r.content,
 	    detail: r.detail,
 	    object: r.downloads === 1 ? r.object : null, quarantined: r.quarantined === 1,
 	    sha256: r.sha256 };

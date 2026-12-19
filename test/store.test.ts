@@ -240,6 +240,8 @@ test("A revision saved with an archive's origin is held, not shown",
 	assert.deepEqual(d.db.prepare("SELECT origin FROM revisions ORDER BY " +
 	    "serial").all().map((r: any) => r.origin),
 	    ["saveroot", "rootchanges"]);
+	assert.equal((await store.revisions(10))[0].confidence, 5,
+	    "ZONEMD and DNSSEC checked");
 });
 
 test("Revisions are worked out only from a usable source's copy",

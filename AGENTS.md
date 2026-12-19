@@ -88,6 +88,13 @@ reference: never work in it). Get the DNS exactly right.
   are named, not linked, and `/zones/…` answers 404 (Joe, 19 December
   2026). Each source's `terms` says what is known of them. Our own
   fetches may always be downloaded.
+- Each revision has a `confidence` from 1, the lowest, to 5: 5 when
+  its ZONEMD and DNSSEC check, 4 when every signature does but there
+  is no ZONEMD (delegations and glue are unsigned, so signatures and
+  an NSEC walk cannot vouch for them), 1 otherwise (Joe, 19 December
+  2026). It is a column, not worked out from `checks`, so that other
+  evidence, such as agreeing copies from independent sources, can
+  fill in the steps between later.
 - Master files from archives omit TTLs in the ways BIND allows, and
   `zone.ts` reads them as BIND's `master.c` does: `$TTL` before the
   last TTL given, and an SOA with neither takes its MINIMUM.

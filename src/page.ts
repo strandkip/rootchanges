@@ -50,6 +50,7 @@ export interface PageRevision {
 	size: number;
 	verified: boolean;
 	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
+	confidence: number;	/* 1, the lowest, to 5 */
 	content: string | null;	/* its canonical form's digest */
 	detail: string;
 	/* Its file, or null if its source's terms keep it from download. */
@@ -154,6 +155,12 @@ function checked(r: PageRevision): string {
 	    "ZONEMD and DNSSEC" : r.checks === 1 ? "DNSSEC" : "unchecked";
 }
 
+/* How it was checked, and so how far it can be trusted. */
+function graded(r: PageRevision): string {
+	return r.quarantined ? checked(r) :
+	    `${checked(r)}, confidence ${r.confidence} of 5`;
+}
+
 /*
  * A copy's content digest, short: copies of a serial with the same one
  * hold the same records (decision 0006).
@@ -238,7 +245,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 		    mdRow(["---", "---", "---", "---", "---", "---", "---", "---"]));
 		for (const r of d.revisions)
 			l.push(mdRow([String(r.serial), when(r.fetchedAt),
-			    checked(r), r.quarantined ? "" :
+			    graded(r), r.quarantined ? "" :
 			    changedText(d.changes.get(r.serial)), r.source,
 			    String(r.size), `${SITE}/${r.serial}.txt`,
 			    r.object === null ? NOT_OFFERED : `${SITE}/${r.object}`]));
@@ -296,7 +303,7 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 <td class="num"><a href="/${r.serial}">${r.serial}</a></td>
 <td>${when(r.fetchedAt)}</td>
 <td>${r.quarantined ? `<span class="bad">${checked(r)}</span>` :
-	    r.checks > 0 ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
+	    r.checks > 0 ? graded(r) : `<span class="dim">${graded(r)}</span>`}</td>
 <td>${r.quarantined ? "" : esc(changedText(d.changes.get(r.serial)))}</td>
 <td>${esc(r.source)}</td>
 <td class="num">${r.object === null ? size(r.size) :
@@ -481,7 +488,7 @@ added or removed, as text.</p>` : "";
 <td>${when(r.fetchedAt)}</td>
 <td>${esc(r.source)}</td>
 <td>${r.quarantined ? `<span class="bad">failed its checks</span>: ${esc(r.detail)}` :
-	    r.checks > 0 ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
+	    r.checks > 0 ? graded(r) : `<span class="dim">${graded(r)}</span>`}</td>
 <td><code>${contentText(r)}</code></td>
 <td class="num">${size(r.size)}</td>
 </tr>`).join("\n");
@@ -542,7 +549,8 @@ export function revisionText(d: RevisionData): string {
 		l.push(`  ${r.object === null ? NOT_OFFERED :
 		    `${SITE}/${r.object}`} (${r.kind}, from ${r.source}, ` +
 		    `${r.quarantined ? "failed its checks" : r.checks > 0 ?
-		    `${checked(r)} checked` : "unchecked"}, content ` +
+		    `${checked(r)} checked, confidence ${r.confidence} of 5` :
+		    `unchecked, confidence ${r.confidence} of 5`}, content ` +
 		    `${contentText(r)})`);
 	return l.join("\n") + "\n";
 }
