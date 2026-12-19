@@ -155,10 +155,10 @@ function checked(r: PageRevision): string {
 	    "ZONEMD and DNSSEC" : r.checks === 1 ? "DNSSEC" : "unchecked";
 }
 
-/* How it was checked, and so how far it can be trusted. */
+/* How far it can be trusted, from 1 to 5, and how it was checked. */
 function graded(r: PageRevision): string {
 	return r.quarantined ? checked(r) :
-	    `${checked(r)}, confidence ${r.confidence} of 5`;
+	    `${r.confidence} (${checked(r)})`;
 }
 
 /*
@@ -217,6 +217,13 @@ function mixTable(points: SignPoint[], which: Which): string {
 	    .join("")) + "</table>";
 }
 
+/* What the confidence column means. */
+const CONFIDENCE = "Confidence runs from 1 to 5: 5 when a revision's " +
+    "ZONEMD and DNSSEC check, 4 when every signature checks but there " +
+    "is no ZONEMD, since delegations and glue are not signed, and 1 " +
+    "for one that cannot be checked, such as any from before the root " +
+    "was signed in 2010.";
+
 /* The front page as Markdown text, for /llms.txt. */
 export function textPage(d: PageData, contact = CONTACT): string {
 	const l: string[] = ["# rootchanges", "",
@@ -228,6 +235,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    `(${ZONE_URL}) or by zone transfer, checks its ZONEMD and the ` +
 	    "DNSSEC signatures over it, and keeps it, byte for byte, for " +
 	    `good. ${d.count} revision${d.count === 1 ? "" : "s"} so far.`, "",
+	    CONFIDENCE, "",
 	    `The same as HTML, for people: ${SITE}/`, "",
 	    "Each revision's page says what changed in it: " +
 	    `${SITE}/SERIAL as HTML, ${SITE}/SERIAL.txt as text, and ` +
@@ -240,7 +248,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
 	else {
-		l.push(mdRow(["Serial", "Fetched", "Checked", "Changes", "From",
+		l.push(mdRow(["Serial", "Fetched", "Confidence", "Changes", "From",
 		    "Octets", "Page", "File"]),
 		    mdRow(["---", "---", "---", "---", "---", "---", "---", "---"]));
 		for (const r of d.revisions)
@@ -389,12 +397,13 @@ works out what changed since the revision before. Older revisions
 come from archives others have kept: <a href="/sources">the sources</a>
 lists them, with how much each holds. More pictures of how the root has
 changed are to come.</p>
+<p>${CONFIDENCE}</p>
 </details>
 
 <details class="section">
 <summary><h2>Newest revisions</h2></summary>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
-<tr><th>Serial</th><th>Fetched</th><th>Checked</th><th>Changes</th><th>From</th><th>File</th></tr>
+<tr><th>Serial</th><th>Fetched</th><th>Confidence</th><th>Changes</th><th>From</th><th>File</th></tr>
 ${revs}
 </table>`}
 <p class="dim">Each serial links to what changed in it, and each size
@@ -519,7 +528,7 @@ ${full}
 
 <h2>Files</h2>
 <table>
-<tr><th>File</th><th>Fetched</th><th>From</th><th>Checked</th><th>Content</th><th>Size</th></tr>
+<tr><th>File</th><th>Fetched</th><th>From</th><th>Confidence</th><th>Content</th><th>Size</th></tr>
 ${copies}
 </table>
 <p class="dim">Each file is gzipped, and is the revision as it was

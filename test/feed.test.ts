@@ -108,10 +108,10 @@ test("A revision's files say how each was checked and what it holds", () => {
 	const p = revisionPage({ ...data, copies: [copy,
 	    { ...copy, checks: 1, confidence: 4, content: c },
 	    { ...copy, checks: 0, confidence: 1, content: "" }] });
-	assert.match(p, /<td>ZONEMD and DNSSEC, confidence 5 of 5<\/td>\n<td><code>not worked out yet<\/code><\/td>/);
-	assert.match(p, /<td>DNSSEC, confidence 4 of 5<\/td>\n<td><code>0123456789ab<\/code><\/td>/);
-	assert.match(p, /<span class="dim">unchecked, confidence 1 of 5<\/span><\/td>\n<td><code>unreadable<\/code><\/td>/);
-	assert.match(p, /<th>Checked<\/th><th>Content<\/th>/);
+	assert.match(p, /<td>5 \(ZONEMD and DNSSEC\)<\/td>\n<td><code>not worked out yet<\/code><\/td>/);
+	assert.match(p, /<td>4 \(DNSSEC\)<\/td>\n<td><code>0123456789ab<\/code><\/td>/);
+	assert.match(p, /<span class="dim">1 \(unchecked\)<\/span><\/td>\n<td><code>unreadable<\/code><\/td>/);
+	assert.match(p, /<th>Confidence<\/th><th>Content<\/th>/);
 	const t = revisionText({ ...data, copies: [{ ...copy, checks: 1,
 	    confidence: 4, content: c }] });
 	assert.match(t, /\(axfr, from AXFR from [^)]*\), DNSSEC checked, confidence 4 of 5, content 0123456789ab\)/);
