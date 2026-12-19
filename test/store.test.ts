@@ -19,7 +19,7 @@
  * above applies to it too.
  */
 
-/* Where the archive has gaps, and the strip that shows them. */
+/* The store, against D1's schema. */
 
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
