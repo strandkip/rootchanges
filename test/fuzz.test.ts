@@ -29,6 +29,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ZoneError } from "../src/name.ts";
 import { Axfr, WireError, decodeAnswer } from "../src/wire.ts";
+import { diffZones } from "../src/diff.ts";
+import { rdataText } from "../src/present.ts";
 import { parseZone } from "../src/zone.ts";
 import { baseZone, message } from "./helpers.ts";
 
@@ -84,6 +86,25 @@ test("Mangled master files throw only ZoneError", () => {
 			parseZone(c.join(""));
 		} catch (e) {
 			assert.ok(e instanceof ZoneError, `case ${i}: ${e}`);
+		}
+	}
+});
+
+test("Any RDATA has a presentation form, and any two zones a diff", () => {
+	const r = rng(3);
+	const types = [1, 2, 5, 6, 12, 15, 16, 28, 43, 46, 47, 48, 63, 99];
+	const rrs = parseZone(baseZone(7));
+	for (let i = 0; i < N; i++) {
+		const rd = Uint8Array.from({ length: Math.floor(r() * 40) },
+		    () => r() < 0.3 ? Math.floor(r() * 8) : Math.floor(r() * 256));
+		const type = types[Math.floor(r() * types.length)];
+		const t = rdataText(type, rd);
+		assert.equal(typeof t, "string", `case ${i}`);
+		if (i % 20 === 0) {
+			const other = rrs.map((rr) => r() < 0.2 ?
+			    { ...rr, type, rdata: rd } : rr);
+			diffZones(rrs, other);
+			diffZones(other, rrs);
 		}
 	}
 });

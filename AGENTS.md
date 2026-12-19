@@ -27,6 +27,14 @@ reference: never work in it). Get the DNS exactly right.
 - `src/wire.ts`: SOA and AXFR queries and their answers.
 - `src/servers.ts`: the servers, and the order to ask them in.
 - `src/poll.ts`: one poll, with the network and the archive passed in.
+- `src/present.ts`: records in presentation format, as dig prints
+  them. `src/registry.ts`: algorithm and digest names, from
+  korimako's snapshot of the IANA registries.
+- `src/diff.ts`: what changed between two revisions, record by record
+  and as one line per delegation. `src/summary.ts`: the text of a
+  revision's summary. `src/derive.ts`: reading revisions back from R2
+  and working out what changed, after each poll. `src/feed.ts`: the
+  Atom feeds.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, and the same as text at `/llms.txt`. `src/index.ts`: the Worker.
@@ -37,9 +45,16 @@ reference: never work in it). Get the DNS exactly right.
 
 ## Rules learnt so far
 
-- The archive is the product: what R2 holds is the bytes as received,
-  and nothing else is precious. Everything in D1 can be rebuilt from
-  R2's objects and their metadata. Never delete or rewrite a revision.
+- The archive is the product: what R2 holds under `zones/` and
+  `quarantine/` is the bytes as received, and nothing else is
+  precious. Everything in D1, and the full diffs under `derived/` in
+  R2, can be rebuilt from those objects and their metadata. Never
+  delete or rewrite a revision. To redo what changed in one, delete
+  its row in `changes`: the next scheduled run works it out again.
+- Summaries say what changed in an operator's terms, one line per
+  delegation, and never list RRSIG, NSEC or the SOA serial, which
+  change every time. A test zone's TLDs include an IDN (`xn--`),
+  since the old rootchanges' patterns missed them.
 - Ask only authoritative servers for the SOA, with RD clear, and treat
   an answer without AA as a failure: the root SOA's TTL is a day, so a
   resolver can be a day behind (Joe, 19 December 2026).
