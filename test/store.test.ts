@@ -31,18 +31,23 @@ import { CloudStore } from "../src/store.ts";
  * it, through as much of D1's interface as the code under test uses.
  * node:sqlite needs no flag from Node.js 22.13.
  */
-async function database(): Promise<any> {
+async function database(upTo = Infinity): Promise<any> {
 	const { DatabaseSync } = await import("node:sqlite");
 	const db = new DatabaseSync(":memory:");
-	for (const f of readdirSync("migrations").sort())
-		db.exec(readFileSync(`migrations/${f}`, "utf8"));
+	const files = readdirSync("migrations").sort();
+	/* The first n migrations; migrate() applies the rest. */
+	const migrate = (from: number, to = files.length) => {
+		for (const f of files.slice(from, to))
+			db.exec(readFileSync(`migrations/${f}`, "utf8"));
+	};
+	migrate(0, Math.min(upTo, files.length));
 	const statement = (sql: string, args: unknown[]): any => ({
 		bind: (...a: unknown[]) => statement(sql, a),
 		all: async () => ({ results: db.prepare(sql).all(...args as []) }),
 		first: async () => db.prepare(sql).get(...args as []) ?? null,
 		run: async () => db.prepare(sql).run(...args as []),
 	});
-	return { db, d1: {
+	return { db, migrate, d1: {
 		prepare: (sql: string) => statement(sql, []),
 		batch: async (l: any[]) => {
 			for (const st of l)
@@ -245,7 +250,7 @@ test("A revision saved with an archive's origin is held, not shown",
 	} as any);
 	const rev = (serial: number, origin: string) => ({
 		serial, sha256: String(serial), kind: "zone" as const, source: "s",
-		fetchedAt: 1, size: 1, verified: true, detail: "", zonemd: null,
+		fetchedAt: 1, size: 1, verified: true, checks: 2, detail: "", zonemd: null,
 		anchor: null, provenance: "p", origin,
 	});
 	await store.save(rev(2015010100, "saveroot"), new Uint8Array(1));
@@ -281,4 +286,105 @@ test("Revisions are worked out only from a usable source's copy",
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual((await store.pending(10)).map((k) => k.object),
 	    ["ours-b", "ours-d"]);
+});
+
+test("The best checked copy is worked from, ours before an archive's",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	d.db.prepare("UPDATE sources SET usable = 1 WHERE name = 'saveroot'")
+	    .run();
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin, checks) VALUES (?, ?, " +
+	    "'zone', 's', ?, 1, 0, '', NULL, NULL, 'p', ?, ?, ?, ?)");
+	/* Better checked wins over fetched first. */
+	add.run(2015010100, "a", 1, "a-0", 0, "saveroot", 0);
+	add.run(2015010100, "b", 2, "b-1", 0, "saveroot", 1);
+	/* Checked as well: ours wins over the archive's, though later. */
+	add.run(2015010101, "c", 1, "c-arch", 0, "saveroot", 2);
+	add.run(2015010101, "d", 9, "d-ours", 0, "rootchanges", 2);
+	/* A quarantined copy is never preferred, however checked. */
+	add.run(2015010102, "e", 1, "e-bad", 1, "rootchanges", 2);
+	add.run(2015010102, "f", 2, "f-ok", 0, "saveroot", 0);
+	/* Ties go to the first fetched. */
+	add.run(2015010103, "g", 5, "g-later", 0, "saveroot", 1);
+	add.run(2015010103, "h", 4, "h-first", 0, "saveroot", 1);
+	/* Only quarantined: nothing to work from. */
+	add.run(2015010104, "i", 1, "i-bad", 1, "saveroot", 0);
+	/* Fetched at the same moment: the lower SHA-256. */
+	add.run(2015010105, "k", 3, "k-higher", 0, "saveroot", 1);
+	add.run(2015010105, "j", 3, "j-lower", 0, "saveroot", 1);
+	const store = new CloudStore(d.d1, {} as any);
+	assert.deepEqual((await store.pending(10)).map((k) => k.object),
+	    ["b-1", "d-ours", "f-ok", "h-first", "j-lower"]);
+	assert.equal((await store.before(2015010103))?.object, "f-ok");
+	assert.equal((await store.before(2015010105))?.object, "h-first");
+	assert.equal(await store.before(2015010100), null);
+});
+
+test("Revisions filed before checks were graded count as checked both ways",
+    async (t) => {
+	let d;
+	try {
+		d = await database(5);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined) VALUES (?, ?, 'zone', 's', 1, 1, " +
+	    "?, '', NULL, NULL, 'p', 'o', ?)");
+	add.run(2026121900, "a", 1, 0);
+	add.run(2026121901, "b", 0, 1);
+	d.migrate(5);
+	assert.deepEqual(d.db.prepare("SELECT serial, checks, content FROM " +
+	    "revisions ORDER BY serial").all().map((r: any) => ({ ...r })), [
+		{ serial: 2026121900, checks: 2, content: null },
+		{ serial: 2026121901, checks: 0, content: null },
+	]);
+});
+
+test("Every copy, held or not, is put in canonical form once",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin) VALUES (?, ?, 'zone', " +
+	    "'s', ?, 1, 1, '', NULL, NULL, 'p', ?, ?, ?)");
+	add.run(2026121900, "b", 2, "o-b", 0, "rootchanges");
+	add.run(2015010100, "a", 1, "o-a", 0, "saveroot");
+	add.run(2026121900, "c", 1, "o-c", 1, "rootchanges");
+	const put: string[] = [];
+	const heads = new Set<string>();
+	const store = new CloudStore(d.d1, {
+		head: async (k: string) => heads.has(k) ? {} : null,
+		put: async (k: string) => {
+			heads.add(k);
+			put.push(k);
+		},
+	} as any);
+	assert.deepEqual((await store.uncanonical(10)).map((u) => u.object),
+	    ["o-a", "o-c", "o-b"], "by serial, then first fetched");
+	await store.putCanonical("ab".repeat(32), new Uint8Array(1));
+	await store.putCanonical("ab".repeat(32), new Uint8Array(1));
+	assert.deepEqual(put, [`canonical/ab/${"ab".repeat(32)}.zone.gz`]);
+	await store.setContent(2026121900, "c", "ab".repeat(32));
+	await store.setContent(2015010100, "a", "");
+	assert.deepEqual((await store.uncanonical(10)).map((u) => u.object),
+	    ["o-b"]);
+	assert.equal((await store.copies(2026121900)).find((r) =>
+	    r.sha256 === "c")?.content, "ab".repeat(32));
 });

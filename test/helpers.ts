@@ -228,3 +228,16 @@ export function name(s: string): Name {
 	return s === "." ? [] : s.replace(/\.$/, "").split(".")
 	    .map((l) => enc(l));
 }
+
+/* An AXFR as kept: each message after its two-octet length. */
+export function axfr(text: string, id = 7): Uint8Array {
+	const rrs = parseZone(text);
+	const soa = rrs.find((r) => r.type === 6)!;
+	const rest = rrs.filter((r) => r !== soa);
+	const msgs = [message(id, 0x8400, [soa, ...rest.slice(0, 3)]),
+	    message(id, 0x8400, [...rest.slice(3), soa])];
+	const out: number[] = [];
+	for (const m of msgs)
+		out.push(m.length >> 8, m.length & 0xff, ...m);
+	return Uint8Array.from(out);
+}

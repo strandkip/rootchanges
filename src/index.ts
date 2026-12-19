@@ -26,6 +26,7 @@
  * archive's files are served from fetch().
  */
 
+import { canonicalise } from "./canonical.ts";
 import { workersNet } from "./net.ts";
 import { derive } from "./derive.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
@@ -58,6 +59,7 @@ const TLD_FEED = /^\/tld\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/feed$/;
 function page(r: Row) {
 	return { serial: r.serial, kind: r.kind, source: r.source,
 	    fetchedAt: r.fetched_at, size: r.size, verified: r.verified === 1,
+	    checks: r.checks, content: r.content,
 	    detail: r.detail, object: r.object, quarantined: r.quarantined === 1,
 	    sha256: r.sha256 };
 }
@@ -222,6 +224,7 @@ export default {
 	    ctx: ExecutionContext): Promise<void> {
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		ctx.waitUntil(poll(workersNet, store, Date.now())
-		    .then(() => derive(store, Date.now())).then(() => {}));
+		    .then(() => derive(store, Date.now()))
+		    .then(() => canonicalise(store, Date.now())).then(() => {}));
 	},
 };

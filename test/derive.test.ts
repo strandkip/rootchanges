@@ -28,7 +28,7 @@ import { derive, type Derived, type DeriveStore, type Kept, loadZone }
 import { lineText, summaryText, thousands, title } from "../src/summary.ts";
 import { WireError } from "../src/wire.ts";
 import { parseZone } from "../src/zone.ts";
-import { baseZone, enc, message, NOW } from "./helpers.ts";
+import { axfr, baseZone, enc, NOW } from "./helpers.ts";
 
 class Archive implements DeriveStore {
 	kept: (Kept & { verified: boolean; bytes: Uint8Array | null })[] = [];
@@ -59,19 +59,6 @@ class Archive implements DeriveStore {
 		this.kept.push({ serial, kind, object: `${serial}.${kind}`,
 		    fetchedAt: NOW, verified, bytes });
 	}
-}
-
-/* An AXFR as kept: each message after its two-octet length. */
-function axfr(text: string, id = 7): Uint8Array {
-	const rrs = parseZone(text);
-	const soa = rrs.find((r) => r.type === 6)!;
-	const rest = rrs.filter((r) => r !== soa);
-	const msgs = [message(id, 0x8400, [soa, ...rest.slice(0, 3)]),
-	    message(id, 0x8400, [...rest.slice(3), soa])];
-	const out: number[] = [];
-	for (const m of msgs)
-		out.push(m.length >> 8, m.length & 0xff, ...m);
-	return Uint8Array.from(out);
 }
 
 test("AXFRs as kept read back as the zone", () => {

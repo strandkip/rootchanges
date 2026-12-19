@@ -36,6 +36,8 @@ reference: never work in it). Get the DNS exactly right.
   and working out what changed, after each poll. `src/feed.ts`: the
   Atom feeds. `src/coverage.ts`: which days the archive holds, from
   the dates in the serials, and the strip that draws them.
+  `src/canonical.ts`: each revision's records in canonical form,
+  and its content digest, after each poll (decision 0006).
   `src/stats.ts`: the numbers behind the pictures, one row per
   revision in D1's `stats`, worked out with the changes.
   `src/chart.ts`: what the charts share (frame, axis, names,
@@ -60,7 +62,8 @@ reference: never work in it). Get the DNS exactly right.
 
 - The archive is the product: what R2 holds under `zones/` and
   `quarantine/` is the bytes as received, and nothing else is
-  precious. Everything in D1, and the full diffs under `derived/` in
+  precious. Everything in D1, the canonical forms under `canonical/`
+  (decision 0006), and the full diffs under `derived/` in
   R2, can be rebuilt from those objects and their metadata. Never
   delete or rewrite a revision. To redo what changed in one, delete
   its row in `changes`: the next scheduled run works it out again.
@@ -78,7 +81,8 @@ reference: never work in it). Get the DNS exactly right.
   only for serials in it: a source's revisions are shown only once
   its row in `sources` is usable (decision 0005). Our own fetches
   always are. R2 objects are served only after such a query: zones
-  by `byObject`, diffs by `changes`.
+  by `byObject`, diffs by `changes`. What is worked out from a
+  serial is worked out from its `preferred` copy.
 - Name no one, in the repository, a source's credit, a commit or a
   pull request, until they have agreed to be named (Joe, 19 December
   2026). Until then, credit the dataset and where it is.

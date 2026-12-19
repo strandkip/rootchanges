@@ -63,7 +63,8 @@ test("A TLD's feed has its own lines", () => {
 
 const copy = { serial: 2026121901, kind: "axfr", source: "AXFR from " +
     "lax.xfr.dns.icann.org (192.0.32.132)", fetchedAt: 0, size: 1,
-    verified: true, detail: "", object: "zones/2026/2026121901.axfr.gz",
+    verified: true, checks: 2, content: null, detail: "",
+    object: "zones/2026/2026121901.axfr.gz",
     quarantined: false, sha256: "ab".repeat(32) };
 const data: RevisionData = { serial: 2026121901, copies: [copy],
     changes: row, lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
@@ -100,4 +101,18 @@ test("A revision's page says when there is nothing to show yet", () => {
 	const first = { ...data, lines: [], changes: { ...row, previous: null } };
 	assert.match(revisionPage(first), /The first revision in the archive, with 1,442 TLDs/);
 	assert.ok(!/full diff/.test(revisionPage(first)));
+});
+
+test("A revision's files say how each was checked and what it holds", () => {
+	const c = "0123456789ab".repeat(5) + "cdef";
+	const p = revisionPage({ ...data, copies: [copy,
+	    { ...copy, checks: 1, content: c },
+	    { ...copy, checks: 0, content: "" }] });
+	assert.match(p, /<td>ZONEMD and DNSSEC<\/td>\n<td><code>not worked out yet<\/code><\/td>/);
+	assert.match(p, /<td>DNSSEC<\/td>\n<td><code>0123456789ab<\/code><\/td>/);
+	assert.match(p, /<span class="dim">unchecked<\/span><\/td>\n<td><code>unreadable<\/code><\/td>/);
+	assert.match(p, /<th>Checked<\/th><th>Content<\/th>/);
+	const t = revisionText({ ...data, copies: [{ ...copy, checks: 1,
+	    content: c }] });
+	assert.match(t, /\(axfr, from AXFR from [^)]*\), DNSSEC checked, content 0123456789ab\)/);
 });

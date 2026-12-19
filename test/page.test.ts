@@ -32,7 +32,7 @@ import { gunzipSync } from "node:zlib";
 
 const rev = (serial: number, kind: "zone" | "axfr"): Revision => ({
 	serial, sha256: "ab".repeat(32), kind, source: "x", fetchedAt: 0,
-	size: 1, verified: true, detail: "", zonemd: null, anchor: null,
+	size: 1, verified: true, checks: 2, detail: "", zonemd: null, anchor: null,
 	provenance: "fetched", origin: "rootchanges",
 });
 
@@ -57,7 +57,8 @@ test("gzip round trips", async () => {
 const data = {
 	revisions: [{ serial: 2026121900, kind: "zone",
 	    source: "<script>alert(1)</script>", fetchedAt: Date.UTC(2026, 11,
-	    19, 12), size: 2_300_000, verified: true, detail: "",
+	    19, 12), size: 2_300_000, verified: true, checks: 2, content: null,
+	    detail: "",
 	    object: "zones/2026/2026121900.zone.gz", quarantined: false }],
 	count: 1,
 	servers: SERVERS.map((server) => ({ server, h: undefined })),
