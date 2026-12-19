@@ -208,11 +208,23 @@ export function parseZone(text: string, origin: Name = []): RR[] {
 			const type = parseType(ts[i].text);
 			if (type === null)
 				throw new ZoneError(`unknown type ${ts[i].text}`);
-			ttl ??= lastTtl ?? defaultTtl;
+			const rdata = parseRdata(type, ts.slice(i + 1), origin);
+			/*
+			 * As BIND's master.c has it: a record with no TTL
+			 * takes $TTL if there has been one, and otherwise the
+			 * last TTL given. Before either, an SOA takes its own
+			 * MINIMUM, which then serves as $TTL would; older
+			 * root zones from IANA's corpus begin that way.
+			 */
+			if (ttl === null && defaultTtl === null &&
+			    lastTtl === null && type === 6 && rdata.length >= 4)
+				defaultTtl = new DataView(rdata.buffer,
+				    rdata.byteOffset + rdata.length - 4)
+				    .getUint32(0);
+			ttl ??= defaultTtl ?? lastTtl;
 			if (ttl === null)
 				throw new ZoneError("no TTL and no $TTL");
 			lastTtl = ttl;
-			const rdata = parseRdata(type, ts.slice(i + 1), origin);
 			out.push({ owner: lower(owner), type, klass: klass ?? CLASS_IN,
 			    ttl, rdata: canonicalRdata(type, rdata) });
 		} catch (e) {

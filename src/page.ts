@@ -52,9 +52,13 @@ export interface PageRevision {
 	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
 	content: string | null;	/* its canonical form's digest */
 	detail: string;
-	object: string;
+	/* Its file, or null if its source's terms keep it from download. */
+	object: string | null;
 	quarantined: boolean;
 }
+
+/* In place of a file its source's terms keep from download. */
+export const NOT_OFFERED = "not offered for download, by its source's terms";
 
 export interface PageData {
 	revisions: PageRevision[];
@@ -235,7 +239,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 			    checked(r), r.quarantined ? "" :
 			    changedText(d.changes.get(r.serial)), r.source,
 			    String(r.size), `${SITE}/${r.serial}.txt`,
-			    `${SITE}/${r.object}`]));
+			    r.object === null ? NOT_OFFERED : `${SITE}/${r.object}`]));
 		l.push("");
 	}
 	l.push("Each file is gzipped; octets are counted before gzip. A " +
@@ -293,7 +297,8 @@ export function frontPage(d: PageData, contact = CONTACT): string {
 	    r.checks > 0 ? checked(r) : `<span class="dim">${checked(r)}</span>`}</td>
 <td>${r.quarantined ? "" : esc(changedText(d.changes.get(r.serial)))}</td>
 <td>${esc(r.source)}</td>
-<td class="num"><a href="/${esc(r.object)}">${size(r.size)}</a></td>
+<td class="num">${r.object === null ? size(r.size) :
+	    `<a href="/${esc(r.object)}">${size(r.size)}</a>`}</td>
 </tr>`).join("\n");
 	const row = ({ server: s, h }: PageData["servers"][number]) => {
 		const st = serverState(h);
@@ -467,7 +472,9 @@ ${d.lines.map((l) => `<tr><td>${esc(where(l.tld))}</td><td>${esc(l.text)}</td></
 	    `<p><a href="/${d.serial}.diff">The full diff</a>: every record
 added or removed, as text.</p>` : "";
 	const copies = d.copies.map((r) => `<tr>
-<td><a href="/${esc(r.object)}">${r.kind === "axfr" ? "AXFR" : "zone file"}</a></td>
+<td>${r.object === null ? `${r.kind === "axfr" ? "AXFR" : "zone file"}
+(${NOT_OFFERED})` : `<a href="/${esc(r.object)}">${r.kind === "axfr" ?
+	    "AXFR" : "zone file"}</a>`}</td>
 <td>${when(r.fetchedAt)}</td>
 <td>${esc(r.source)}</td>
 <td>${r.quarantined ? `<span class="bad">failed its checks</span>: ${esc(r.detail)}` :
@@ -528,7 +535,8 @@ export function revisionText(d: RevisionData): string {
 	}
 	l.push("", "Files, each gzipped:");
 	for (const r of d.copies)
-		l.push(`  ${SITE}/${r.object} (${r.kind}, from ${r.source}, ` +
+		l.push(`  ${r.object === null ? NOT_OFFERED :
+		    `${SITE}/${r.object}`} (${r.kind}, from ${r.source}, ` +
 		    `${r.quarantined ? "failed its checks" : r.checks > 0 ?
 		    `${checked(r)} checked` : "unchecked"}, content ` +
 		    `${contentText(r)})`);
@@ -575,6 +583,13 @@ ${footer(contact, "/coverage.txt")}
 `;
 }
 
+/* Whether a source's files may be downloaded here, as a sentence. */
+function offered(s: SourceStats): string {
+	return s.downloads === 1 ? "Its files may be downloaded here." :
+	    "Its files are not offered for download here, until its terms " +
+	    "are known to allow it.";
+}
+
 export function sourcesPage(list: SourceStats[], contact = CONTACT):
     string {
 	return `<!DOCTYPE html>
@@ -598,7 +613,8 @@ ${list.map((s) => `<tr><td><a href="${esc(s.url)}">${esc(s.title)}</a></td>` +
 	    .join("\n")}
 </table>
 ${list.map((s) => `<h2>${esc(s.title)}</h2>\n<p>${esc(s.credit)} ` +
-	    `<a href="${esc(s.url)}">${esc(s.url)}</a></p>`).join("\n")}`}
+	    `<a href="${esc(s.url)}">${esc(s.url)}</a></p>\n` +
+	    `<p>Terms: ${esc(s.terms)} ${esc(offered(s))}</p>`).join("\n")}`}
 <p class="dim">Days covered counts the days, by the dates in the
 serials, from a source's first to its last, and how many of them it
 holds a revision for. A serial held from more than one source counts
@@ -622,7 +638,8 @@ export function sourcesTextPage(list: SourceStats[]): string {
 	    mdRow(["---", "---", "---", "---"]),
 	    ...list.map((s) => mdRow([s.title, s.url, heldText(s),
 	    densityText(s)])), "",
-	    ...list.flatMap((s) => [`## ${s.title}`, "", s.credit, ""])]
+	    ...list.flatMap((s) => [`## ${s.title}`, "", s.credit, "",
+	    `Terms: ${s.terms} ${offered(s)}`, ""])]
 	    .join("\n");
 }
 

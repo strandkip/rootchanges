@@ -37,6 +37,7 @@ import { type Line } from "./diff.ts";
 import { type Revision, type Store } from "./poll.ts";
 import { type CanonicalStore, canonicalKey, type Uncanonical } from
     "./canonical.ts";
+import { type InboxStore } from "./inbox.ts";
 
 export const PROBLEMS_KEPT = 100;
 
@@ -79,12 +80,39 @@ export interface Row {
 	origin: string;		/* its source's name, in sources */
 	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
 	content: string | null;	/* its canonical form's digest (decision 0006) */
+	downloads?: number;	/* from shown: 1 if its file may be offered */
 }
 
 export async function gunzip(b: Uint8Array): Promise<Uint8Array> {
 	const s = new Blob([b.slice()]).stream()
 	    .pipeThrough(new DecompressionStream("gzip"));
 	return new Uint8Array(await new Response(s).arrayBuffer());
+}
+
+/* Gunzips a stream, or gives null once it passes max octets. */
+export async function gunzipMax(s: ReadableStream<Uint8Array>, max: number):
+    Promise<Uint8Array | null> {
+	const parts: Uint8Array[] = [];
+	let n = 0;
+	const r = s.pipeThrough(new DecompressionStream("gzip")).getReader();
+	for (;;) {
+		const { done, value } = await r.read();
+		if (done)
+			break;
+		n += value.length;
+		if (n > max) {
+			await r.cancel();
+			return null;
+		}
+		parts.push(value);
+	}
+	const out = new Uint8Array(n);
+	n = 0;
+	for (const p of parts) {
+		out.set(p, n);
+		n += p.length;
+	}
+	return out;
 }
 
 /* Where a revision's full diff is kept: derived, so not under zones/. */
@@ -113,7 +141,8 @@ export interface ChangeRow {
 /* How many lines go into D1 in one batch. */
 const BATCH = 50;
 
-export class CloudStore implements Store, DeriveStore, CanonicalStore {
+export class CloudStore implements Store, DeriveStore, CanonicalStore,
+    InboxStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
 
@@ -229,7 +258,8 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore {
 	}
 
 	async byObject(key: string): Promise<Row | null> {
-		return this.db.prepare("SELECT * FROM shown WHERE object = ?1")
+		return this.db.prepare("SELECT * FROM shown WHERE object = ?1 " +
+		    "AND downloads = 1")
 		    .bind(key).first<Row>();
 	}
 
@@ -278,6 +308,44 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore {
 		await this.db.prepare("UPDATE revisions SET content = ?3 WHERE " +
 		    "serial = ?1 AND sha256 = ?2").bind(serial, sha256, content)
 		    .run();
+	}
+
+	async inbox(limit: number): Promise<string[]> {
+		const l = await this.bucket.list({ prefix: "inbox/", limit: 1000 });
+		return l.objects.map((o) => o.key).filter((k) => k.endsWith(".json"))
+		    .sort().slice(0, limit);
+	}
+
+	async inboxRead(key: string, max: number): Promise<Uint8Array | null> {
+		const o = await this.bucket.get(key);
+		if (o === null)
+			return null;
+		if (!key.endsWith(".gz"))
+			return o.size > max ? null : new Uint8Array(await o.arrayBuffer());
+		return gunzipMax(o.body, max);
+	}
+
+	async inboxRemove(keys: string[]): Promise<void> {
+		await this.bucket.delete(keys);
+	}
+
+	async isSource(origin: string): Promise<boolean> {
+		return await this.db.prepare("SELECT 1 AS x FROM sources WHERE " +
+		    "name = ?1").bind(origin).first() !== null;
+	}
+
+	async hasContent(origin: string, serial: number, content: string):
+	    Promise<boolean> {
+		return await this.db.prepare("SELECT 1 AS x FROM revisions WHERE " +
+		    "origin = ?1 AND serial = ?2 AND content = ?3")
+		    .bind(origin, serial, content).first() !== null;
+	}
+
+	async rederiveAfter(serial: number): Promise<void> {
+		const next = "(SELECT min(serial) FROM preferred WHERE serial > ?1)";
+		await this.db.batch(["changes", "tld_changes", "stats"].map((t) =>
+		    this.db.prepare(`DELETE FROM ${t} WHERE serial = ${next}`)
+		    .bind(serial)));
 	}
 
 	async read(object: string): Promise<Uint8Array | null> {
@@ -400,7 +468,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore {
 	/* The sources that may be shown, ours first. */
 	async sources(): Promise<SourceRow[]> {
 		const { results } = await this.db.prepare("SELECT name, title, " +
-		    "url, credit FROM sources WHERE usable = 1 ORDER BY name != " +
+		    "url, credit, terms, downloads FROM sources WHERE usable = 1 ORDER BY name != " +
 		    "'rootchanges', name").all<SourceRow>();
 		return results;
 	}

@@ -11,7 +11,7 @@
 	"observability": { "enabled": false },
 	// Every fifteen minutes: ask for the root SOA, and fetch a new
 	// revision when there is one (src/poll.ts).
-	"triggers": { "crons": ["*/15 * * * *"] },
+	"triggers": { "crons": ["* * * * *"] },
 	// The archive: every revision, gzipped, as received. Kept for ever
 	// (docs/decisions/0003).
 	"r2_buckets": [

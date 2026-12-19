@@ -37,7 +37,8 @@ revision as ordinary, not as an error. Only the latest is ever
 on offer, so a revision missed is missed for good (unless an archive
 has it). So the Worker polls often rather than fetching once a day.
 
-- **Polling.** A Cron Trigger every 15 minutes asks for the root SOA
+- **Polling.** Every 15 minutes (a Cron Trigger runs every minute,
+  for the inbox of decision 0007, and polls on every fifteenth) it asks for the root SOA
   over TCP from the transfer servers below, through `connect()` as
   korimako does, with RD clear. A new serial starts a fetch. That is
   96 small queries a day. The query must go to a server that holds the

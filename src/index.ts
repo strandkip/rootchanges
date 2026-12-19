@@ -26,6 +26,7 @@
  * archive's files are served from fetch().
  */
 
+import { fileInbox } from "./inbox.ts";
 import { canonicalise } from "./canonical.ts";
 import { workersNet } from "./net.ts";
 import { derive } from "./derive.ts";
@@ -37,7 +38,7 @@ import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
 import { coveragePage, coverageTextPage, CSP, frontPage, keysTextPage, signTextPage, sizeTextPage, sourcesPage, sourcesTextPage, type RevisionData,
     revisionPage, revisionText, textPage } from "./page.ts";
-import { poll } from "./poll.ts";
+import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
 import { CloudStore, diffKey, gunzip, type Row } from "./store.ts";
 
@@ -60,7 +61,8 @@ function page(r: Row) {
 	return { serial: r.serial, kind: r.kind, source: r.source,
 	    fetchedAt: r.fetched_at, size: r.size, verified: r.verified === 1,
 	    checks: r.checks, content: r.content,
-	    detail: r.detail, object: r.object, quarantined: r.quarantined === 1,
+	    detail: r.detail,
+	    object: r.downloads === 1 ? r.object : null, quarantined: r.quarantined === 1,
 	    sha256: r.sha256 };
 }
 
@@ -220,11 +222,24 @@ export default {
 		    headers: headers("text/plain; charset=utf-8") });
 	},
 
-	async scheduled(_c: ScheduledController, env: Env,
+	/*
+	 * Every minute: a poll every fifteenth, then the inbox, what changed
+	 * and the canonical forms, each step whether or not the one before
+	 * it worked. With nothing to do, a run costs a few queries.
+	 */
+	async scheduled(c: ScheduledController, env: Env,
 	    ctx: ExecutionContext): Promise<void> {
 		const store = new CloudStore(env.DB, env.ARCHIVE);
-		ctx.waitUntil(poll(workersNet, store, Date.now())
-		    .then(() => derive(store, Date.now()))
-		    .then(() => canonicalise(store, Date.now())).then(() => {}));
+		const steps: (() => Promise<unknown>)[] = [
+			() => fileInbox(store, Date.now()),
+			() => derive(store, Date.now()),
+			() => canonicalise(store, Date.now()),
+		];
+		if (pollDue(c.scheduledTime))
+			steps.unshift(() => poll(workersNet, store, Date.now()));
+		ctx.waitUntil((async () => {
+			for (const step of steps)
+				await step().catch(() => {});
+		})());
 	},
 };

@@ -26,16 +26,22 @@
  * the tests can stand in for both.
  */
 
-import { type TrustAnchor, ROOT_ANCHORS, checkDnssec } from "./dnssec.ts";
+import { type TrustAnchor, ROOT_ANCHORS, checkDnssec, checkSignatures }
+    from "./dnssec.ts";
 import { type Server, type History, type Random, SERVERS, ordered, pollSet,
     standing } from "./servers.ts";
 import { type RR, parseZone, soaSerial } from "./zone.ts";
-import { checkZonemd } from "./zonemd.ts";
+import { checkZonemd, ZONEMD } from "./zonemd.ts";
 
 export const ZONE_URL = "https://www.internic.net/domain/root.zone";
 export const POLL_SERVERS = 4;
 export const MAX_TRANSFERS = 4;
 export const MAX_ZONE = 32 * 1024 * 1024;
+
+/* The scheduled runs that poll: one minute in fifteen. */
+export function pollDue(scheduledTime: number): boolean {
+	return Math.floor(scheduledTime / 60000) % 15 === 0;
+}
 
 export interface Net {
 	/* The root SOA's serial, from an authoritative answer. */
@@ -112,11 +118,20 @@ export async function checkZone(rrs: RR[], nowMs: number | null,
 	const serial = soaSerial(rrs);
 	const md = await checkZonemd(rrs, []);
 	const ds = await checkDnssec(rrs, [], anchors, nowMs);
+	/*
+	 * A zone from before ZONEMD, or with only one this cannot check,
+	 * has no digest to check, so every signature in it is checked
+	 * instead (decision 0006).
+	 */
+	const none = !rrs.some((rr) => rr.type === ZONEMD &&
+	    rr.owner.length === 0) || md.unsupported === true;
+	const old = none && nowMs === null ?
+	    await checkSignatures(rrs, [], anchors) : null;
 	return {
 		serial, verified: md.ok && ds.ok,
-		/* 1, every signature in a zone with no ZONEMD, comes later. */
-		checks: md.ok && ds.ok ? 2 : 0,
-		detail: `${md.detail}; ${ds.detail}`,
+		checks: md.ok && ds.ok ? 2 : old?.ok ? 1 : 0,
+		detail: old === null ? `${md.detail}; ${ds.detail}` :
+		    `${md.detail}; ${old.detail}`,
 		zonemd: md.zonemd !== undefined ? hex(md.zonemd.digest) : null,
 		anchor: ds.anchor ?? null,
 	};

@@ -29,9 +29,10 @@ import { sourcesPage, sourcesTextPage } from "../src/page.ts";
 
 const SOURCES = [
 	{ name: "rootchanges", title: "rootchanges", url: "https://r.example/",
-	    credit: "Ours." },
+	    credit: "Ours.", terms: "Ours to give.", downloads: 1 },
 	{ name: "saveroot", title: "saveroot", url: "https://s.example/",
-	    credit: "Someone's <archive> & more." },
+	    credit: "Someone's <archive> & more.", terms: "Not <known>.",
+	    downloads: 0 },
 ];
 const h = (origin: string, date: number, n: number, first = date * 100,
     last = first + n - 1) => ({ origin, date, n, first, last });
@@ -76,5 +77,16 @@ test("The sources page credits each source, escaped", () => {
 	assert.match(sourcesPage([]), /<p>None yet\.<\/p>/);
 	const t = sourcesTextPage(s);
 	assert.match(t, /\n\| saveroot \| https:\/\/s\.example\/ \| 1 zone, 2014030500 to 2014030500 \| 1 of 1 day \(100\.0%\), no gaps \|\n/);
-	assert.match(t, /\n## saveroot\n\nSomeone's <archive> & more\.\n$/);
+	assert.match(t, /\n## saveroot\n\nSomeone's <archive> & more\.\n\n/);
+});
+
+test("The sources page gives each source's terms, and downloads",
+    () => {
+	const s = sourceStats(SOURCES, []);
+	const p = sourcesPage(s);
+	assert.match(p, /<p>Terms: Ours to give\. Its files may be downloaded here\.<\/p>/);
+	assert.match(p, /<p>Terms: Not &lt;known&gt;\. Its files are not offered for download here, until its terms are known to allow it\.<\/p>/);
+	const t = sourcesTextPage(s);
+	assert.match(t, /\nTerms: Ours to give\. Its files may be downloaded here\.\n/);
+	assert.match(t, /\nTerms: Not <known>\. Its files are not offered /);
 });

@@ -26,7 +26,9 @@
  * and cut down.
  */
 
-import { type Name, cmpBytes, compareNames, nameWire } from "./name.ts";
+import { type Name, cmpBytes, compareNames, nameText, nameWire } from
+    "./name.ts";
+import { typeText } from "./rdata.ts";
 import { type RR } from "./zone.ts";
 import { ZONEMD } from "./zonemd.ts";
 
@@ -249,13 +251,17 @@ export function signedData(sig: Sig, owner: Name, type: number,
 	return concat(parts);
 }
 
-async function verify(k: Key, sig: Sig, data: Uint8Array):
-    Promise<boolean> {
+async function verify(k: Key, sig: Sig, data: Uint8Array,
+    cache?: Map<Key, CryptoKey | null>): Promise<boolean> {
 	const a = ALGOS[sig.algorithm];
 	if (a === undefined || k.algorithm !== sig.algorithm ||
 	    k.tag !== sig.keyTag)
 		return false;
-	const ck = await importKey(k);
+	let ck = cache?.get(k);
+	if (ck === undefined) {
+		ck = await importKey(k);
+		cache?.set(k, ck);
+	}
 	if (ck === null)
 		return false;
 	try {
@@ -358,4 +364,72 @@ export async function checkDnssec(rrs: RR[], origin: Name,
 	return { ok: false, anchor, detail: stale ?
 	    "the ZONEMD signature is not current" :
 	    "no valid signature over the ZONEMD RRset" };
+}
+
+/*
+ * For a zone from before ZONEMD, which has no digest to check: does
+ * every signature in it verify, with a key from an apex DNSKEY RRset
+ * that a trust anchor's key signs? Validity periods are not checked,
+ * since an archived zone's signatures have long expired. A zone with
+ * no signatures at all, from before the root was signed, fails.
+ */
+export async function checkSignatures(rrs: RR[], origin: Name,
+    anchors: TrustAnchor[]): Promise<DnssecResult> {
+	const first = await checkDnssec(rrs, origin, anchors, null);
+	if (first.anchor === undefined)
+		return { ok: false, detail: first.detail };
+	const keys = rrs.filter((rr) => rr.type === DNSKEY &&
+	    compareNames(rr.owner, origin) === 0)
+	    .map((rr) => parseKey(rr.rdata))
+	    .filter((k): k is Key => k !== null && (k.flags & 0x0100) !== 0);
+	const sets = new Map<string, RR[]>();
+	const id = (owner: Name, type: number) =>
+	    `${hexOf(nameWire(owner))}/${type}`;
+	for (const rr of rrs)
+		if (rr.type !== RRSIG) {
+			const k = id(rr.owner, rr.type);
+			const l = sets.get(k);
+			if (l === undefined)
+				sets.set(k, [rr]);
+			else
+				l.push(rr);
+		}
+	const cache = new Map<Key, CryptoKey | null>();
+	let n = 0;
+	for (const rr of rrs) {
+		if (rr.type !== RRSIG)
+			continue;
+		const s = parseSig(rr.rdata);
+		const set = s === null ? undefined :
+		    sets.get(id(rr.owner, s.typeCovered));
+		let good = false;
+		if (s !== null && set !== undefined)
+			for (const k of keys) {
+				if (k.tag !== s.keyTag || ((k.flags & 0x0080) !== 0 &&
+				    s.typeCovered !== DNSKEY))
+					continue;
+				if (await verify(k, s, signedData(s, rr.owner,
+				    s.typeCovered, set[0].klass,
+				    set.map((x) => x.rdata)), cache)) {
+					good = true;
+					break;
+				}
+			}
+		if (!good)
+			return { ok: false, anchor: first.anchor, detail:
+			    `the signature over ${nameText(rr.owner)} ` +
+			    `${s === null ? "?" : typeText(s.typeCovered)} does not ` +
+			    "verify" };
+		n++;
+	}
+	return { ok: true, anchor: first.anchor, detail: `all ${n} ` +
+	    `signatures verify, the DNSKEY RRset's with the key with tag ` +
+	    `${first.anchor}` };
+}
+
+function hexOf(b: Uint8Array): string {
+	let s = "";
+	for (const c of b)
+		s += c.toString(16).padStart(2, "0");
+	return s;
 }

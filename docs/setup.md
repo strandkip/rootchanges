@@ -60,7 +60,7 @@ get without doing anything.)
 Merge the pull request (with the database ID in `wrangler.jsonc`).
 Under the repository's **Actions** tab, the **CI** run's **test** job
 runs, then **deploy**, which applies the schema and deploys. The cron
-trigger starts at the next quarter hour.
+trigger runs every minute, and polls at the next quarter hour.
 
 ## 7. The name
 

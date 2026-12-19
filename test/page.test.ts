@@ -165,3 +165,11 @@ test("The pictures come first; the rest is folded, below coverage", () => {
 	assert.ok(page.indexOf("Every fifteen minutes") >
 	    page.indexOf("<h2>Methodology</h2>"));
 });
+
+test("The front page names a file it may not offer, without a link", () => {
+	const held = { ...data, revisions: [{ ...data.revisions[0],
+	    object: null }] };
+	assert.ok(!/zone\.gz/.test(frontPage(held)));
+	assert.ok(!/zone\.gz/.test(textPage(held)));
+	assert.match(textPage(held), /\| not offered for download, by its source's terms \|$/m);
+});
