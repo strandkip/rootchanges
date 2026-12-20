@@ -65,8 +65,11 @@ it is a month or more and a tenth of the chart's span, from its first
 day to its last, is squeezed into a break in the time axis, so that the
 days held get the room. `/sources` lists where the revisions come from,
 with credit to those who kept them, how much of the root's history each
-holds, and what its terms allow. A source's files can be downloaded only
-once its terms are known to allow it; our own fetches always can.
+holds, and what its terms allow. Each revision's records can be
+downloaded, those held with most confidence, headed by what they are
+and which copies hold them, once a source whose terms allow derived
+datasets holds them; only our own fetches can be downloaded as
+received.
 
 Older revisions come from archives others have kept, through an inbox:
 `tools/import`, run by the Import workflow, puts a source's zones in

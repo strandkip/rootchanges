@@ -1,6 +1,7 @@
 # 0007. Archives come in through an inbox, and their files are offered only where their terms allow
 
-- **Status:** Accepted (Joe, 19 December 2026)
+- **Status:** Accepted (Joe, 19 December 2026); what is offered for
+  download superseded by [0010](0010-records-served-from-the-best-copy.md)
 - **Recorded:** 19 December 2026
 
 ## Decision

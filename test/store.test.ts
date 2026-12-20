@@ -192,11 +192,15 @@ test("Revisions from a source not yet usable are held but never shown",
 		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
 		download: null, changes: 2015010100, changesFor: 1, recent: 1,
 		tld: 1, stats: 1,
-	}, "shown, but its files not offered until its terms allow it");
-	d.db.prepare("UPDATE sources SET downloads = 1 WHERE name = " +
+	}, "shown, but its files not offered as received");
+	/* Not even once its terms allow derived data (decision 0010). */
+	d.db.prepare("UPDATE sources SET derived = 1 WHERE name = " +
 	    "'saveroot'").run();
-	assert.equal((await shown()).download, 2015010100);
-	assert.equal((await store.sources())[2].downloads, 1);
+	assert.equal((await shown()).download, null);
+	assert.equal((await store.copies(2015010100))[0].derived, 1);
+	assert.equal((await store.sources())[2].derived, 1);
+	assert.equal((await store.byObject("zones/2026/2026121900.zone.gz"))
+	    ?.serial, 2026121900, "our own fetches are");
 	assert.deepEqual((await store.sources()).map((s) => s.name),
 	    ["rootchanges", "root-zone-history", "saveroot", "tldr",
 	    "tldr-2"],

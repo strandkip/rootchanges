@@ -28,7 +28,7 @@
  */
 
 import { fileInbox } from "./inbox.ts";
-import { canonicalise } from "./canonical.ts";
+import { canonicalise, canonicalKey, servedContent } from "./canonical.ts";
 import { workersNet } from "./net.ts";
 import { derive } from "./derive.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
@@ -38,10 +38,10 @@ import { signPoints } from "./signing.ts";
 import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
 import { coveragePage, coverageTextPage, CSP, frontPage, keysPage, keysTextPage, signPage, signTextPage, sizePage, sizeTextPage, sourcesPage, sourcesTextPage, type RevisionData,
-    revisionPage, revisionText, textPage } from "./page.ts";
+    recordsHeader, revisionPage, revisionText, textPage } from "./page.ts";
 import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
-import { CloudStore, diffKey, gunzip, type Row } from "./store.ts";
+import { CloudStore, diffKey, gunzip, gzip, type Row } from "./store.ts";
 
 interface Env {
 	DB: D1Database;
@@ -61,7 +61,7 @@ const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
  * fixed.
  */
 const FRESH = "max-age=60";
-const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff)?$/;
+const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff|\.zone\.gz)?$/;
 
 /* The pages that are one table, as HTML or as text. */
 const TABLED = /^\/(size|dnssec|keys)(\.txt)?$/;
@@ -74,7 +74,7 @@ function page(r: Row) {
 	    fetchedAt: r.fetched_at, size: r.size, verified: r.verified === 1,
 	    checks: r.checks, confidence: r.confidence, content: r.content,
 	    detail: r.detail,
-	    object: r.downloads === 1 ? r.object : null, quarantined: r.quarantined === 1,
+	    object: r.origin === "rootchanges" ? r.object : null, quarantined: r.quarantined === 1,
 	    sha256: r.sha256 };
 }
 
@@ -152,12 +152,36 @@ export default {
 			const copies = await store.copies(serial);
 			if (copies.length === 0)
 				return notFound();
+			const records = servedContent(copies.map((r) => ({
+			    content: r.content, confidence: r.confidence,
+			    quarantined: r.quarantined === 1,
+			    offered: r.derived === 1 })));
+			if (rv[2] === ".zone.gz") {
+				const o = records === null ? null :
+				    await store.object(canonicalKey(records));
+				if (records === null || o === null)
+					return notFound();
+				/* Two gzip members make one file: the header, then the records. */
+				const head = await gzip(new TextEncoder().encode(
+				    recordsHeader(serial, records, copies.map(page))));
+				const body = new Uint8Array(await o.arrayBuffer());
+				const out = new Uint8Array(head.length + body.length);
+				out.set(head);
+				out.set(body, head.length);
+				const h = headers("application/gzip");
+				h.set("content-disposition",
+				    `attachment; filename="root.${serial}.zone.gz"`);
+				/* A copy held with more confidence may yet arrive. */
+				h.set("cache-control", FRESH);
+				return new Response(req.method === "HEAD" ? null : out,
+				    { headers: h });
+			}
 			const [changes, lines, near] = await Promise.all([
 				store.changes(serial), store.lines(serial),
 				store.neighbours(serial),
 			]);
 			const d: RevisionData = { serial, copies: copies.map(page),
-			    changes, lines, older: near.older, newer: near.newer };
+			    records, changes, lines, older: near.older, newer: near.newer };
 			const text = rv[2] === ".txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");

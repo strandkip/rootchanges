@@ -54,6 +54,37 @@ export function canonicalText(rrs: RR[]): string {
 	return out.map((t) => t + "\n").join("");
 }
 
+/* What servedContent needs to know of each copy of a serial. */
+export interface HeldCopy {
+	content: string | null;	/* "" or null when it has none */
+	confidence: number;
+	quarantined: boolean;
+	offered: boolean;	/* its source's terms allow its file out */
+}
+
+/*
+ * The content digest of the records to serve for a serial, or null
+ * (Joe, 20 December 2026): the records held with most confidence, and
+ * only if a copy whose source allows it to be passed on holds them
+ * too. A source that does not allow that adds to confidence but never
+ * decides what is served. If copies held with that confidence differ,
+ * nothing is served: which is right is not known.
+ */
+export function servedContent(copies: HeldCopy[]): string | null {
+	const usable = copies.filter((c) => !c.quarantined &&
+	    c.content !== null && c.content !== "");
+	if (usable.length === 0)
+		return null;
+	const top = Math.max(...usable.map((c) => c.confidence));
+	const best = new Set(usable.filter((c) => c.confidence === top)
+	    .map((c) => c.content!));
+	if (best.size !== 1)
+		return null;
+	const [content] = best;
+	return usable.some((c) => c.content === content && c.offered) ?
+	    content : null;
+}
+
 /* Where the canonical form with a given digest is kept. */
 export function canonicalKey(content: string): string {
 	return `canonical/${content.slice(0, 2)}/${content}.zone.gz`;
