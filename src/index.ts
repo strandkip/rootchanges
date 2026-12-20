@@ -279,10 +279,9 @@ export default {
 		 * revision. A queue that fails drops out of this run alone.
 		 */
 		const until = c.scheduledTime + RUN_MS;
-		const now = Date.now();
 		ctx.waitUntil((async () => {
 			if (pollDue(c.scheduledTime))
-				await poll(workersNet, store, now).catch(() => {});
+				await poll(workersNet, store, Date.now()).catch(() => {});
 			const at = Date.now();
 			await share([inboxStep(store, at), deriveStep(store, at),
 			    canonicalStep(store, at)].map(quiet), until);
