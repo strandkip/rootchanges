@@ -208,6 +208,9 @@ test("TLDR's history: one copy of each serial's records, servers named",
 	commit("2016-07-14T13:00:00Z", [[b, dig(b, baseZone(2016071401,
 	    "extra.\t172800\tIN\tNS\tns1.example."))],
 	    [k, dig(k, baseZone(2016071401))]]);
+	/* k first, b later: the earlier commit wins, whatever the names. */
+	commit("2016-07-15T05:00:00Z", [[k, dig(k, baseZone(2016071500))]]);
+	commit("2016-07-15T06:00:00Z", [[b, dig(b, baseZone(2016071500))]]);
 	/* Out of the range asked for. */
 	commit("2016-07-20T01:00:00Z", [[b, dig(b, baseZone(2016072000))]]);
 	/* Not a root server's file, and not a zone. */
@@ -218,10 +221,10 @@ test("TLDR's history: one copy of each serial's records, servers named",
 	const r = spawnSync("sh", ["tools/import", "-o", out, "tldr", repo,
 	    "2016071400", "2016071999"], { encoding: "utf-8" });
 	assert.equal(r.status, 0, r.stderr);
-	assert.equal(r.stderr, "import: 3 zones from tldr\n");
+	assert.equal(r.stderr, "import: 4 zones from tldr\n");
 	const dir = join(out, "inbox", "tldr");
 	const names = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
-	assert.equal(names.length, 3);
+	assert.equal(names.length, 4);
 	const sides = names.map((f) => JSON.parse(readFileSync(join(dir, f),
 	    "utf-8")));
 	assert.match(names[0], /^root\.2016071400\.[0-9]+\.json$/);
@@ -232,8 +235,11 @@ test("TLDR's history: one copy of each serial's records, servers named",
 	    "mandatoryprogrammer/TLDR commit [0-9a-f]{40}, archives/root/" +
 	    `${b}\\.zone, dated by its commit; the same records from ${b}, ` +
 	    `${k}, in 3 copies$`), "order and comments do not matter");
-	assert.deepEqual(names.slice(1).map((n) => n.split(".")[1]),
+	assert.deepEqual(names.slice(1, 3).map((n) => n.split(".")[1]),
 	    ["2016071401", "2016071401"], "two contents for one serial");
+	assert.equal(sides[3].source, `AXFR from ${k}, in github.com/mandatoryprogrammer/TLDR`);
+	assert.equal(sides[3].fetchedAt, Date.UTC(2016, 6, 15, 5));
+	assert.match(sides[3].provenance, new RegExp(`from ${k}, ${b}, in 2 copies$`));
 
 	/* Through the Worker: both copies of 2016071401 are kept. */
 	const bucket = new MemoryBucket();
@@ -241,10 +247,10 @@ test("TLDR's history: one copy of each serial's records, servers named",
 		await bucket.put(`inbox/tldr/${f}`,
 		    new Uint8Array(readFileSync(join(dir, f))));
 	const store = new CloudStore(d.d1, bucket as any);
-	assert.equal(await fileInbox(store, NOW, 10), 3);
+	assert.equal(await fileInbox(store, NOW, 10), 4);
 	assert.deepEqual(d.db.prepare("SELECT serial, count(*) AS n FROM " +
 	    "revisions WHERE origin = 'tldr' GROUP BY serial").all()
 	    .map((x: any) => ({ ...x })), [{ serial: 2016071400, n: 1 },
-	    { serial: 2016071401, n: 2 }]);
+	    { serial: 2016071401, n: 2 }, { serial: 2016071500, n: 1 }]);
 	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
 });
