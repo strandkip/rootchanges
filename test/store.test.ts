@@ -414,6 +414,8 @@ test("held counts sources and confidence; filling finds recent back-fill",
 	add.run(2005010100, "a", "o1", "root-zone-history", 4, now - 10);
 	add.run(2005010100, "b", "o2", "rootchanges", 1, null);
 	add.run(2005010101, "c", "o3", "root-zone-history", 1, now - H);
+	/* A second copy of a serial, differing: still one zone. */
+	add.run(2005010101, "c2", "o6", "root-zone-history", 1, now - H);
 	add.run(2005010200, "d", "o4", "root-zone-history", 5, now - H - 1);
 	add.run(2005010300, "e", "o5", "rootchanges", 5, now);
 	const store = new CloudStore(d.d1, {} as any, () => now);

@@ -511,9 +511,9 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 */
 	async filling(since: number): Promise<Filling[]> {
 		const { results } = await this.db.prepare("SELECT origin AS " +
-		    "source, count(*) AS zones, min(serial) AS first, max(serial) " +
-		    "AS last FROM shown WHERE filed_at >= ?1 AND origin <> " +
-		    "'rootchanges' GROUP BY origin ORDER BY origin").bind(since)
+		    "source, count(DISTINCT serial) AS zones, min(serial) AS first, " +
+		    "max(serial) AS last FROM shown WHERE filed_at >= ?1 AND origin " +
+		    "<> 'rootchanges' GROUP BY origin ORDER BY origin").bind(since)
 		    .all<Filling>();
 		return results;
 	}
