@@ -31,7 +31,7 @@ import type { KeyRow } from "./keys.ts";
 import type { SourceHeld, SourceRow } from "./sources.ts";
 import type { SignRow } from "./signing.ts";
 import { type History } from "./servers.ts";
-import { type Held } from "./coverage.ts";
+import { type Filling, type Held } from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
 import { type Revision, type Store, confidenceOf } from "./poll.ts";
@@ -146,10 +146,12 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
     InboxStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
+	private now: () => number;
 
-	constructor(db: D1Database, bucket: R2Bucket) {
+	constructor(db: D1Database, bucket: R2Bucket, now = () => Date.now()) {
 		this.db = db;
 		this.bucket = bucket;
+		this.now = now;
 	}
 
 	/* The newest serial held from any source, usable or not. */
@@ -209,13 +211,13 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
 		    "anchor, provenance, object, quarantined, origin, checks, " +
-		    "confidence) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, " +
-		    "?11, ?12, ?13, ?14, ?15, ?16)")
+		    "confidence, filed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, " +
+		    "?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)")
 		    .bind(rev.serial, rev.sha256, rev.kind, rev.source,
 		    rev.fetchedAt, rev.size, rev.verified ? 1 : 0, rev.detail,
 		    rev.zonemd, rev.anchor, rev.provenance, key,
 		    quarantined ? 1 : 0, rev.origin, rev.checks,
-		    confidenceOf(rev.checks)).run();
+		    confidenceOf(rev.checks), this.now()).run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {
@@ -486,11 +488,33 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		return results;
 	}
 
-	/* How many revisions are held for each serial's date. */
+	/*
+	 * How many revisions are held for each serial's date; how many
+	 * sources hold each of them, the fewest of the day's; and the
+	 * best and worst of their confidences, each serial counting at its
+	 * best copy's.
+	 */
 	async held(): Promise<Held[]> {
 		const { results } = await this.db.prepare("SELECT serial / 100 " +
-		    "AS date, count(DISTINCT serial) AS n FROM shown WHERE " +
-		    "quarantined = 0 GROUP BY date ORDER BY date").all<Held>();
+		    "AS date, count(*) AS n, min(k) AS sources, max(c) AS best, " +
+		    "min(c) AS low " +
+		    "FROM (SELECT serial, count(DISTINCT origin) AS k, " +
+		    "max(confidence) AS c FROM shown WHERE quarantined = 0 " +
+		    "GROUP BY serial) GROUP BY date ORDER BY date").all<Held>();
+		return results;
+	}
+
+	/*
+	 * The sources other than our own fetches that have had copies
+	 * filed at or after since, and what those copies span: the ones being
+	 * back-filled now.
+	 */
+	async filling(since: number): Promise<Filling[]> {
+		const { results } = await this.db.prepare("SELECT origin AS " +
+		    "source, count(DISTINCT serial) AS zones, min(serial) AS first, " +
+		    "max(serial) AS last FROM shown WHERE filed_at >= ?1 AND origin " +
+		    "<> 'rootchanges' GROUP BY origin ORDER BY origin").bind(since)
+		    .all<Filling>();
 		return results;
 	}
 }

@@ -49,7 +49,8 @@ test("held counts the distinct unquarantined serials of each day",
 	add.run(2026122100, "f", 0);
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual((await store.held()).map((h) => ({ ...h })), [
-		{ date: 20261219, n: 2 }, { date: 20261221, n: 1 },
+		{ date: 20261219, n: 2, sources: 1, best: 1, low: 1 },
+		{ date: 20261221, n: 1, sources: 1, best: 1, low: 1 },
 	]);
 });
 
@@ -225,7 +226,7 @@ test("A revision saved with an archive's origin is held, not shown",
 		put: async (_k: string, _b: unknown, o: any) => {
 			put.push(o.customMetadata.origin);
 		},
-	} as any);
+	} as any, () => 1234567);
 	const rev = (serial: number, origin: string) => ({
 		serial, sha256: String(serial), kind: "zone" as const, source: "s",
 		fetchedAt: 1, size: 1, verified: true, checks: 2, detail: "", zonemd: null,
@@ -242,6 +243,9 @@ test("A revision saved with an archive's origin is held, not shown",
 	    ["saveroot", "rootchanges"]);
 	assert.equal((await store.revisions(10))[0].confidence, 5,
 	    "ZONEMD and DNSSEC checked");
+	assert.deepEqual(d.db.prepare("SELECT DISTINCT filed_at FROM " +
+	    "revisions").all().map((r: any) => r.filed_at), [1234567],
+	    "each copy says when it was filed");
 });
 
 test("Revisions are worked out only from a usable source's copy",
@@ -390,4 +394,39 @@ test("Every copy, held or not, is put in canonical form once",
 	    ["o-b"]);
 	assert.equal((await store.copies(2026121900)).find((r) =>
 	    r.sha256 === "c")?.content, "ab".repeat(32));
+});
+
+test("held counts sources and confidence; filling finds recent back-fill",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin, confidence, filed_at) " +
+	    "VALUES (?, ?, 'zone', 's', 0, 1, 1, '', NULL, NULL, 'p', ?, 0, " +
+	    "?, ?, ?)");
+	const H = 3600000, now = 100 * H;
+	add.run(2005010100, "a", "o1", "root-zone-history", 4, now - 10);
+	add.run(2005010100, "b", "o2", "rootchanges", 1, null);
+	add.run(2005010101, "c", "o3", "root-zone-history", 1, now - H);
+	/* A second copy of a serial, differing: still one zone. */
+	add.run(2005010101, "c2", "o6", "root-zone-history", 1, now - H);
+	add.run(2005010200, "d", "o4", "root-zone-history", 5, now - H - 1);
+	add.run(2005010300, "e", "o5", "rootchanges", 5, now);
+	const store = new CloudStore(d.d1, {} as any, () => now);
+	assert.deepEqual((await store.held()).map((h) => ({ ...h })), [
+		/* Two sources for 00, one for 01: the day counts one. */
+		{ date: 20050101, n: 2, sources: 1, best: 4, low: 1 },
+		{ date: 20050102, n: 1, sources: 1, best: 5, low: 5 },
+		{ date: 20050103, n: 1, sources: 1, best: 5, low: 5 },
+	]);
+	/* Our own fetches never count, nor copies filed over an hour ago. */
+	assert.deepEqual((await store.filling(now - H)).map((f) => ({ ...f })),
+	    [{ source: "root-zone-history", zones: 2, first: 2005010100,
+	    last: 2005010101 }]);
 });

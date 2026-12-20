@@ -23,8 +23,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { coverage, coverageText, dayOf, DAY_MS, isoDay, strip }
-    from "../src/coverage.ts";
+import { coverage, coverageText, dayOf, DAY_MS, fillingText, isoDay,
+    type Held, needText, strip } from "../src/coverage.ts";
 import { coveragePage, coverageTextPage, GAPS_LISTED } from "../src/page.ts";
 
 const day = (s: string) => Date.parse(s + "T00:00:00Z") / DAY_MS;
@@ -72,19 +72,19 @@ test("Days held run together by how many revisions they have; gaps too", () => {
 });
 
 test("The strip has a row a year, and splits runs at the year's end", () => {
-	const c = coverage([{ date: 20241230, n: 2 }, { date: 20260102, n: 1 }],
-	    NOON("2026-01-03"));
+	const c = coverage([{ date: 20241230, n: 2, low: 4 },
+	    { date: 20260102, n: 1, low: 5 }], NOON("2026-01-03"));
 	const s = strip(c);
 	assert.match(s, /^<svg class="strip" viewBox="0 0 776 76" /);
 	assert.match(s, />2024<\/text>[\s\S]*>2025<\/text>[\s\S]*>2026<\/text>/);
 	const rects = [...s.matchAll(/<rect x="(\d+)" y="(\d+)" width="(\d+)" height="14" class="(\w+)"><title>([^<]*)<\/title>/g)]
 	    .map((m) => [Number(m[1]), Number(m[2]), Number(m[3]), m[4], m[5]]);
 	assert.deepEqual(rects, [
-		[44 + 364 * 2, 16, 2, "h2", "2024-12-30 (1 day): 2 revisions a day"],
+		[44 + 364 * 2, 16, 2, "h2", "2024-12-30 (1 day): 2 revisions a day, confidence 4"],
 		[44 + 365 * 2, 16, 2, "gap", "2024-12-31 (1 day): not held"],
 		[44, 36, 365 * 2, "gap", "2025-01-01 to 2025-12-31 (365 days): not held"],
 		[44, 56, 2, "gap", "2026-01-01 (1 day): not held"],
-		[46, 56, 2, "h1", "2026-01-02 (1 day): 1 revision a day"],
+		[46, 56, 2, "h3", "2026-01-02 (1 day): 1 revision a day, confidence 5"],
 		[48, 56, 2, "gap", "2026-01-03 (1 day): not held"],
 	]);
 	assert.equal(strip(coverage([], 0)), "");
@@ -108,4 +108,67 @@ test("The coverage page lists the gaps, and the text all of them", () => {
 	const t = coverageTextPage(c);
 	assert.equal((t.match(/^- /gm) ?? []).length, GAPS_LISTED + 1);
 	assert.match(coveragePage(coverage([], 0)), /<h2>Gaps<\/h2>\n<p>None.<\/p>/);
+});
+
+test("The strip is shaded by each day's lowest confidence", () => {
+	const c = coverage([{ date: 20261210, n: 1, low: 1 },
+	    { date: 20261211, n: 1, low: 4 }, { date: 20261212, n: 1, low: 5 },
+	    { date: 20261213, n: 1, low: 5 }], NOON("2026-12-13"));
+	assert.deepEqual(c.runs.map((r) => [r.conf, r.to - r.from + 1]),
+	    [[1, 1], [4, 1], [5, 2]], "the same count, split by confidence");
+	const cls = [...strip(c).matchAll(/class="(h[123])"/g)].map((m) => m[1]);
+	assert.deepEqual(cls, ["h1", "h2", "h3"]);
+});
+
+test("Another source helps most where days are missing, then single", () => {
+	/*
+	 * 2001: one day from one source, the rest missing. 2002: every day
+	 * held, one source each. 2003: all from two. 2004 has ZONEMD.
+	 */
+	const held: Held[] = [];
+	const add = (y: number, m: number, d: number, sources: number,
+	    best = 4) => held.push({ date: y * 10000 + m * 100 + d, n: 1,
+	    sources, best, low: best });
+	add(2001, 12, 31, 1);
+	for (let t = Date.UTC(2002, 0, 1); t < Date.UTC(2004, 0, 1); t += DAY_MS) {
+		const d = new Date(t);
+		add(d.getUTCFullYear(), d.getUTCMonth() + 1, d.getUTCDate(),
+		    d.getUTCFullYear() === 2002 ? 1 : 2);
+	}
+	add(2004, 1, 1, 1, 5);
+	add(2004, 1, 2, 1, 4);
+	const c = coverage(held, NOON("2004-01-02"));
+	assert.equal(c.zonemd, day("2004-01-01"));
+	assert.deepEqual(c.need.map((y) => [y.year, y.days, y.missing, y.one,
+	    y.more]), [[2001, 1, 0, 1, 0], [2002, 365, 0, 365, 0],
+	    [2003, 365, 0, 0, 365]], "nothing after ZONEMD begins");
+	assert.match(needText(c), /^Before 2004-01-01, the first day held whose ZONEMD checks, confidence comes from sources that agree\. Another source would help most in 2002 \(0 days not held, 365 from one source\), 2001 \(0 days not held, 1 from one source\)\.$/);
+	const gappy = coverage([{ date: 20010101, n: 1, sources: 2 },
+	    { date: 20010110, n: 1, sources: 1 }, { date: 20020101, n: 1,
+	    sources: 1 }, { date: 20020102, n: 1, sources: 1 },
+	    { date: 20020103, n: 1, sources: 2 }],
+	    NOON("2002-01-03"));
+	assert.equal(gappy.zonemd, null);
+	assert.match(needText(gappy), /^Every day held so far is before .*help most in 2001 \(363 days not held, 1 from one source\), 2002 \(0 days not held, 2 from one source\)\.$/);
+	const page = coveragePage(gappy), text = coverageTextPage(gappy);
+	assert.match(page, /<h2>Where another source would help<\/h2>/);
+	assert.match(page, /<tr><td>2001<\/td><td class="num">365<\/td><td class="num">363<\/td><td class="num">1<\/td><td class="num">1<\/td><\/tr>/);
+	assert.match(text, /\n\| 2002 \| 3 \| 0 \| 2 \| 1 \|\n/);
+	const done = coverage([{ date: 20010101, n: 1, sources: 2 }],
+	    NOON("2001-01-01"));
+	assert.match(needText(done), /Every day before it is held from two or more sources\.$/);
+});
+
+test("Sources filed in the last hour are named as being back-filled", () => {
+	const c = coverage([{ date: 20050101, n: 1 }], NOON("2005-01-02"),
+	    [{ source: "root-zone-history", zones: 240, first: 2005010100,
+	    last: 2005030201 }]);
+	const want = "Being back-filled now: root-zone-history, 240 zones in " +
+	    "the last hour, serials 2005010100 to 2005030201.";
+	assert.equal(fillingText(c), want);
+	assert.ok(coveragePage(c).includes(`<p>${want}</p>`));
+	assert.ok(coverageTextPage(c).includes(`\n${want}\n`));
+	const none = coverage([{ date: 20050101, n: 1 }], NOON("2005-01-02"));
+	assert.equal(fillingText(none), "");
+	assert.doesNotMatch(coveragePage(none), /back-filled/);
 });
