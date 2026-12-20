@@ -321,7 +321,11 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	/*
 	 * Each collection's sidecars, oldest name first, taken from each
 	 * collection in turn, so that one with a long queue holds up no
-	 * other (Joe, 20 December 2026).
+	 * other (Joe, 20 December 2026). One list of each collection's
+	 * first thousand keys is enough: R2 lists in key order, so those are
+	 * its oldest names, and a run files ten at most. Collections are
+	 * rows in sources, a handful, so one list a collection stays well
+	 * inside a run's subrequests.
 	 */
 	async inbox(limit: number): Promise<string[]> {
 		const top = await this.bucket.list({ prefix: "inbox/",

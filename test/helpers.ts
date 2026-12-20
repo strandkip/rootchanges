@@ -346,6 +346,8 @@ export class MemoryBucket {
 			else
 				prefixes.add(key.slice(0, at + o.delimiter.length));
 		}
-		return { objects, delimitedPrefixes: [...prefixes] };
+		const limit = o.limit ?? 1000;
+		return { objects: objects.slice(0, limit),
+		    delimitedPrefixes: [...prefixes].slice(0, limit) };
 	}
 }
