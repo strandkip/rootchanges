@@ -21,10 +21,12 @@ As in LICENCE (conventions decision 0010), where any part is not
 protected by copyright, no rights are claimed in it.
 
 Every HTML page's footer says so, linking the licence with
-`rel="license"`, and so does the end of `/llms.txt`.
+`rel="license"`, and so does the end of every text page, `/llms.txt`
+included.
 
 ## Reason
 
 Joe wants the analysis and pictures used widely, with credit and a
 way back to the site, and nothing more. CC BY 4.0 is the Creative
-Commons licence that asks for exactly that.
+Commons licence closest to that: besides credit, it asks only that
+changes be noted and the licence linked.

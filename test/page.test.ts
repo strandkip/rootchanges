@@ -24,7 +24,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
-import { byRecent, coveragePage, CSP, frontPage, sourcesPage, textPage } from "../src/page.ts";
+import { byRecent, coveragePage, coverageTextPage, CSP, frontPage, sourcesPage,
+    sourcesTextPage, textPage } from "../src/page.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -109,12 +110,14 @@ test("An e-mail address appears only when there is one", () => {
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
 
-test("Every page says the analysis and pictures are under CC BY 4.0", () => {
+test("Pages say the analysis and pictures are under CC BY 4.0", () => {
 	for (const html of [page, coveragePage(coverage([], 0)),
 	    sourcesPage([])]) {
 		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.strandkip\.nl\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
 	}
-	assert.match(textPage(data, ""), /\n\nThe analysis and pictures here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
+	for (const text of [textPage(data, ""), coverageTextPage(coverage([], 0)),
+	    sourcesTextPage([])])
+		assert.match(text, /\n\nThe analysis and pictures here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
 test("The servers are listed most recently asked first", () => {
