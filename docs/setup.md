@@ -76,3 +76,14 @@ list the current revision, checked with ZONEMD and DNSSEC, and show
 which servers answered. Some will have failed: E and F always, and any
 that refuse AXFR or cannot be reached over IPv6 from Cloudflare. If no
 revision appears, the front page's recent problems say why.
+
+## 9. Cloudflare Radar, if wanted
+
+Who originates each name server's address is asked of Team Cymru, which
+needs nothing, and of Cloudflare Radar, which needs a token (decision
+0011). Without one, Radar is not asked. To add one: your profile (top
+right), **API Tokens**, **Create Token**, **Create Custom Token**, with
+the one permission **Account**, **Radar**, **Read**. Then, in the
+`rootchanges` Worker, **Settings**, **Variables and Secrets**, **Add**,
+type **Secret**, name `RADAR_TOKEN`, and the token as its value. A
+secret added in the dashboard survives wrangler's deploys.
