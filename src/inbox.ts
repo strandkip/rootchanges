@@ -202,13 +202,20 @@ export async function fileOne(store: InboxStore, key: string,
 /*
  * Files up to limit zones from the inbox, oldest name first. A zone
  * that is refused is noted as a problem and removed with its sidecar;
- * one the store failed on stays for the next run.
+ * one the store failed on stays for the next run. None is begun at or
+ * after until.
  */
 export async function fileInbox(store: InboxStore, now: number,
-    limit = INBOX_PER_RUN, anchors: TrustAnchor[] = ROOT_ANCHORS):
+    { limit = INBOX_PER_RUN, anchors = ROOT_ANCHORS, until = Infinity }:
+    { limit?: number; anchors?: TrustAnchor[]; until?: number } = {}):
     Promise<number> {
 	const keys = await store.inbox(limit);
+	let done = 0;
 	for (const key of keys) {
+		/* Out of time: the rest wait for the next run. */
+		if (Date.now() >= until)
+			break;
+		done++;
 		let r: string;
 		try {
 			r = await fileOne(store, key, anchors);
@@ -220,5 +227,5 @@ export async function fileInbox(store: InboxStore, now: number,
 			await store.problem(now, `refused ${key}: ${r}`);
 		await store.inboxRemove([key, key.replace(/\.json$/, ".zone.gz")]);
 	}
-	return keys.length;
+	return done;
 }

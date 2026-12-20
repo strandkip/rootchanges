@@ -127,6 +127,12 @@ reference: never work in it). Get the DNS exactly right.
   bounded, compression pointers must point backwards, and the parsers
   throw only `WireError` and `ZoneError`; `test/fuzz.test.ts` holds them
   to it.
+- Each scheduled run files from the inbox and works out revisions only
+  until 45 seconds after its scheduled minute (`RUN_MS` in
+  `src/index.ts`), so that it is done before the next run begins: two
+  runs at once took the same inbox zone (20 December 2026). A run that
+  starts more than 45 seconds late does neither, and the next one
+  does.
 - The tests run under plain Node.js with type stripping: erasable
   TypeScript only (no enums, namespaces or parameter properties), and
   imports name the `.ts` file.
