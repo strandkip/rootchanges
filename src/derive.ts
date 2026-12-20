@@ -36,7 +36,7 @@ import { parseZone, type RR } from "./zone.ts";
 import { type Stats, zoneStats } from "./stats.ts";
 
 /* How many revisions one scheduled run works out, at most. */
-export const DERIVE_PER_RUN = 2;
+export const DERIVE_PER_RUN = 10;
 
 export interface Kept {
 	serial: number;
@@ -131,12 +131,18 @@ export async function deriveOne(store: DeriveStore, k: Kept):
  * be read is noted as a problem and saved with its error, so that it
  * is not tried again every run (delete its row to try again); any
  * other failure, such as the archive not answering, is noted and
- * tried again next run.
+ * tried again next run. None is begun at or after until, so that a run
+ * ends before the next one starts.
  */
 export async function derive(store: DeriveStore, now: number,
-    limit = DERIVE_PER_RUN): Promise<number> {
+    limit = DERIVE_PER_RUN, until = Infinity): Promise<number> {
 	const todo = await store.pending(limit);
+	let done = 0;
 	for (const k of todo) {
+		/* Out of time: the rest wait for the next run. */
+		if (Date.now() >= until)
+			break;
+		done++;
 		let d: Derived;
 		try {
 			d = await deriveOne(store, k);
@@ -156,5 +162,5 @@ export async function derive(store: DeriveStore, now: number,
 		}
 		await store.saveDerived(d, now);
 	}
-	return todo.length;
+	return done;
 }

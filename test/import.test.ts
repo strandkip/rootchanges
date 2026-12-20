@@ -90,6 +90,11 @@ test("A clone of root-zone-history goes into the inbox and is filed",
 		await bucket.put(`inbox/root-zone-history/${f}`,
 		    new Uint8Array(readFileSync(join(dir, f))));
 	const store = new CloudStore(d.d1, bucket as any);
+	/* Out of time: nothing is begun, and the inbox keeps it all. */
+	assert.equal(await fileInbox(store, NOW, 10, keys.anchors,
+	    Date.now() - 1), 0);
+	assert.equal(d.db.prepare("SELECT count(*) AS n FROM revisions")
+	    .get().n, 0);
 	assert.equal(await fileInbox(store, NOW, 10, keys.anchors), 2);
 	assert.deepEqual(d.db.prepare("SELECT serial, origin, checks, " +
 	    "quarantined, fetched_at FROM revisions ORDER BY serial").all()

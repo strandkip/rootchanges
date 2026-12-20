@@ -61,6 +61,9 @@ const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
  * fixed.
  */
 const FRESH = "max-age=60";
+
+/* How long into its minute a scheduled run takes new work. */
+const RUN_MS = 45_000;
 const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff|\.zone\.gz)?$/;
 
 /* The pages that are one table, as HTML or as text. */
@@ -267,9 +270,16 @@ export default {
 	async scheduled(c: ScheduledController, env: Env,
 	    ctx: ExecutionContext): Promise<void> {
 		const store = new CloudStore(env.DB, env.ARCHIVE);
+		/*
+		 * Filing and working out stop taking new work 45 seconds into
+		 * the minute, so that a run is done before the next begins and
+		 * two never take the same zone or revision.
+		 */
+		const until = c.scheduledTime + RUN_MS;
 		const steps: (() => Promise<unknown>)[] = [
-			() => fileInbox(store, Date.now()),
-			() => derive(store, Date.now()),
+			() => fileInbox(store, Date.now(), undefined, undefined,
+			    until),
+			() => derive(store, Date.now(), undefined, until),
 			() => canonicalise(store, Date.now()),
 		];
 		if (pollDue(c.scheduledTime))

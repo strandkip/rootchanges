@@ -496,8 +496,9 @@ function changesProse(d: RevisionData): string {
 	const c = d.changes;
 	if (c === null)
 		return d.copies.some((r) => !r.quarantined) ?
-		    "What changed has not been worked out yet; it will be " +
-		    "within fifteen minutes." :
+		    "What changed has not been worked out yet. Revisions are " +
+		    "worked out newest first, ten a minute, so while older ones " +
+		    "are being filed from an archive this one may wait hours." :
 		    "Every copy of this revision failed its checks, so " +
 		    "nothing is worked out from it.";
 	if (c.error !== null)

@@ -78,6 +78,9 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	a.add(2026121901, "axfr", axfr(baseZone(2026121901,
 	    "new.\t172800\tIN\tNS\tns1.example.")));
 	a.add(2026121902, "zone", enc(baseZone(2026121902)), false);
+	/* Out of time: nothing is begun. */
+	assert.equal(await derive(a, NOW, 10, Date.now() - 1), 0);
+	assert.equal(a.derived.size, 0);
 	/* Newest first, each against the one before it. */
 	assert.equal(await derive(a, NOW, 1), 1);
 	assert.deepEqual([...a.derived.keys()], [2026121901]);
