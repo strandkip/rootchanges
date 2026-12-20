@@ -240,7 +240,7 @@ test("TLDR's history: one copy of each serial's records from each server",
 	    "2016071400 k", "2016071401 b", "2016071401 k", "2016071500 b",
 	    "2016071500 k"], "a copy from each server, whatever the others had");
 	for (const f of names)
-		assert.match(f, /^root\.20160[0-9]{5}\.[0-9]+\.[bk]\.json$/);
+		assert.match(f, /^root\.20160[0-9]{5}\.[0-9]+-[0-9]+\.[bk]\.json$/);
 	const k00 = side.get("2016071400 k");
 	assert.equal(k00.fetchedAt, Date.UTC(2016, 6, 14, 1),
 	    "the server's earliest copy, dated by its commit");

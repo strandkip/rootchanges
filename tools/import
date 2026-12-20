@@ -270,7 +270,7 @@ if [ "$kind" = history ]; then
   do
     server=${path##*/}
     server=${server%.zone}
-    name=root.$serial.${sum%-*}.${server%%.*}
+    name=root.$serial.$sum.${server%%.*}
     case $copies in
       1)
         times=once
