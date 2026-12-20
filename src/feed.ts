@@ -36,12 +36,18 @@ export const FEED_ENTRIES = 50;
  */
 export const SUMMARY_MAX = 8000;
 
-/* A summary cut at a line break to SUMMARY_MAX, saying where the rest is. */
+/*
+ * A summary cut to SUMMARY_MAX at a line break, saying where the rest
+ * is. Only a first line longer than that is cut within it, at a space
+ * where there is one.
+ */
 export function shorten(summary: string, link: string): string {
 	if (summary.length <= SUMMARY_MAX)
 		return summary;
-	const cut = summary.lastIndexOf("\n", SUMMARY_MAX);
-	const kept = summary.slice(0, cut < 0 ? SUMMARY_MAX : cut + 1);
+	const line = summary.lastIndexOf("\n", SUMMARY_MAX);
+	const space = summary.lastIndexOf(" ", SUMMARY_MAX);
+	const kept = summary.slice(0, line >= 0 ? line + 1 :
+	    space > 0 ? space : SUMMARY_MAX);
 	const left = summary.slice(kept.length).split("\n")
 	    .filter((l) => l !== "").length;
 	return `${kept}\n  ... and ${left.toLocaleString("en-GB")} more ` +
@@ -113,6 +119,7 @@ export function tldFeed(tld: string,
 		title: `${where(tld)} in root zone ${r.serial}`,
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,
-		content: lineText({ tld, text: r.text }, r.serial),
+		content: shorten(lineText({ tld, text: r.text }, r.serial),
+		    `${SITE}/${r.serial}`),
 	    })));
 }
