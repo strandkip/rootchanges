@@ -29,6 +29,31 @@ import { lineText, SITE, title, where } from "./summary.ts";
 
 export const FEED_ENTRIES = 50;
 
+/*
+ * The most of a summary an entry carries, in characters; the rest is on
+ * the revision's page. A revision worked out against one long before it
+ * can change every delegation, and a summary of hundreds of kilobytes.
+ */
+export const SUMMARY_MAX = 8000;
+
+/*
+ * A summary cut to SUMMARY_MAX at a line break, saying where the rest
+ * is. Only a first line longer than that is cut within it, at a space
+ * where there is one.
+ */
+export function shorten(summary: string, link: string): string {
+	if (summary.length <= SUMMARY_MAX)
+		return summary;
+	const line = summary.lastIndexOf("\n", SUMMARY_MAX);
+	const space = summary.lastIndexOf(" ", SUMMARY_MAX);
+	const kept = summary.slice(0, line >= 0 ? line + 1 :
+	    space > 0 ? space : SUMMARY_MAX);
+	const left = summary.slice(kept.length).split("\n")
+	    .filter((l) => l !== "").length;
+	return `${kept}\n  ... and ${left.toLocaleString("en-GB")} more ` +
+	    `line${left === 1 ? "" : "s"}: ${link}\n`;
+}
+
 /* XML 1.0 text: escaped, and without the characters it forbids. */
 export function xml(s: string): string {
 	return s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,
@@ -80,7 +105,7 @@ export function revisionsFeed(rows: ChangeRow[]): string {
 		    signed: r.rrsig_added + r.rrsig_removed > 0 }),
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,
-		content: r.summary,
+		content: shorten(r.summary, `${SITE}/${r.serial}`),
 	    })));
 }
 
@@ -94,6 +119,7 @@ export function tldFeed(tld: string,
 		title: `${where(tld)} in root zone ${r.serial}`,
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,
-		content: lineText({ tld, text: r.text }, r.serial),
+		content: shorten(lineText({ tld, text: r.text }, r.serial),
+		    `${SITE}/${r.serial}`),
 	    })));
 }

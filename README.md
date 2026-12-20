@@ -42,8 +42,10 @@ The front page lists the newest revisions, how each server last
 answered, and recent problems. `/llms.txt` says the same as Markdown
 text, for robots and agents. Each revision has a page, `/SERIAL`, its
 text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.
-The Atom feed `/feed` has every revision's summary, and `/tld/NAME/feed`
-one TLD's changes. `/coverage` shows which days the archive holds a
+The Atom feed `/feed` has each new revision's summary as it is fetched,
+and `/tld/NAME/feed` one TLD's changes, each cut short where it runs long;
+revisions back-filled from archives are history, and stay out of both.
+`/coverage` shows which days the archive holds a
 revision for, from the earliest to today, each shaded by its least
 certain revision's confidence, and lists every gap; it names the sources
 being back-filled, those with a copy filed in the last hour, and, for

@@ -193,9 +193,23 @@ test("Revisions from a source not yet usable are held but never shown",
 		held: [20150101, 20261219],
 		pending: [2026121901, 2026121900],	/* 2015010100 is done */
 		before: 2015010100, older: 2015010100, newer: 2015010100, copies: 1,
-		download: null, changes: 2015010100, changesFor: 1, recent: 1,
-		tld: 1, stats: 1,
-	}, "shown, but its files not offered as received");
+		download: null, changes: 2015010100, changesFor: 1, recent: 0,
+		tld: 0, stats: 1,
+	}, "shown, but its files not offered as received, nor in the feeds");
+	/* The feeds offer our own fetches alone. */
+	d.db.prepare("INSERT INTO changes (serial, previous, fetched_at, " +
+	    "computed_at, tlds, changed, apex, added, removed, rrsig_added, " +
+	    "rrsig_removed, nsec_added, nsec_removed, summary, error) VALUES " +
+	    "(2026121900, 2015010100, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', " +
+	    "NULL)").run();
+	d.db.prepare("INSERT INTO tld_changes (tld, serial, ord, text) " +
+	    "VALUES ('nl', 2026121900, 0, 'nl: y')").run();
+	assert.deepEqual((await store.recentChanges(10)).map((r) => r.serial),
+	    [2026121900]);
+	assert.deepEqual((await store.tldLines("nl", 10)).map((r) => r.serial),
+	    [2026121900]);
+	d.db.prepare("DELETE FROM tld_changes WHERE serial = 2026121900").run();
+	d.db.prepare("DELETE FROM changes WHERE serial = 2026121900").run();
 	/* Not even once its terms allow derived data (decision 0010). */
 	d.db.prepare("UPDATE sources SET derived = 1 WHERE name = " +
 	    "'saveroot'").run();

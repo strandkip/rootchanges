@@ -136,6 +136,13 @@ export function diffKey(serial: number): string {
 	return `derived/diffs/${serial}.diff.gz`;
 }
 
+/*
+ * The serials the feeds offer: those rootchanges fetched itself, as they
+ * came. Revisions back-filled from archives are history, not news, and
+ * filing them would otherwise fill the feeds with old serials.
+ */
+const FETCHED = "(SELECT serial FROM shown WHERE origin = 'rootchanges')";
+
 export interface ChangeRow {
 	serial: number;
 	previous: number | null;
@@ -542,8 +549,8 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 
 	async recentChanges(limit: number): Promise<ChangeRow[]> {
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
-		    "WHERE error IS NULL AND serial IN (SELECT serial FROM shown) " +
-		    "ORDER BY serial DESC LIMIT ?1").bind(limit)
+		    "WHERE error IS NULL AND serial IN " + FETCHED +
+		    " ORDER BY serial DESC LIMIT ?1").bind(limit)
 		    .all<ChangeRow>();
 		return results;
 	}
@@ -559,8 +566,8 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	    Promise<{ serial: number; text: string; fetched_at: number }[]> {
 		const { results } = await this.db.prepare("SELECT t.serial, " +
 		    "t.text, c.fetched_at FROM tld_changes t JOIN changes c ON " +
-		    "c.serial = t.serial WHERE t.tld = ?1 AND t.serial IN (SELECT " +
-		    "serial FROM shown) ORDER BY t.serial DESC " +
+		    "c.serial = t.serial WHERE t.tld = ?1 AND t.serial IN " +
+		    FETCHED + " ORDER BY t.serial DESC " +
 		    "LIMIT ?2").bind(tld, limit)
 		    .all<{ serial: number; text: string; fetched_at: number }>();
 		return results;
