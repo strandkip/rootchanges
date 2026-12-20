@@ -311,10 +311,15 @@ test("saveroot's history: one copy of each serial's records, from a server not n
 	commit("2014-03-06T17:33:05Z", axfr(baseZone(2014030600)));
 	/* Not the root file. */
 	commit("2014-03-06T18:00:00Z", "not a zone", "journal/x");
+	/* A copy known to be corrupt, left out by -x. */
+	commit("2014-03-06T19:00:00Z", axfr(baseZone(2014030601)));
+	const corrupt = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"],
+	    { encoding: "utf-8" }).trim();
+	commit("2014-03-06T20:00:00Z", axfr(baseZone(2014030600)));
 
 	const out = join(top, "out");
-	const r = spawnSync("sh", ["tools/import", "-o", out, "saveroot", repo],
-	    { encoding: "utf-8" });
+	const r = spawnSync("sh", ["tools/import", "-o", out, "-x", corrupt,
+	    "saveroot", repo], { encoding: "utf-8" });
 	assert.equal(r.status, 0, r.stderr);
 	assert.equal(r.stderr, "import: 2 zones from saveroot\n");
 	const dir = join(out, "inbox", "saveroot");

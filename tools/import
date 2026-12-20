@@ -25,7 +25,7 @@
 # NAME.json, that says where it came from. The Worker files a few a
 # minute, checking each as it goes.
 #
-#   tools/import [-o DIR] [-P JOBS] SOURCE REPO [FIRST [LAST]]
+#   tools/import [-o DIR] [-P JOBS] [-x COMMIT] SOURCE REPO [FIRST [LAST]]
 #
 # SOURCE is a name in D1's sources; REPO is a git clone of it. A
 # shallow clone without file contents is quickest: only the years
@@ -35,7 +35,8 @@
 # CLOUDFLARE_ACCOUNT_ID, and uses Cloudflare's API as wrangler does,
 # JOBS at a time (4 by default), retrying when told to slow down.
 # Each zone goes up before its sidecar, since the Worker refuses a
-# sidecar whose zone is not there yet.
+# sidecar whose zone is not there yet. -x leaves out a commit of a
+# git history, besides any the source is known to need left out.
 #
 # Sources so far:
 #   root-zone-history  github.com/kjd/root-zone-history, whose
@@ -61,21 +62,23 @@
 #                      read, which keeps a range quick.
 #   saveroot           github.com/fanf2/saveroot, whose one file, root,
 #                      is a zone transfer committed again whenever it
-#                      changed, read as TLDR's are. It does not say
-#                      which server it came from, so its data source is
-#                      unknown. Commit 0d0f47e of 5 September 2014 is
-#                      left out: its README calls that copy corrupt.
+#                      changed, read through its history as TLDR's
+#                      files are. It does not say which server it came
+#                      from, so its one data source is unknown. Commit
+#                      0d0f47e of 5 September 2014 is left out: its
+#                      README calls that copy corrupt.
 
 set -eu
 
 usage() {
-  echo "usage: import [-o DIR] [-P JOBS] SOURCE REPO [FIRST [LAST]]" >&2
+  echo "usage: import [-o DIR] [-P JOBS] [-x COMMIT] SOURCE REPO [FIRST [LAST]]" >&2
   exit 2
 }
 
 out=
 jobs=4
-while getopts o:P: opt
+skip=
+while getopts o:P:x: opt
 do
   case $opt in
     o)
@@ -84,6 +87,10 @@ do
 
     P)
       jobs=$OPTARG
+      ;;
+
+    x)
+      skip="$skip $OPTARG"
       ;;
 
     *)
@@ -123,7 +130,6 @@ if [ "$first" -gt "$last" ]; then
   exit 2
 fi
 bucket=${BUCKET:-rootchanges}
-corrupt=
 
 case $source in
   root-zone-history)
@@ -135,19 +141,22 @@ case $source in
     url=github.com/mandatoryprogrammer/TLDR
     kind=history
     files='archives/root/*.root-servers.net.zone'
+    server=named
     ;;
 
   tldr-2)
     url=github.com/flotwig/TLDR-2
     kind=history
     files='archives/root/*.root-servers.net.zone'
+    server=named
     ;;
 
   saveroot)
     url=github.com/fanf2/saveroot
     kind=history
     files=root
-    corrupt=0d0f47e3c052cbc09483318c8b1a337c861dbd7d
+    server=unknown
+    skip="$skip 0d0f47e3c052cbc09483318c8b1a337c861dbd7d"
     ;;
 
   *)
@@ -210,14 +219,18 @@ DAYS='
 '
 
 if [ "$kind" = history ]; then
-  # Every version of each server's file, oldest first, once each:
+  # Every version of each file, oldest first, once each, but for the
+  # commits left out:
   # blob, path, commit and its time, committed from two days before
   # FIRST's day to two days after the end of LAST's. The log goes to a
   # file first, so that set -e sees git fail.
   git -C "$repo" log --format='C %H %ct' --raw --no-abbrev --no-renames \
     -- "$files" >"$stage/log"
-  awk -v first="$first" -v last="$last" -v corrupt="$corrupt" "$DAYS"'
+  awk -v first="$first" -v last="$last" -v skip="$skip" "$DAYS"'
     BEGIN {
+      n = split(skip, s, " ")
+      for (i = 1; i <= n; i++)
+        left[s[i]] = 1
       from = first + 0 > 0 ? (serialday(first) - 2) * 86400 : 0
       to = last + 0 < 9999999999 ? (serialday(last) + 3) * 86400 : 1e12
     }
@@ -226,7 +239,7 @@ if [ "$kind" = history ]; then
       t = $3
       next
     }
-    /^:/ && $5 != "D" && t >= from && t < to && c != corrupt {
+    /^:/ && $5 != "D" && t >= from && t < to && !(c in left) {
       print t, $4, $6, c
     }
   ' "$stage/log" | sort -k1,1n -k3,3 | awk '!seen[$2]++' >"$stage/versions"
@@ -263,9 +276,9 @@ if [ "$kind" = history ]; then
     echo "$serial $sum $t $blob $path $c" >>"$stage/keyed"
   done <"$stage/versions"
 
-  # One line a content from each server, since each server is a data
-  # source of its own (decision 0008): its earliest copy, and how many
-  # copies it gave.
+  # One line a content from each file, since each server is a data
+  # source of its own (decision 0008), and a source with one file has
+  # one: its earliest copy, and how many copies it gave.
   awk '
     {
       k = $1 " " $2 " " $5
@@ -284,17 +297,19 @@ if [ "$kind" = history ]; then
   n=0
   while read -r serial sum t blob path c copies
   do
-    case $path in
-      *.root-servers.net.zone)
-        server=${path##*/}
-        server=${server%.zone}
-        name=root.$serial.$sum.${server%%.*}
-        source_text="AXFR from $server, in $url"
-        came="came from $server"
+    # The server a copy came from: named by its file, for sources
+    # that name it so, or unknown.
+    case $server in
+      named)
+        from=${path##*/}
+        from=${from%.zone}
+        name=root.$serial.$sum.${from%%.*}
+        source_text="AXFR from $from, in $url"
+        came="came from $from"
         ;;
 
       *)
-        server=unknown
+        from=unknown
         name=root.$serial.$sum
         source_text="AXFR, in $url"
         came="came"
@@ -315,7 +330,7 @@ if [ "$kind" = history ]; then
     printf '{"source":"%s","fetchedAt":%s,"provenance":"%s","dataSource":"%s"}\n' \
       "$source_text" "${t}000" \
       "$url commit $c, $path, dated by its commit; these records $came $times" \
-      "$server" >"$stage/$name.json"
+      "$from" >"$stage/$name.json"
     { one "$name" || echo "$name" >>"$stage/failed"; } &
     n=$((n + 1))
     if [ $((n % jobs)) -eq 0 ]; then
