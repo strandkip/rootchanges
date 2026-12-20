@@ -330,10 +330,30 @@ export class MemoryBucket {
 		for (const k of typeof keys === "string" ? [keys] : keys)
 			this.objects.delete(k);
 	}
-	async list(o: { prefix?: string; limit?: number }):
-	    Promise<{ objects: { key: string }[] }> {
-		return { objects: [...this.objects.keys()].sort()
-		    .filter((k) => k.startsWith(o.prefix ?? ""))
-		    .slice(0, o.limit ?? 1000).map((key) => ({ key })) };
+	async list(o: { prefix?: string; limit?: number; delimiter?: string }):
+	    Promise<{ objects: { key: string }[]; delimitedPrefixes: string[] }> {
+		const prefix = o.prefix ?? "";
+		const keys = [...this.objects.keys()].sort()
+		    .filter((k) => k.startsWith(prefix));
+		if (o.delimiter === undefined)
+			return { objects: keys.slice(0, o.limit ?? 1000)
+			    .map((key) => ({ key })), delimitedPrefixes: [] };
+		/* Objects and prefixes in one stream, in key order, as R2 pages. */
+		const objects: { key: string }[] = [], prefixes: string[] = [];
+		let n = 0;
+		for (const key of keys) {
+			const at = key.indexOf(o.delimiter, prefix.length);
+			const p = at < 0 ? null :
+			    key.slice(0, at + o.delimiter.length);
+			if (p !== null && p === prefixes[prefixes.length - 1])
+				continue;
+			if (n++ >= (o.limit ?? 1000))
+				break;
+			if (p === null)
+				objects.push({ key });
+			else
+				prefixes.push(p);
+		}
+		return { objects, delimitedPrefixes: prefixes };
 	}
 }

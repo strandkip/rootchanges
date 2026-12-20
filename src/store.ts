@@ -318,10 +318,32 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    .run();
 	}
 
+	/*
+	 * Each collection's sidecars, oldest name first, taken from each
+	 * collection in turn, so that one with a long queue holds up no
+	 * other (Joe, 20 December 2026). One list of each collection's
+	 * first thousand keys is enough: R2 lists in key order, so those are
+	 * its oldest names, and a run files ten at most. Collections are
+	 * rows in sources, a handful, so one list a collection stays well
+	 * inside a run's subrequests.
+	 */
 	async inbox(limit: number): Promise<string[]> {
-		const l = await this.bucket.list({ prefix: "inbox/", limit: 1000 });
-		return l.objects.map((o) => o.key).filter((k) => k.endsWith(".json"))
-		    .sort().slice(0, limit);
+		const top = await this.bucket.list({ prefix: "inbox/",
+		    delimiter: "/" });
+		const queues = await Promise.all([...top.delimitedPrefixes].sort()
+		    .map(async (prefix) => (await this.bucket.list({ prefix,
+		    limit: 1000 })).objects.map((o) => o.key)
+		    .filter((k) => k.endsWith(".json")).sort()));
+		const keys: string[] = [];
+		for (let i = 0; keys.length < limit; i++) {
+			const round = queues.filter((q) => i < q.length);
+			if (round.length === 0)
+				break;
+			for (const q of round)
+				if (keys.length < limit)
+					keys.push(q[i]);
+		}
+		return keys;
 	}
 
 	async inboxRead(key: string, max: number): Promise<Uint8Array | null> {
