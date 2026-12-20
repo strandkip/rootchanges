@@ -24,6 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { canonicalise, canonicalKey, canonicalText, type CanonicalStore,
+    servedContent,
     type Uncanonical } from "../src/canonical.ts";
 import { loadZone } from "../src/derive.ts";
 import { sha256 } from "../src/poll.ts";
@@ -140,4 +141,26 @@ test("A copy that cannot be read is marked, and one missing tried again",
 	assert.equal(s.kept.size, 0);
 	s.broken = true;
 	await assert.rejects(canonicalise(s, NOW), /no D1/);
+});
+
+test("The records served are those held with most confidence, if a copy that may be offered holds them", () => {
+	const a = "aa".repeat(32), b = "bb".repeat(32);
+	const c = (content: string | null, confidence: number, offered: boolean,
+	    quarantined = false) => ({ content, confidence, offered, quarantined });
+	assert.equal(servedContent([]), null);
+	assert.equal(servedContent([c(a, 5, true)]), a);
+	/* Held only by a source that keeps its files in: not served. */
+	assert.equal(servedContent([c(a, 5, false)]), null);
+	/* Corroborated by one that allows it, at any confidence. */
+	assert.equal(servedContent([c(a, 5, false), c(a, 4, true)]), a);
+	/* The offered copy holds other records than the best: nothing. */
+	assert.equal(servedContent([c(a, 5, false), c(b, 4, true)]), null);
+	/* A copy held with less confidence that differs is outweighed. */
+	assert.equal(servedContent([c(a, 5, true), c(b, 4, true)]), a);
+	/* The best disagree: nothing. */
+	assert.equal(servedContent([c(a, 4, true), c(b, 4, true)]), null);
+	/* Quarantined, unreadable and not worked out copies do not count. */
+	assert.equal(servedContent([c(b, 5, true, true), c(a, 1, true)]), a);
+	assert.equal(servedContent([c("", 5, true), c(null, 5, true),
+	    c(a, 1, true)]), a);
 });

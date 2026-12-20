@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { revisionsFeed, tldFeed, xml } from "../src/feed.ts";
-import { revisionPage, revisionText, type RevisionData } from "../src/page.ts";
+import { recordsHeader, revisionPage, revisionText, type RevisionData } from "../src/page.ts";
 import { type ChangeRow } from "../src/store.ts";
 
 const row: ChangeRow = {
@@ -67,7 +67,7 @@ const copy = { serial: 2026121901, kind: "axfr", source: "AXFR from " +
     object: "zones/2026/2026121901.axfr.gz",
     quarantined: false, sha256: "ab".repeat(32) };
 const data: RevisionData = { serial: 2026121901, copies: [copy],
-    changes: row, lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
+    records: null, changes: row, lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
     { tld: "example", text: "<b>DS</b> removed." }], older: 2026121900,
     newer: null };
 
@@ -117,12 +117,40 @@ test("A revision's files say how each was checked and what it holds", () => {
 	assert.match(t, /\(axfr, from AXFR from [^)]*\), confidence 4 \(DNSSEC\), content 0123456789ab\)/);
 });
 
-test("A file its source's terms keep back is named, not linked", () => {
+test("A copy from another source is named, not linked", () => {
 	const held = { ...data, copies: [{ ...copy, object: null }] };
 	const p = revisionPage(held);
 	assert.ok(!/axfr\.gz/.test(p));
-	assert.match(p, /<td>AXFR\n\(not offered for download, by its source's terms\)<\/td>/);
+	assert.match(p, /<td>AXFR\n\(not offered as received; only our own fetches are\)<\/td>/);
 	const t = revisionText(held);
 	assert.ok(!/axfr\.gz/.test(t));
-	assert.match(t, /^  not offered for download, by its source's terms \(axfr, /m);
+	assert.match(t, /^  not offered as received; only our own fetches are \(axfr, /m);
+});
+
+test("A revision's page offers the records served, or says why not", () => {
+	const none = revisionPage(data);
+	assert.match(none, /The records are not offered for download/);
+	assert.ok(!/2026121901\.zone\.gz/.test(none));
+	const some = { ...data, records: "cd".repeat(32) };
+	assert.match(revisionPage(some),
+	    /<a href="\/2026121901\.zone\.gz">The records<\/a>, gzipped: those held with most confidence.*content <code>cdcdcdcdcdcd<\/code>/s);
+	assert.match(revisionText(some),
+	    /The records, https:\/\/rootchanges\.strandkip\.nl\/2026121901\.zone\.gz, gzipped/);
+	assert.match(revisionText(data), /The records are not offered/);
+});
+
+test("The records served begin with what they are and who holds them", () => {
+	const records = "cd".repeat(32);
+	const held = { ...copy, content: records, confidence: 4, checks: 1,
+	    source: "AXFR from k.root-servers.net,\nin a collection" };
+	const h = recordsHeader(2026121901, records, [held,
+	    { ...copy, content: "ef".repeat(32) },
+	    { ...copy, content: records, quarantined: true }]);
+	assert.ok(h.split("\n").slice(0, -1).every((l) => l.startsWith("; ")), h);
+	assert.match(h, /^; Root zone 2026121901: /);
+	assert.match(h, /\n; https:\/\/rootchanges\.strandkip\.nl\/2026121901\n/);
+	assert.match(h, new RegExp(`\\n; Content digest, the SHA-256 of the lines after these: ${records}\\n`));
+	assert.match(h, /\n; Confidence: 4 \(DNSSEC\)\n/);
+	/* Only the copies holding these records, and none quarantined. */
+	assert.match(h, /; Held in this form by:\n;   AXFR from k\.root-servers\.net, in a collection, confidence 4 \(DNSSEC\)\n$/);
 });

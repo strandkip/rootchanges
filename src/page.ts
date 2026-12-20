@@ -60,7 +60,7 @@ export interface PageRevision {
 }
 
 /* In place of a file its source's terms keep from download. */
-export const NOT_OFFERED = "not offered for download, by its source's terms";
+export const NOT_OFFERED = "not offered as received; only our own fetches are";
 
 export interface PageData {
 	revisions: PageRevision[];
@@ -79,6 +79,8 @@ export interface PageData {
 export interface RevisionData {
 	serial: number;
 	copies: (PageRevision & { sha256: string })[];
+	/* The content digest of the records served, or null: none are. */
+	records: string | null;
 	changes: ChangeRow | null;
 	lines: Line[];
 	older: number | null;
@@ -562,17 +564,62 @@ ${lines}
 ${full}
 
 <h2>Files</h2>
+<p>${recordsProse(d, true)}</p>
 <table>
 <tr><th>File</th><th>Fetched</th><th>From</th><th>Confidence</th><th>Content</th><th>Size</th></tr>
 ${copies}
 </table>
-<p class="dim">Each file is gzipped, and is the revision as it was
+<p class="dim">Each file is gzipped, and is the copy as it was
 received.</p>
 
 ${footer(contact, `/${d.serial}.txt`)}
 </body>
 </html>
 `;
+}
+
+/*
+ * What is said of the records served (decision 0010): their file, or
+ * why there is none. HTML when html, else text.
+ */
+function recordsProse(d: RevisionData, html: boolean): string {
+	if (d.records === null)
+		return "The records are not offered for download: no source " +
+		    "whose terms allow it holds the records held with most " +
+		    "confidence, or the copies held with most confidence differ.";
+	const url = `/${d.serial}.zone.gz`;
+	return `${html ? `<a href="${url}">The records</a>` :
+	    `The records, ${SITE}${url}`}, gzipped: those held with most ` +
+	    "confidence, each once, in canonical order, one per line, " +
+	    `content ${html ? `<code>${esc(d.records.slice(0, 12))}</code>` :
+	    d.records.slice(0, 12)}. Each copy held is listed after, as ` +
+	    "it was received.";
+}
+
+/*
+ * The comment lines that head the records served for a serial
+ * (decision 0010): what they are, how much they are trusted, and
+ * which copies hold them. The content digest is that of the lines
+ * after these.
+ */
+export function recordsHeader(serial: number, records: string,
+    copies: PageRevision[]): string {
+	const same = copies.filter((r) => !r.quarantined &&
+	    r.content === records);
+	const best = same.reduce((a, r) => r.confidence > a.confidence ? r : a,
+	    same[0]);
+	const plain = (t: string) => t.replace(/[\u0000-\u001f\u007f]/g, " ");
+	return [
+		`Root zone ${serial}: its records as rootchanges holds them ` +
+		    "with most confidence,",
+		`${SITE}/${serial}`,
+		"Each record once, in canonical form and order (RFC 4034 " +
+		    "section 6.2).",
+		`Content digest, the SHA-256 of the lines after these: ${records}`,
+		`Confidence: ${best === undefined ? "unknown" : graded(best)}`,
+		"Held in this form by:",
+		...same.map((r) => `  ${plain(r.source)}, confidence ${graded(r)}`),
+	].map((l) => `; ${l}\n`).join("");
 }
 
 /* The same as text: the summary, or what stands in for it. */
@@ -588,7 +635,7 @@ export function revisionText(d: RevisionData): string {
 			l.push("", churn(c));
 		l.push("", `Every record added or removed: ${SITE}/${d.serial}.diff`);
 	}
-	l.push("", "Files, each gzipped:");
+	l.push("", recordsProse(d, false), "", "Files, each gzipped:");
 	for (const r of d.copies)
 		l.push(`  ${r.object === null ? NOT_OFFERED :
 		    `${SITE}/${r.object}`} (${r.kind}, from ${r.source}, ` +
@@ -665,11 +712,16 @@ ${footer(contact, "/coverage.txt")}
 `;
 }
 
-/* Whether a source's files may be downloaded here, as a sentence. */
+/*
+ * Whether a source's terms allow datasets derived from it, as a
+ * sentence (decision 0010).
+ */
 function offered(s: SourceStats): string {
-	return s.downloads === 1 ? "Its files may be downloaded here." :
-	    "Its files are not offered for download here, until its terms " +
-	    "are known to allow it.";
+	return s.derived === 1 ? "Its terms allow derived datasets: where " +
+	    "it holds a revision's records, they may be downloaded here." :
+	    "Nothing derived from it is offered for download here, until " +
+	    "its terms are known to allow it; it still counts towards " +
+	    "confidence.";
 }
 
 export function sourcesPage(list: SourceStats[], contact = CONTACT):

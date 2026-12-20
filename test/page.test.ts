@@ -183,7 +183,7 @@ test("The front page names a file it may not offer, without a link", () => {
 	    object: null }] };
 	assert.ok(!/zone\.gz/.test(frontPage(held)));
 	assert.ok(!/zone\.gz/.test(textPage(held)));
-	assert.match(textPage(held), /\| not offered for download, by its source's terms \|$/m);
+	assert.match(textPage(held), /\| not offered as received; only our own fetches are \|$/m);
 });
 
 test("Both pages say what confidence means", () => {

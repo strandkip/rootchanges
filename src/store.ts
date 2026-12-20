@@ -48,6 +48,20 @@ export async function gzip(b: Uint8Array): Promise<Uint8Array> {
 }
 
 /*
+ * The records served for a serial (decision 0010): the header's comment
+ * lines, then the canonical form as kept, gzipped. Two gzip members
+ * read as one file, so the kept form need not be unpacked.
+ */
+export async function recordsFile(header: string, records: Uint8Array):
+    Promise<Uint8Array> {
+	const head = await gzip(new TextEncoder().encode(header));
+	const out = new Uint8Array(head.length + records.length);
+	out.set(head);
+	out.set(records, head.length);
+	return out;
+}
+
+/*
  * Where a revision is kept: zones/YEAR/SERIAL.zone.gz or .axfr.gz, the
  * year from the serial's YYYYMMDDNN; a second, different copy of one
  * serial gets its hash in its name, as does anything quarantined.
@@ -81,7 +95,7 @@ export interface Row {
 	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
 	confidence: number;	/* 1, the lowest, to 5 (poll.ts) */
 	content: string | null;	/* its canonical form's digest (decision 0006) */
-	downloads?: number;	/* from shown: 1 if its file may be offered */
+	derived?: number;	/* from shown: 1 if its terms allow derived data */
 }
 
 export async function gunzip(b: Uint8Array): Promise<Uint8Array> {
@@ -264,8 +278,9 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	async byObject(key: string): Promise<Row | null> {
+		/* Only our own fetches are offered as received (decision 0010). */
 		return this.db.prepare("SELECT * FROM shown WHERE object = ?1 " +
-		    "AND downloads = 1")
+		    "AND origin = 'rootchanges'")
 		    .bind(key).first<Row>();
 	}
 
@@ -499,7 +514,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	/* The sources that may be shown, ours first. */
 	async sources(): Promise<SourceRow[]> {
 		const { results } = await this.db.prepare("SELECT name, title, " +
-		    "url, credit, terms, downloads FROM sources WHERE usable = 1 ORDER BY name != " +
+		    "url, credit, terms, derived FROM sources WHERE usable = 1 ORDER BY name != " +
 		    "'rootchanges', name").all<SourceRow>();
 		return results;
 	}

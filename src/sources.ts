@@ -34,7 +34,7 @@ export interface SourceRow {
 	url: string;
 	credit: string;
 	terms: string;		/* what its terms allow, as far as known */
-	downloads: number;	/* 1 if its files may be downloaded here */
+	derived: number;	/* 1 if its terms allow datasets derived from it */
 }
 
 /* How many serials a source holds on a day, as in Held. */

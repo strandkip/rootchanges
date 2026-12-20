@@ -82,12 +82,16 @@ reference: never work in it). Get the DNS exactly right.
   resolver can be a day behind (Joe, 19 December 2026).
 - Never transfer from a server whose SOA is older than the newest seen
   (Joe, 19 December 2026).
-- A source's files are offered for download only once its row in
-  `sources` has `downloads` set, which waits until its terms are known
-  to allow it; until then its revisions may be shown but its files
-  are named, not linked, and `/zones/…` answers 404 (Joe, 19 December
-  2026). Each source's `terms` says what is known of them. Our own
-  fetches may always be downloaded.
+- Only our own fetches are offered as received; other sources' files
+  are named, not linked, and `/zones/…` answers 404 for them. What is
+  offered for each serial is `/SERIAL.zone.gz`: the records held with
+  most confidence, in canonical form, headed by comments saying what
+  they are and which copies hold them, and only if a source whose row
+  in `sources` has `derived` set holds the same records. `derived`
+  means its terms allow datasets derived from it, and waits until they
+  are known to (Joe, 20 December 2026, decision 0010, replacing the
+  `downloads` flag of 19 December). Each source's `terms` says what is
+  known of them.
 - Each revision has a `confidence` from 1, the lowest, to 5: 5 when
   its ZONEMD and DNSSEC check, 4 when every signature does but there
   is no ZONEMD (delegations and glue are unsigned, so signatures and
