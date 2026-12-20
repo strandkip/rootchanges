@@ -592,8 +592,8 @@ function recordsProse(d: RevisionData, html: boolean): string {
 	    `The records, ${SITE}${url}`}, gzipped: those held with most ` +
 	    "confidence, each once, in canonical order, one per line, " +
 	    `content ${html ? `<code>${esc(d.records.slice(0, 12))}</code>` :
-	    d.records.slice(0, 12)}. The files below are each copy as ` +
-	    "received.";
+	    d.records.slice(0, 12)}. Each copy held is listed after, as ` +
+	    "it was received.";
 }
 
 /*

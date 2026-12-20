@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
-import { CloudStore } from "../src/store.ts";
+import { CloudStore, gunzip, gzip, recordsFile } from "../src/store.ts";
 import { database } from "./helpers.ts";
 
 
@@ -199,6 +199,8 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.equal((await shown()).download, null);
 	assert.equal((await store.copies(2015010100))[0].derived, 1);
 	assert.equal((await store.sources())[2].derived, 1);
+	assert.equal((await store.sources())[0].derived, 1,
+	    "our own fetches allow derived data");
 	assert.equal((await store.byObject("zones/2026/2026121900.zone.gz"))
 	    ?.serial, 2026121900, "our own fetches are");
 	assert.deepEqual((await store.sources()).map((s) => s.name),
@@ -469,4 +471,11 @@ test("Data sources are filled in for copies filed before they were kept",
 	    "e IANA", "f unknown"]);
 	assert.equal(d.db.prepare("SELECT count(*) AS n FROM shown").get().n, 6,
 	    "the views still work");
+});
+
+test("The records served unpack as the header, then the records", async () => {
+	const kept = await gzip(new TextEncoder().encode(". 86400 IN SOA a. b. 1 2 3 4 5\n"));
+	const f = await recordsFile("; Root zone 1\n", kept);
+	assert.equal(new TextDecoder().decode(await gunzip(f)),
+	    "; Root zone 1\n. 86400 IN SOA a. b. 1 2 3 4 5\n");
 });

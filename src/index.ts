@@ -41,7 +41,7 @@ import { coveragePage, coverageTextPage, CSP, frontPage, keysPage, keysTextPage,
     recordsHeader, revisionPage, revisionText, textPage } from "./page.ts";
 import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
-import { CloudStore, diffKey, gunzip, gzip, type Row } from "./store.ts";
+import { CloudStore, diffKey, gunzip, recordsFile, type Row } from "./store.ts";
 
 interface Env {
 	DB: D1Database;
@@ -161,13 +161,8 @@ export default {
 				    await store.object(canonicalKey(records));
 				if (records === null || o === null)
 					return notFound();
-				/* Two gzip members make one file: the header, then the records. */
-				const head = await gzip(new TextEncoder().encode(
-				    recordsHeader(serial, records, copies.map(page))));
-				const body = new Uint8Array(await o.arrayBuffer());
-				const out = new Uint8Array(head.length + body.length);
-				out.set(head);
-				out.set(body, head.length);
+				const out = await recordsFile(recordsHeader(serial, records,
+				    copies.map(page)), new Uint8Array(await o.arrayBuffer()));
 				const h = headers("application/gzip");
 				h.set("content-disposition",
 				    `attachment; filename="root.${serial}.zone.gz"`);

@@ -48,6 +48,20 @@ export async function gzip(b: Uint8Array): Promise<Uint8Array> {
 }
 
 /*
+ * The records served for a serial (decision 0010): the header's comment
+ * lines, then the canonical form as kept, gzipped. Two gzip members
+ * read as one file, so the kept form need not be unpacked.
+ */
+export async function recordsFile(header: string, records: Uint8Array):
+    Promise<Uint8Array> {
+	const head = await gzip(new TextEncoder().encode(header));
+	const out = new Uint8Array(head.length + records.length);
+	out.set(head);
+	out.set(records, head.length);
+	return out;
+}
+
+/*
  * Where a revision is kept: zones/YEAR/SERIAL.zone.gz or .axfr.gz, the
  * year from the serial's YYYYMMDDNN; a second, different copy of one
  * serial gets its hash in its name, as does anything quarantined.
