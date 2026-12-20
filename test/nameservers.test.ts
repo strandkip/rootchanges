@@ -25,7 +25,7 @@ import { type Answer, addressText, cymruMappings, cymruName, cymruStep,
     dnsStep, glueStep, type Lookup, nameServers, parseAddress, radarStep }
     from "../src/nameservers.ts";
 import { CloudStore } from "../src/store.ts";
-import { share } from "../src/work.ts";
+import { quiet, share } from "../src/work.ts";
 import { baseZone, database, MemoryBucket } from "./helpers.ts";
 
 const NOW = Date.UTC(2026, 11, 20, 12);
@@ -36,10 +36,14 @@ test("Addresses are kept in one form", () => {
 	for (const [text, kept] of [["192.0.2.1", "192.0.2.1"],
 	    ["2001:DB8:0:0:0:0:0:1", "2001:db8::1"], ["2001:db8::1", "2001:db8::1"],
 	    ["::1", "::1"], ["2001:db8:1:0:0:1:0:1", "2001:db8:1::1:0:1"],
-	    ["1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8"]])
+	    ["1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7:8"],
+	    ["::ffff:192.0.2.1", "::ffff:c000:201"],
+	    ["1:2:3:4:5:6:1.2.3.4", "1:2:3:4:5:6:102:304"],
+	    ["64:ff9b::198.41.0.4", "64:ff9b::c629:4"]])
 		assert.equal(addressText(parseAddress(text)!), kept, text);
 	for (const bad of ["256.0.0.1", "1.2.3", "1::2::3", "1:2:3:4:5:6:7:8:9",
-	    "12345::", "example.", "", "1:2:3:4:5:6:7"])
+	    "12345::", "example.", "", "1:2:3:4:5:6:7", "::256.0.0.1",
+	    "1:2:3:4:5:6:7:1.2.3.4", "1.2.3.4::", ":::1.2.3.4", "::1.2.3"])
 		assert.equal(parseAddress(bad), null, bad);
 });
 
@@ -155,4 +159,28 @@ test("Glue and the DNS both give addresses, and each is looked up once a day", a
 	/* Without a token, Radar is not asked. */
 	assert.deepEqual(await share([radarStep(store, fakeNet(dns, false),
 	    NOW + 3 * DAY)]), [0]);
+});
+
+test("A revision that cannot be read is left for the next run", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const bucket = new MemoryBucket();
+	const store = new CloudStore(d.d1, bucket as any);
+	d.db.prepare("INSERT INTO revisions (serial, sha256, kind, source, " +
+	    "fetched_at, size, verified, detail, zonemd, anchor, provenance, " +
+	    "object, quarantined) VALUES (2026122000, 'a', 'zone', 's', 0, 1, 1, " +
+	    "'', NULL, NULL, 'p', 'zones/2026/2026122000.zone.gz', 0)").run();
+	const { gzip } = await import("../src/store.ts");
+	await bucket.put("zones/2026/2026122000.zone.gz",
+	    await gzip(enc("this is not ( a zone\n")));
+	await share([quiet(glueStep(store, NOW))]);
+	const count = (sql: string) =>
+	    (d.db.prepare(sql).get() as { n: number }).n;
+	assert.equal(count("SELECT count(*) AS n FROM ns_recorded"), 0);
+	assert.notEqual(await store.unrecordedNewest(), null, "offered again");
 });

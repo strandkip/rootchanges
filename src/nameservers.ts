@@ -96,6 +96,15 @@ export function parseAddress(text: string): Uint8Array | null {
 		const b = v4.slice(1).map(Number);
 		return b.every((x) => x <= 255) ? new Uint8Array(b) : null;
 	}
+	/* A dotted IPv4 tail (RFC 4291 section 2.2) becomes two groups. */
+	const tail4 = /^(.*:)(\d{1,3}(?:\.\d{1,3}){3})$/.exec(text);
+	if (tail4 !== null) {
+		const q = parseAddress(tail4[2]);
+		if (q === null || tail4[1].endsWith(":::"))
+			return null;
+		const w = (i: number) => ((q[i] << 8) | q[i + 1]).toString(16);
+		text = `${tail4[1]}${w(0)}:${w(2)}`;
+	}
 	if (!/^[0-9a-fA-F:]+$/.test(text) || text.split("::").length > 2)
 		return null;
 	const [head, tail] = text.includes("::") ? text.split("::") :
@@ -170,12 +179,11 @@ export function glueStep(store: NsStore, now: number): Step {
 		const b = await store.read(k.object);
 		if (b === null)
 			return;
-		let ns;
-		try {
-			ns = nameServers(k.kind, b);
-		} catch {
-			ns = { names: [], glue: [] };
-		}
+		/*
+		 * A revision that cannot be read throws, and is left unrecorded
+		 * for the next run, rather than recorded with no name servers.
+		 */
+		const ns = nameServers(k.kind, b);
 		await store.recordGlue(k.serial, now, ns.names, ns.glue);
 	});
 }
