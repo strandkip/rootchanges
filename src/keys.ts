@@ -92,15 +92,45 @@ export function keyPoints(rows: KeyRow[]): KeyPoint[] {
 	return out;
 }
 
-/* "KSK 20326" */
-export function keyName(k: ApexKey): string {
-	return `${k.ksk ? "KSK" : "ZSK"} ${k.tag}`;
+/*
+ * The root's KSKs by the names IANA gives them, the year each was made
+ * (Joe, 20 December 2026), by algorithm and tag. They are the keys of
+ * ROOT_ANCHORS in dnssec.ts.
+ */
+const KSK_NAMES = new Map([["8-19036", "KSK-2010"], ["8-20326", "KSK-2017"],
+    ["8-38696", "KSK-2024"]]);
+
+function kskName(k: ApexKey): string | undefined {
+	return k.ksk ? KSK_NAMES.get(`${k.algorithm}-${k.tag}`) : undefined;
 }
 
-/* "KSK 20326 (RSASHA256, 2048 bits)" */
+/* "KSK-2017", or "KSK 12345" for a KSK IANA has not named, or "ZSK 8763" */
+export function keyName(k: ApexKey): string {
+	return kskName(k) ?? `${k.ksk ? "KSK" : "ZSK"} ${k.tag}`;
+}
+
+/* "KSK-2017 (20326, RSASHA256, 2048 bits)", or "ZSK 8763 (RSASHA256, …)" */
 export function keyText(k: ApexKey): string {
-	return `${keyName(k)} (${algorithmName(k.algorithm)}` +
+	return `${keyName(k)} (${kskName(k) === undefined ? "" : `${k.tag}, `}` +
+	    `${algorithmName(k.algorithm)}` +
 	    `${k.bits === null ? "" : `, ${k.bits} bits`})`;
+}
+
+/* Which tag each named KSK in these revisions has, in a sentence, or "". */
+export function kskLegend(points: KeyPoint[]): string {
+	const seen = new Map<string, number>();
+	for (const p of points)
+		for (const k of p.keys) {
+			const n = kskName(k);
+			if (n !== undefined)
+				seen.set(n, k.tag);
+		}
+	const l = [...seen].sort().map(([n, tag]) => `${n} has key tag ${tag}`);
+	if (l.length === 0)
+		return "";
+	return "The root's KSKs are named, as IANA names them, by the year " +
+	    "each was made: " + (l.length < 2 ? l[0] : `${l.slice(0, -1)
+	    .join(", ")} and ${l[l.length - 1]}`) + ".";
 }
 
 /* What a key does in a revision. */
@@ -189,7 +219,8 @@ export function keySentence(points: KeyPoint[]): string {
 	    `${n === 0 ? "no keys." : `${n} key${n === 1 ? "" : "s"}: ${list}.`}`;
 }
 
-const PITCH = 14, BAR = 10, GAP = 12;
+/* A lane: a line for keys' names, then their bars. */
+const LABEL = 12, BAR = 10, PITCH = LABEL + BAR + 4, GAP = 12;
 
 /* A key's colour by its role, and its fill by its state. */
 function cls(k: ApexKey): string {
@@ -199,10 +230,15 @@ function cls(k: ApexKey): string {
 }
 
 /*
- * The bars: KSK lanes above ZSK lanes, a bar per span, solid while the
- * key signs, pale while it is only published, outlined once revoked.
+ * The bars: a lane per KSK, a bar per span, solid while the key signs,
+ * pale while it is only published, outlined once revoked. ZSKs are left
+ * out: rolled every quarter, some sixty of them would be slivers too
+ * narrow to name; the table at /keys has them all (Joe, 20 December
+ * 2026).
  */
-export function keyChart(points: KeyPoint[]): string {
+export function keyChart(all: KeyPoint[]): string {
+	const points = all.map((p) => ({ ...p, keys: p.keys.filter((k) =>
+	    k.ksk) }));
 	const spans = keySpans(points);
 	if (spans.length === 0)
 		return "";
@@ -229,13 +265,24 @@ export function keyChart(points: KeyPoint[]): string {
 	    (ends.ksk.length > 0 ? GAP : 0);
 	const height = zTop - TOP + ends.zsk.length * PITCH;
 	const laneY = (s: { id: string; key: ApexKey }) =>
-	    (s.key.ksk ? kTop : zTop) + lane.get(s.id)! * PITCH;
+	    (s.key.ksk ? kTop : zTop) + lane.get(s.id)! * PITCH + LABEL;
+	/* The day the next key in the same lane starts, if one does. */
+	const after = new Map<string, number>();
+	for (const [id, l] of life) {
+		let next: number | undefined;
+		for (const [o, m] of life)
+			if (o !== id && m.ksk === l.ksk && lane.get(o) === lane.get(id) &&
+			    m.from >= l.to && (next === undefined || m.from < next))
+				next = m.from;
+		if (next !== undefined)
+			after.set(id, next);
+	}
 	/*
 	 * Only days whose root was signed: an unsigned root has no keys to
 	 * show, so its days are gaps, as in the DNSSEC charts, and the chart
 	 * starts at the first signed root (Joe, 19 December 2026).
 	 */
-	const held = points.filter((p) => p.keys.length > 0).map((p) => p.day);
+	const held = all.filter((p) => p.keys.length > 0).map((p) => p.day);
 	const f = timeFrame(held[0], held[held.length - 1], height, held);
 	for (const [ksk, n, y] of [[true, ends.ksk.length, kTop],
 	    [false, ends.zsk.length, zTop]] as [boolean, number, number][])
@@ -246,9 +293,10 @@ export function keyChart(points: KeyPoint[]): string {
 	for (const s of spans) {
 		const y = laneY(s);
 		const x0 = f.x(s.from.day), x1 = f.x(s.next);
-		/* A gap where the same key's next bar starts. */
+		/* A gap where the same key's next bar, or the next key, starts. */
 		const joined = spans.some((t) => t.id === s.id &&
-		    t.from.serial > s.to.serial && t.from.day === s.next);
+		    t.from.serial > s.to.serial && t.from.day === s.next) ||
+		    after.get(s.id) === s.next;
 		const w = Math.max(x1 - x0 - (joined ? 2 : 0), 1.5);
 		f.out.push(`<g><title>${esc(`${keyText(s.key)}, ${s.doing}: ` +
 		    `${isoDay(s.from.day)} (${s.from.serial}) to ` +
@@ -256,13 +304,32 @@ export function keyChart(points: KeyPoint[]): string {
 		    `<rect x="${x0}" y="${y}" width="${+w.toFixed(1)}" ` +
 		    `height="${BAR}" rx="2" class="${cls(s.key)}"/>` +
 		    `<rect x="${+(x0 - 1).toFixed(1)}" y="${y - 2}" ` +
-		    `width="${+Math.max(w + 2, 4).toFixed(1)}" height="${PITCH}" ` +
+		    `width="${+Math.max(w + 2, 4).toFixed(1)}" height="${BAR + 4}" ` +
 		    `class="hit"/></g>`);
 	}
 	gaps(f, held, "No DNSSEC held");
+	/*
+	 * Each key's name above the start of its first bar, where it fits
+	 * before the next key in its lane starts, so that a lane that passes
+	 * from one key to another says so. About 6 units a character.
+	 */
+	const named = new Set<string>();
+	for (const s of spans) {
+		if (named.has(s.id))
+			continue;
+		named.add(s.id);	/* spans come in order of start */
+		const text = keyName(s.key);
+		const x0 = f.x(s.from.day);
+		const room = f.x(after.get(s.id) ?? f.end) - x0;
+		if (room >= text.length * 6 + 4)
+			f.out.push(`<text x="${x0}" y="${laneY(s) - 3}" class="name">` +
+			    `${esc(text)}</text>`);
+	}
 	names(f, spans.filter((s) => s.current).map((s) => ({
 	    want: laneY(s) + BAR - 1, slot: cls(s.key),
 	    text: `${keyName(s.key)} ${state(s.key)}` })));
-	return svg(f, "keys", `The root's DNSKEYs, ${span(f)}; ` +
-	    keySentence(points).replace(/^In [0-9]+, /, "now "));
+	const now = points[points.length - 1].keys.slice().sort(order)
+	    .map((k) => `${keyName(k)}, ${doing(k)}`);
+	return svg(f, "keys", `The root's KSKs, ${span(f)}; ` +
+	    (now.length === 0 ? "now none" : `now ${now.join("; ")}`));
 }
