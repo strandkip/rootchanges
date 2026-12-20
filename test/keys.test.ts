@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keyChart, keyPoints, keySentence, keySpans, keyText }
+import { keyChart, keyPoints, keySentence, keySpans, keyText, kskLegend }
     from "../src/keys.ts";
 import { keysPage, keysTextPage } from "../src/page.ts";
 import { type ApexKey, apexKeys } from "../src/stats.ts";
@@ -101,79 +101,111 @@ test("Each key's runs of doing the same thing", () => {
 });
 
 test("The keys in words", () => {
-	assert.equal(keyText(key(20326, true)), "KSK 20326 (RSASHA256, 2048 bits)");
+	assert.equal(keyText(key(20326, true)), "KSK-2017 (20326, RSASHA256, " +
+	    "2048 bits)");
+	assert.equal(keyText(key(20326, true, "", false, 13)), "KSK 20326 " +
+	    "(ECDSAP256SHA256, 2048 bits)", "named by algorithm and tag");
+	assert.equal(keyText(key(20326, false)), "ZSK 20326 (RSASHA256, " +
+	    "2048 bits)", "only KSKs are named");
 	assert.equal(keyText(key(7, false, "", false, 13, null)),
 	    "ZSK 7 (ECDSAP256SHA256)");
 	assert.equal(keySentence(ROLL.slice(0, 1)), "In 2026101000, the root's " +
-	    "DNSKEY RRset holds 3 keys: KSK 20326 (RSASHA256, 2048 bits), " +
-	    "signing the DNSKEY RRset; KSK 38696 (RSASHA256, 2048 bits), " +
+	    "DNSKEY RRset holds 3 keys: KSK-2017 (20326, RSASHA256, 2048 " +
+	    "bits), signing the DNSKEY RRset; KSK-2024 (38696, RSASHA256, " +
+	    "2048 bits), " +
 	    "published, not signing; and ZSK 8763 (RSASHA256, 2048 bits), " +
 	    "signing the zone.");
 	assert.equal(keySentence(keyPoints([row(2010071500,
 	    [key(19036, true, "kz", false, 8, 2048)])])), "In 2010071500, the " +
-	    "root's DNSKEY RRset holds 1 key: KSK 19036 (RSASHA256, 2048 " +
-	    "bits), signing the DNSKEY RRset and the zone.");
+	    "root's DNSKEY RRset holds 1 key: KSK-2010 (19036, RSASHA256, " +
+	    "2048 bits), signing the DNSKEY RRset and the zone.");
 	assert.equal(keySentence(keyPoints([row(2026101000, [])])),
 	    "In 2026101000, the root's DNSKEY RRset holds no keys.");
 	assert.equal(keySentence([]), "Nothing worked out yet.");
 	const r = keySentence(keyPoints([row(2026101000,
 	    [key(5, true, "k", true)])]));
 	assert.match(r, /KSK 5 \(RSASHA256, 2048 bits\), revoked\.$/);
+	assert.equal(kskLegend(ROLL), "The root's KSKs are named, as IANA " +
+	    "names them, by the year each was made: KSK-2017 has key tag " +
+	    "20326 and KSK-2024 has key tag 38696.");
+	assert.equal(kskLegend(keyPoints([row(2010071500, [key(19036, true)])])),
+	    "The root's KSKs are named, as IANA names them, by the year each " +
+	    "was made: KSK-2010 has key tag 19036.");
+	assert.equal(kskLegend(keyPoints([row(2026101000, [key(5, true)])])), "");
 });
 
-test("The chart: KSK lanes above ZSK lanes, a bar per run", () => {
+test("The chart: a lane per KSK, a bar per run; no ZSKs", () => {
 	assert.equal(keyChart([]), "");
 	const c = keyChart(ROLL);
 	const bars = [...c.matchAll(/<title>([^<]*)<\/title><rect x="([0-9.]+)" y="([0-9.]+)" width="([0-9.]+)" height="10" rx="2" class="([^"]*)"\/>/g)]
-	    .map((m) => ({ t: m[1].replace(/ \(RSASHA256, 2048 bits\)/, ""),
+	    .map((m) => ({ t: m[1].replace(/ \([^)]*\)/, ""),
 	    x: +m[2], y: +m[3], w: +m[4], cls: m[5] }));
-	assert.equal(bars.length, 8);
+	assert.equal(bars.length, 5);
 	const by = (t: string) => bars.find((b) => b.t.startsWith(t))!;
-	/* Two KSK lanes at 8 and 22, then a gap, then two ZSK lanes. */
-	assert.equal(by("KSK 20326, signing").y, 8);
-	assert.equal(by("KSK 38696, published").y, 22);
-	assert.equal(by("ZSK 8763").y, 48);
-	assert.equal(by("ZSK 1234, published").y, 62);
-	assert.equal(by("KSK 20326, revoked").y, 8, "same key, same lane");
-	assert.equal(by("KSK 20326, signing").cls, "s2");
-	assert.equal(by("KSK 38696, published").cls, "s2 pale");
-	assert.equal(by("KSK 20326, revoked").cls, "s2 rev");
-	assert.equal(by("ZSK 8763").cls, "s1");
+	assert.ok(!bars.some((b) => b.t.startsWith("ZSK")), "no ZSKs");
+	assert.doesNotMatch(c, /ZSK/);
+	/* Two lanes, from 8 and 34; in each, a line for names, then bars. */
+	assert.equal(by("KSK-2017, signing").y, 20);
+	assert.equal(by("KSK-2024, published").y, 46);
+	assert.equal(by("KSK-2017, revoked").y, 20, "same key, same lane");
+	assert.equal(by("KSK-2017, signing").cls, "s2");
+	assert.equal(by("KSK-2024, published").cls, "s2 pale");
+	assert.equal(by("KSK-2017, revoked").cls, "s2 rev");
 	/* Five days over 600 units: 120 a day. A bar followed by the same
 	 * key's next one leaves a gap of 2; one that ends does not. */
-	assert.equal(by("KSK 20326, signing").x, 44);
-	assert.equal(by("KSK 20326, signing").w, 118);
-	assert.equal(by("ZSK 8763").w, 360, "it ends");
-	assert.equal(by("KSK 38696, signing").w, 480, "to the end");
-	assert.equal(by("KSK 20326, signing").t, "KSK 20326, signing the " +
+	assert.equal(by("KSK-2017, signing").x, 44);
+	assert.equal(by("KSK-2017, signing").w, 118);
+	assert.equal(by("KSK-2017, revoked").w, 120, "it ends");
+	assert.equal(by("KSK-2024, signing").w, 480, "to the end");
+	assert.equal(by("KSK-2017, signing").t, "KSK-2017, signing the " +
 	    "DNSKEY RRset: 2026-10-10 (2026101000) to 2026-10-10 (2026101000)");
 	assert.match(c, />KSKs<\/text>/);
-	assert.match(c, />ZSKs<\/text>/);
-	assert.match(c, /class="s2"\/><text [^>]*class="name">KSK 38696 signing</);
-	assert.match(c, /class="s1"\/><text [^>]*class="name">ZSK 1234 signing</);
-	assert.doesNotMatch(c, /class="name">KSK 20326/, "gone: no name");
+	assert.match(c, /class="s2"\/><text [^>]*class="name">KSK-2024 signing</);
+	assert.doesNotMatch(c, /class="name">KSK-2017 /, "gone: not listed");
+	/* Each key named once, above the start of its lane. */
+	for (const [x, y, n] of [[44, 17, "KSK-2017"], [44, 43, "KSK-2024"]])
+		assert.equal(c.split(`<text x="${x}" y="${y}" class="name">${n}` +
+		    "</text>").length, 2, String(n));
 	const p = keyChart(ROLL.slice(0, 1));
-	assert.match(p, /class="s2 pale"\/><text [^>]*class="name">KSK 38696 published</);
-	assert.match(c, /aria-label="The root's DNSKEYs, 2026-10-10 to 2026-10-14; now the root's DNSKEY RRset holds 2 keys/);
-	/* Only ZSKs: no KSK lanes or gap; a key that starts the day the
-	 * last ended takes its lane. */
-	const z = keyChart(keyPoints([row(2026101000, [key(1, false, "z")]),
-	    row(2026101100, [key(2, false, "z")])]));
-	assert.equal([...z.matchAll(/ y="8" width="[0-9.]+" height="10"/g)]
-	    .length, 2);
-	assert.doesNotMatch(z, /KSKs/);
+	assert.match(p, /class="s2 pale"\/><text [^>]*class="name">KSK-2024 published</);
+	assert.match(c, /aria-label="The root's KSKs, 2026-10-10 to 2026-10-14; now KSK-2024, signing the DNSKEY RRset"/);
+	/* A key that starts the day the last ended gets a lane of its own:
+	 * no lane ever holds two keys. */
+	const z = keyChart(keyPoints([row(2026101000, [key(1, true, "k")]),
+	    row(2026101100, [key(2, true, "k")])]));
+	assert.match(z, / y="20" width="300" height="10"/);
+	assert.match(z, / x="344" y="46" width="300" height="10"/);
+	assert.match(z, /<text x="44" y="17" class="name">KSK 1<\/text>/);
+	assert.match(z, /<text x="344" y="43" class="name">KSK 2<\/text>/);
+	/* A name that would run off the plot ends at its edge instead. */
+	const late = keyChart(keyPoints([...Array.from({ length: 30 }, (_, i) =>
+	    row(2026090100 + i * 100, [key(1, true, "k")])),
+	    row(2026100100, [key(1, true, "k"), key(2, true)])]));
+	assert.match(late, /<text x="644" y="43" class="name" text-anchor="end">KSK 2<\/text>/);
+	/* At the edge: "KSK 2" wants 30 units. With 30 to spare it starts
+	 * at its bar; with 20, it ends at the plot's edge. */
+	const serial = (n: number) => +new Date(Date.UTC(2026, 7, 1 + n))
+	    .toISOString().slice(0, 10).replace(/-/g, "") * 100;
+	const edge = (left: number) => keyChart(keyPoints(Array.from(
+	    { length: 60 }, (_, i) => row(serial(i), i < 60 - left ?
+	    [key(1, true, "k")] : [key(1, true, "k"), key(2, true)]))));
+	assert.match(edge(3), /<text x="614" y="43" class="name">KSK 2<\/text>/);
+	assert.match(edge(2), /<text x="644" y="43" class="name" text-anchor="end">KSK 2<\/text>/);
+	/* Only ZSKs: nothing to draw. */
+	assert.equal(keyChart(keyPoints([row(2026101000, [key(1, false, "z")])])),
+	    "");
 });
 
 test("The text page lists every run", () => {
 	const t = keysTextPage(ROLL);
 	assert.match(t, /\n\| Key \| Doing \| From \| Serial \| To \| Serial \|\n/);
-	assert.match(t, /\n\| KSK 20326 \(RSASHA256, 2048 bits\) \| revoked \| 2026-10-13 \| 2026101300 \| 2026-10-13 \| 2026101300 \|\n/);
-	assert.match(t, /\nIn 2026101400, the root's DNSKEY RRset holds 2 keys: KSK 38696 .*\.\n$/);
+	assert.match(t, /\n\| KSK-2017 \(20326, RSASHA256, 2048 bits\) \| revoked \| 2026-10-13 \| 2026101300 \| 2026-10-13 \| 2026101300 \|\n/);
+	assert.match(t, /\nIn 2026101400, the root's DNSKEY RRset holds 2 keys: KSK-2024 .*\.\n$/);
 	assert.match(keysTextPage([]), /\|\n\nNothing worked out yet\.\n$/);
 	const h = keysPage(ROLL);
 	assert.match(h, /<h1>The root's own keys<\/h1>/);
-	assert.match(h, /<tr><td>KSK 20326 \(RSASHA256, 2048 bits\)<\/td><td>revoked<\/td><td>2026-10-13<\/td><td class="num"><a href="\/2026101300">2026101300<\/a><\/td>/);
-	assert.match(h, /<p>In 2026101400, the root's DNSKEY RRset holds 2 keys: KSK 38696 /);
+	assert.match(h, /<tr><td>KSK-2017 \(20326, RSASHA256, 2048 bits\)<\/td><td>revoked<\/td><td>2026-10-13<\/td><td class="num"><a href="\/2026101300">2026101300<\/a><\/td>/);
+	assert.match(h, /<p>In 2026101400, the root's DNSKEY RRset holds 2 keys: KSK-2024 /);
 	assert.ok(h.indexOf("2026-10-13") < h.lastIndexOf("2026-10-14"),
 	    "oldest first");
 	assert.match(keysPage([]), /<p>Nothing worked out yet\.<\/p>\n<footer>/);
@@ -186,15 +218,15 @@ test("Text in a chart's markup is escaped", () => {
 });
 
 test("The keys chart shows days with no revision as gaps", () => {
-	const c = keyChart(keyPoints([row(2026101000, [key(1, false, "z")]),
-	    row(2026101200, [key(1, false, "z")])]));
+	const c = keyChart(keyPoints([row(2026101000, [key(1, true, "k")]),
+	    row(2026101200, [key(1, true, "k")])]));
 	assert.match(c, /class="gap"><title>No DNSSEC held for 2026-10-11<\/title>/);
 });
 
 test("The keys chart starts at the first signed root; unsigned days are gaps", () => {
 	const c = keyChart(keyPoints([row(2026100800, []), row(2026100900, []),
-	    row(2026101000, [key(1, false, "z")]), row(2026101100, []),
-	    row(2026101200, [key(1, false, "z")])]));
+	    row(2026101000, [key(1, true, "k")]), row(2026101100, []),
+	    row(2026101200, [key(1, true, "k")])]));
 	assert.match(c, /2026-10-10 to 2026-10-12/);
 	assert.match(c, /class="gap"><title>No DNSSEC held for 2026-10-11<\/title>/);
 	assert.doesNotMatch(c, /2026-10-0[89]/);

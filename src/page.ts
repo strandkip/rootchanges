@@ -33,7 +33,7 @@ import { type SizePoint, sizeChart, sizeText } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
     shareText, signSentence, type Which } from "./signing.ts";
-import { type KeyPoint, keyChart, keySentence, keySpans, keyText }
+import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
@@ -276,6 +276,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    ...mixMarkdown(d.signing, "digests"),
 	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
 	    "## The root's keys", "", keySentence(d.keys), "",
+	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
 	    `Every key, as text: ${SITE}/keys.txt`, "",
 	    "## Coverage", "", coverageText(d.coverage), "",
 	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
@@ -385,11 +386,13 @@ ${mixChart(d.signing, "digests")}
 <h2>The root's keys</h2>
 <p>${esc(keySentence(d.keys))} <a href="/keys">Every key</a>.</p>
 ${keyChart(d.keys)}
-<p class="dim">A bar for each DNSKEY at the apex, KSKs above and ZSKs
-below: solid while the key signs, pale while it is published but signs
-nothing, outlined once revoked. Each bar runs from the first revision
-held with the key doing that to the next revision held. Hover over a
-bar for its dates.</p>
+<p class="dim">A row for each KSK at the apex, in the order they
+appeared: solid while the key signs, pale while it is published but
+signs nothing, outlined once revoked. Each bar runs from the first
+revision held with the key doing that to the next revision held.
+${esc(kskLegend(d.keys))} ZSKs, rolled every quarter, are left out; the
+<a href="/keys">table</a> has every key. Hover over a bar for its
+dates.</p>
 
 <h2>Coverage</h2>
 <p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
@@ -808,7 +811,9 @@ function keysTable(points: KeyPoint[]): Tabled {
 	    "did, from the first revision in the archive with the key doing " +
 	    "that to the last. A key's tag is given without the REVOKE flag, " +
 	    "so a key keeps its tag once revoked. A KSK has the SEP flag; a " +
-	    "ZSK does not. Signing the zone means signing its SOA.",
+	    "ZSK does not. Signing the zone means signing its SOA. " +
+	    "The root's KSKs are named, as IANA names them, by the year " +
+	    "each was made, with their tags beside the name.",
 	    head: ["Key", "Doing", "From", "Serial", "To", "Serial"],
 	    rows: keySpans(points).map((s) => [keyText(s.key), s.doing,
 	    isoDay(s.from.day), String(s.from.serial), isoDay(s.to.day),
