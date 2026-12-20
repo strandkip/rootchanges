@@ -206,8 +206,9 @@ export async function fileOne(store: InboxStore, key: string,
  * after until.
  */
 export async function fileInbox(store: InboxStore, now: number,
-    limit = INBOX_PER_RUN, anchors: TrustAnchor[] = ROOT_ANCHORS,
-    until = Infinity): Promise<number> {
+    { limit = INBOX_PER_RUN, anchors = ROOT_ANCHORS, until = Infinity }:
+    { limit?: number; anchors?: TrustAnchor[]; until?: number } = {}):
+    Promise<number> {
 	const keys = await store.inbox(limit);
 	let done = 0;
 	for (const key of keys) {

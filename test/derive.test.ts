@@ -172,3 +172,23 @@ test("Titles", () => {
 	assert.deepEqual([0, 999, 1000, 1234567].map(thousands),
 	    ["0", "999", "1,000", "1,234,567"]);
 });
+
+test("Working out stops when time runs out, partway", async () => {
+	const a = new Archive();
+	for (let i = 0; i < 3; i++)
+		a.add(2026121900 + i, "zone", enc(baseZone(2026121900 + i)));
+	const until = Date.now() + 60_000;
+	const save = a.saveDerived.bind(a);
+	const now = Date.now;
+	a.saveDerived = async (d: Parameters<typeof save>[0]) => {
+		Date.now = () => until;
+		return save(d);
+	};
+	try {
+		assert.equal(await derive(a, NOW, 10, until), 1);
+	} finally {
+		Date.now = now;
+	}
+	assert.deepEqual([...a.derived.keys()], [2026121902]);
+	assert.equal(await derive(a, NOW), 2);
+});

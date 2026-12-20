@@ -91,11 +91,11 @@ test("A clone of root-zone-history goes into the inbox and is filed",
 		    new Uint8Array(readFileSync(join(dir, f))));
 	const store = new CloudStore(d.d1, bucket as any);
 	/* Out of time: nothing is begun, and the inbox keeps it all. */
-	assert.equal(await fileInbox(store, NOW, 10, keys.anchors,
-	    Date.now() - 1), 0);
+	assert.equal(await fileInbox(store, NOW, { anchors: keys.anchors,
+	    until: Date.now() - 1 }), 0);
 	assert.equal(d.db.prepare("SELECT count(*) AS n FROM revisions")
 	    .get().n, 0);
-	assert.equal(await fileInbox(store, NOW, 10, keys.anchors), 2);
+	assert.equal(await fileInbox(store, NOW, { anchors: keys.anchors }), 2);
 	assert.deepEqual(d.db.prepare("SELECT serial, origin, checks, " +
 	    "quarantined, fetched_at FROM revisions ORDER BY serial").all()
 	    .map((x: any) => ({ ...x })), [
@@ -267,7 +267,7 @@ test("TLDR's history: one copy of each serial's records from each server",
 		await bucket.put(`inbox/tldr/${f}`,
 		    new Uint8Array(readFileSync(join(dir, f))));
 	const store = new CloudStore(d.d1, bucket as any);
-	assert.equal(await fileInbox(store, NOW, 10), 6);
+	assert.equal(await fileInbox(store, NOW), 6);
 	assert.deepEqual(d.db.prepare("SELECT serial, data_source AS ds FROM " +
 	    "revisions WHERE origin = 'tldr' ORDER BY serial, ds").all()
 	    .map((x: any) => `${x.serial} ${x.ds}`), [`2016071400 ${b}`,

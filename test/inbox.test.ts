@@ -73,7 +73,7 @@ test("Archived zones are filed, checked as well as they can be", async (t) => {
 	/* Signed, but a signature fails: quarantined. */
 	await s.add("saveroot", "d", (await fullySigned(2015010200, s.keys))
 	    .replace("0123456789abcdef0123", "f123456789abcdef0123"));
-	assert.equal(await fileInbox(s.store, NOW, 10, s.keys.anchors), 4);
+	assert.equal(await fileInbox(s.store, NOW, { anchors: s.keys.anchors }), 4);
 	assert.deepEqual(s.rows(), [
 		{ serial: 2009010100, origin: "saveroot", checks: 0, quarantined: 0,
 		    has: 1, source: "a file", fetched_at: 0 },
@@ -116,7 +116,7 @@ test("Copies with the same records are kept once for each data source",
 	    from("k.root-servers.net", 3));
 	await s.add("tldr", "d", z + "; a comment\n", side(4));
 	await s.add("tldr", "e", z + "; another\n", side(5));
-	assert.equal(await fileInbox(s.store, NOW, 10, s.keys.anchors), 5);
+	assert.equal(await fileInbox(s.store, NOW, { anchors: s.keys.anchors }), 5);
 	assert.deepEqual(s.d.db.prepare("SELECT data_source AS ds FROM " +
 	    "revisions ORDER BY ds").all().map((r: any) => r.ds),
 	    ["b.root-servers.net", "k.root-servers.net", "unknown"]);
@@ -132,7 +132,7 @@ test("What the inbox cannot file is refused and removed", async (t) => {
 	await s.add("saveroot", "c", "no zone here\n");
 	await s.add("saveroot", "d", ".\t1\tIN\tNS\ta.root-servers.net.\n");
 	await s.bucket.put("inbox/saveroot/e.json", side());
-	assert.equal(await fileInbox(s.store, NOW, 10, s.keys.anchors), 5);
+	assert.equal(await fileInbox(s.store, NOW, { anchors: s.keys.anchors }), 5);
 	assert.deepEqual(s.rows(), []);
 	const p = s.problems();
 	assert.equal(p.length, 5);
@@ -171,7 +171,7 @@ test("A zone filed between two worked out has the later worked out again",
 		    "(?, 0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')").run(n);
 	assert.deepEqual(await s.store.pending(10), []);
 	await s.add("saveroot", "x", baseZone(2009020100));
-	assert.equal(await fileInbox(s.store, NOW, 10, s.keys.anchors), 1);
+	assert.equal(await fileInbox(s.store, NOW, { anchors: s.keys.anchors }), 1);
 	assert.deepEqual((await s.store.pending(10)).map((k) => k.serial),
 	    [2009030100, 2009020100], "newest first");
 	assert.equal(s.d.db.prepare("SELECT count(*) AS n FROM stats WHERE " +
@@ -254,4 +254,31 @@ test("The test bucket pages a delimited list as R2 does", async () => {
 	const l = await b.list({ prefix: "p/", delimiter: "/", limit: 3 });
 	assert.deepEqual(l.delimitedPrefixes, ["p/a/", "p/c/"]);
 	assert.deepEqual(l.objects.map((o) => o.key), ["p/b"]);
+});
+
+test("Filing stops taking zones when time runs out, partway", async (t) => {
+	const s = await setup(t);
+	if (s === null)
+		return;
+	for (const n of ["a", "b", "c"])
+		await s.add("saveroot", n, baseZone(2009010100 + "abc".indexOf(n)));
+	/* The clock passes the limit as the first zone is put away. */
+	const until = Date.now() + 60_000;
+	const remove = s.store.inboxRemove.bind(s.store);
+	const now = Date.now;
+	s.store.inboxRemove = async (k: string[]) => {
+		Date.now = () => until;
+		return remove(k);
+	};
+	try {
+		assert.equal(await fileInbox(s.store, NOW,
+		    { limit: 2, anchors: s.keys.anchors, until }), 1);
+	} finally {
+		Date.now = now;
+	}
+	assert.equal(s.rows().length, 1);
+	/* The rest are filed by the next run. */
+	assert.equal(await fileInbox(s.store, NOW,
+	    { anchors: s.keys.anchors }), 2);
+	assert.equal(s.rows().length, 3);
 });
