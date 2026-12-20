@@ -106,6 +106,12 @@ test("A clone of root-zone-history goes into the inbox and is filed",
 	assert.equal(run("-o", out, "-P", "x", "root-zone-history", repo)
 	    .status, 2);
 	assert.equal(run("-o", out, "root-zone-history").status, 2);
+	for (const [f, l] of [["2019", "2019013199"], ["2019010100", "2019"],
+	    ["2019010100", "2016070100"]])
+		assert.equal(run("-o", out, "root-zone-history", repo, f, l)
+		    .status, 2, `${f} to ${l}`);
+	assert.notEqual(run("-o", out, "tldr", join(out, "no-such-repo"))
+	    .status, 0, "git failing is not an empty history");
 	const env = { ...process.env, CLOUDFLARE_API_TOKEN: "",
 	    CLOUDFLARE_ACCOUNT_ID: "" };
 	assert.notEqual(spawnSync("sh", ["tools/import", "root-zone-history",

@@ -54,8 +54,10 @@ goes against keeping what was received as it was (decision 0003), and
 it lost the difference between five servers agreeing and five
 collections agreeing. The cost is more copies of the same records in
 R2, a few times as many for the years the TLDR archives cover, and
-more filing, at four a minute; R2 storage is cheap, and the filing
-only takes longer.
+more filing; R2 storage is cheap, and the filing only takes longer.
+To make up for it, the Worker files ten inbox zones a minute rather
+than four: one costs about half a second of CPU time, well inside the
+minute's 60 s.
 
 A data source is a column rather than a collection of its own, so that
 each archive keeps one row in `sources`, with one set of terms, and

@@ -48,7 +48,7 @@ import { soaSerial } from "./zone.ts";
 import { type TrustAnchor, ROOT_ANCHORS } from "./dnssec.ts";
 
 /* How many inbox zones one scheduled run files, at most. */
-export const INBOX_PER_RUN = 4;
+export const INBOX_PER_RUN = 10;
 
 /* The longest sidecar or zone the inbox takes, in octets. */
 const MAX_SIDECAR = 4096;

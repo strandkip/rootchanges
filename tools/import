@@ -30,7 +30,7 @@
 # SOURCE is a name in D1's sources; REPO is a git clone of it. A
 # shallow clone without file contents is quickest: only the years
 # asked for are then fetched. Only serials from FIRST to LAST are taken,
-# all of them by default. With -o, the objects are written under DIR
+# all of them by default; each is a whole serial, ten digits, or 0. With -o, the objects are written under DIR
 # instead of uploaded. Uploading needs CLOUDFLARE_API_TOKEN and
 # CLOUDFLARE_ACCOUNT_ID, and uses Cloudflare's API as wrangler does,
 # JOBS at a time (4 by default), retrying when told to slow down.
@@ -99,6 +99,23 @@ case $jobs$first$last in
 
 esac
 [ "$jobs" -gt 0 ] || usage
+for serial in "$first" "$last"
+do
+  case $serial in
+    0 | ??????????)
+      ;;
+
+    *)
+      echo "import: $serial is not a whole serial, YYYYMMDDNN" >&2
+      exit 2
+      ;;
+
+  esac
+done
+if [ "$first" -gt "$last" ]; then
+  echo "import: $first comes after $last" >&2
+  exit 2
+fi
 bucket=${BUCKET:-rootchanges}
 
 case $source in
@@ -178,9 +195,11 @@ DAYS='
 
 if [ "$kind" = history ]; then
   # Every version of each server's file, oldest first, once each:
-  # blob, path, commit and its time, within two days of the range.
+  # blob, path, commit and its time, committed from two days before
+  # FIRST's day to two days after the end of LAST's. The log goes to a
+  # file first, so that set -e sees git fail.
   git -C "$repo" log --format='C %H %ct' --raw --no-abbrev --no-renames \
-    -- 'archives/root/*.root-servers.net.zone' |
+    -- 'archives/root/*.root-servers.net.zone' >"$stage/log"
   awk -v first="$first" -v last="$last" "$DAYS"'
     BEGIN {
       from = first + 0 > 0 ? (serialday(first) - 2) * 86400 : 0
@@ -194,7 +213,7 @@ if [ "$kind" = history ]; then
     /^:/ && $5 != "D" && t >= from && t < to {
       print t, $4, $6, c
     }
-  ' | sort -k1,1n -k3,3 | awk '!seen[$2]++' >"$stage/versions"
+  ' "$stage/log" | sort -k1,1n -k3,3 | awk '!seen[$2]++' >"$stage/versions"
 
   # A clone without contents would fetch each version as it is read;
   # asking for them a thousand at a time is far quicker.
