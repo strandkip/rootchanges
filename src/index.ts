@@ -273,10 +273,10 @@ export default {
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		/*
 		 * After the poll, the inbox, working out what changed and the
-		 * canonical forms take turns until 45 seconds into the minute,
-		 * so that a run is done before the next begins and two never
-		 * take the same zone or revision. A queue that fails drops out
-		 * of this run alone.
+		 * canonical forms take turns with the time the poll leaves,
+		 * until 45 seconds into the minute, so that a run is done
+		 * before the next begins and two never take the same zone or
+		 * revision. A queue that fails drops out of this run alone.
 		 */
 		const until = c.scheduledTime + RUN_MS;
 		const now = Date.now();

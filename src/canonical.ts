@@ -116,10 +116,11 @@ export interface CanonicalStore {
 
 /*
  * Putting the revisions with no content digest yet in canonical form,
- * a revision a step, oldest first, from a batch of up to limit. One whose records cannot be read, or whose SOA does
- * not carry the serial it was filed under, gets the digest ""
- * and a problem, so it is not tried every run; any other failure, such
- * as the archive not answering, is noted and tried again next run.
+ * a revision a step, oldest first, from a batch of up to limit. One
+ * whose records cannot be read, or whose SOA does not carry the serial
+ * it was filed under, gets the digest "" and a problem, so it is not
+ * tried every run; any other failure, such as the archive not
+ * answering, is noted and tried again next run.
  */
 export function canonicalStep(store: CanonicalStore, now: number,
     { limit = CANONICAL_BATCH }: { limit?: number } = {}): Step {

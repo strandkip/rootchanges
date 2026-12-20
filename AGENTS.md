@@ -129,16 +129,17 @@ reference: never work in it). Get the DNS exactly right.
   bounded, compression pointers must point backwards, and the parsers
   throw only `WireError` and `ZoneError`; `test/fuzz.test.ts` holds them
   to it.
-- After its poll, each scheduled run shares its time among the inbox,
-  working out what changed and canonical forms, one item from each in
-  turn (`src/work.ts`), with no fixed share: a long queue gets the time
-  an empty one leaves (Joe, 20 December 2026). None begins an item
-  after 45 seconds past its scheduled minute (`RUN_MS` in
-  `src/index.ts`), so that it is done before the next run begins: two
-  runs at once took the same inbox zone (20 December 2026). A run that
-  starts more than 45 seconds late does none, and the next one does.
-  Each queue takes one batch of up to 50 a run, so that an item that
-  fails and stays is tried once a run, not over and over.
+- After its poll, each scheduled run shares the time the poll leaves
+  among the inbox, working out what changed and canonical forms, one
+  item from each in turn (`src/work.ts`), with no fixed share: a long
+  queue gets the time an empty one leaves (Joe, 20 December 2026).
+  None begins an item, or fetches its batch, after 45 seconds past its
+  scheduled minute (`RUN_MS` in `src/index.ts`), so that it is done
+  before the next run begins: two runs at once took the same inbox
+  zone (20 December 2026). A run that starts more than 45 seconds late
+  does nothing, and the next one does. Each queue takes one batch of
+  up to 50 a run, so that an item that fails and stays is tried once a
+  run, not over and over.
 - The tests run under plain Node.js with type stripping: erasable
   TypeScript only (no enums, namespaces or parameter properties), and
   imports name the `.ts` file.

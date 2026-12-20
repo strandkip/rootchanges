@@ -89,3 +89,17 @@ test("A queue that fails drops out alone when quiet", async () => {
 	assert.deepEqual(await share([quiet(broken), queue("b", 2, log)]), [0, 2]);
 	assert.deepEqual(log, ["b", "b"]);
 });
+
+test("A queue that fails partway drops out alone when quiet, keeping what it did", async () => {
+	const log: string[] = [];
+	let n = 0;
+	const flaky: Step = async () => {
+		if (++n === 3)
+			throw new Error("R2 went away");
+		log.push("f");
+		return true;
+	};
+	assert.deepEqual(await share([quiet(flaky), queue("b", 4, log)]),
+	    [2, 4]);
+	assert.deepEqual(log, ["f", "b", "f", "b", "b", "b"]);
+});
