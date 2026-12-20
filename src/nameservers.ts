@@ -245,6 +245,79 @@ export function radarStep(store: NsStore, net: Lookup, now: number,
 }
 
 /* The lookups over HTTPS: a DoH JSON resolver, and Radar's API. */
+/*
+ * Limits on what the resolver and Radar may send: far beyond any real
+ * answer, so that only a fault on their side reaches them.
+ */
+export const BODY_MAX = 64 * 1024;
+export const RECORDS_MAX = 64;
+export const DATA_MAX = 512;
+
+/* A lookup that failed: an HTTP error, a body too big, or not JSON. */
+export class LookupError extends Error {}
+
+/* A response's JSON, refusing a body longer than max bytes. */
+export async function jsonMax(r: Response, max = BODY_MAX):
+    Promise<unknown> {
+	if (!r.ok)
+		throw new LookupError(`HTTP ${r.status}`);
+	const parts: Uint8Array[] = [];
+	let size = 0;
+	if (r.body !== null) {
+		const reader = r.body.getReader();
+		for (;;) {
+			const { done, value } = await reader.read();
+			if (done)
+				break;
+			size += value.length;
+			if (size > max) {
+				await reader.cancel().catch(() => {});
+				throw new LookupError(`body over ${max} bytes`);
+			}
+			parts.push(value);
+		}
+	}
+	const all = new Uint8Array(size);
+	let at = 0;
+	for (const p of parts) {
+		all.set(p, at);
+		at += p.length;
+	}
+	try {
+		return JSON.parse(new TextDecoder().decode(all));
+	} catch {
+		throw new LookupError("not JSON");
+	}
+}
+
+/* The first RECORDS_MAX entries of a list, if it is one. */
+function list(x: unknown): Record<string, unknown>[] {
+	return (Array.isArray(x) ? x : []).slice(0, RECORDS_MAX)
+	    .filter((e) => typeof e === "object" && e !== null);
+}
+
+/* The parts of a DoH JSON answer that are used, checked. */
+export function dohAnswer(j: unknown): Answer {
+	const o = (typeof j === "object" && j !== null ? j : {}) as
+	    Record<string, unknown>;
+	return { status: typeof o.Status === "number" ? o.Status : 2,
+	    ad: o.AD === true,
+	    records: list(o.Answer).filter((x) => typeof x.type === "number" &&
+	    typeof x.data === "string" && x.data.length <= DATA_MAX)
+	    .map((x) => ({ type: x.type as number, data: x.data as string })) };
+}
+
+/* The parts of Radar's pfx2as answer that are used, checked. */
+export function radarMappings(j: unknown): Mapping[] {
+	const o = (typeof j === "object" && j !== null ? j : {}) as
+	    { result?: { prefix_origins?: unknown } };
+	return list(o.result?.prefix_origins).filter((p) =>
+	    Number.isInteger(p.origin) && typeof p.prefix === "string" &&
+	    p.prefix.length <= DATA_MAX &&
+	    parseAddress(p.prefix.split("/")[0]) !== null)
+	    .map((p) => ({ prefix: p.prefix as string, asn: p.origin as number }));
+}
+
 export function httpLookup(token: string | undefined): Lookup {
 	const resolver = "https://cloudflare-dns.com/dns-query";
 	return {
@@ -253,14 +326,7 @@ export function httpLookup(token: string | undefined): Lookup {
 			const r = await fetch(`${resolver}?name=${encodeURIComponent(name)}` +
 			    `&type=${type}&do=1`, { headers:
 			    { accept: "application/dns-json" } });
-			if (!r.ok)
-				throw new Error(`HTTP ${r.status}`);
-			const j = await r.json() as { Status?: number; AD?: boolean;
-			    Answer?: { type?: number; data?: string }[] };
-			return { status: j.Status ?? 2, ad: j.AD === true,
-			    records: (j.Answer ?? []).filter((x) =>
-			    typeof x.type === "number" && typeof x.data === "string")
-			    .map((x) => ({ type: x.type!, data: x.data! })) };
+			return dohAnswer(await jsonMax(r));
 		},
 		radar: token === undefined || token === "" ? null :
 		    async (address) => {
@@ -269,13 +335,7 @@ export function httpLookup(token: string | undefined): Lookup {
 			    "radar/bgp/routes/pfx2as?longestPrefixMatch=true&prefix=" +
 			    encodeURIComponent(`${address}/${len}`),
 			    { headers: { authorization: `Bearer ${token}` } });
-			if (!r.ok)
-				throw new Error(`HTTP ${r.status}`);
-			const j = await r.json() as { result?: { prefix_origins?:
-			    { origin?: number; prefix?: string }[] } };
-			return (j.result?.prefix_origins ?? []).filter((p) =>
-			    typeof p.origin === "number" && typeof p.prefix === "string")
-			    .map((p) => ({ prefix: p.prefix!, asn: p.origin! }));
+			return radarMappings(await jsonMax(r));
 		},
 	};
 }

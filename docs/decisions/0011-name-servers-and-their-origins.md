@@ -28,7 +28,10 @@ From the newest revision on, rootchanges records:
 Every fact keeps when it was first and last seen, so that a history
 builds up: a change shows as a new row, an unchanged answer moves its
 row's last seen time on. A lookup that fails counts as asked, and is
-tried again the next day.
+tried again the next day. The resolver's and Radar's answers are
+held to limits far beyond any real one (64 KiB a body, 64 records, 512
+characters a field), so that a fault on their side costs a lookup and
+nothing more (Joe, 20 December 2026).
 
 The lookups take turns with the rest of each scheduled run's work
 (`src/work.ts`). Nothing is shown on the pages yet, and older

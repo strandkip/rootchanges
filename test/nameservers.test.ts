@@ -21,7 +21,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Answer, addressText, cymruMappings, cymruName, cymruStep,
+import { type Answer, addressText, BODY_MAX, dohAnswer, jsonMax,
+    LookupError, radarMappings, RECORDS_MAX, cymruMappings, cymruName, cymruStep,
     dnsStep, glueStep, type Lookup, nameServers, parseAddress, radarStep }
     from "../src/nameservers.ts";
 import { CloudStore } from "../src/store.ts";
@@ -183,4 +184,31 @@ test("A revision that cannot be read is left for the next run", async (t) => {
 	    (d.db.prepare(sql).get() as { n: number }).n;
 	assert.equal(count("SELECT count(*) AS n FROM ns_recorded"), 0);
 	assert.notEqual(await store.unrecordedNewest(), null, "offered again");
+});
+
+test("What the resolver and Radar send is bounded and checked", async () => {
+	/* Valid JSON, so that only its size can refuse it. */
+	const big = (n: number) => new Response(`"${"a".repeat(n - 2)}"`);
+	assert.equal(((await jsonMax(big(BODY_MAX))) as string).length,
+	    BODY_MAX - 2);
+	await assert.rejects(jsonMax(big(BODY_MAX + 1)), LookupError);
+	await assert.rejects(jsonMax(new Response("{", { status: 200 })),
+	    LookupError);
+	await assert.rejects(jsonMax(new Response("{}", { status: 500 })),
+	    LookupError);
+	assert.deepEqual(await jsonMax(new Response('{"a":1}')), { a: 1 });
+	const many = Array(RECORDS_MAX + 5).fill({ type: 1, data: "192.0.2.1" });
+	assert.equal(dohAnswer({ Status: 0, Answer: many }).records.length,
+	    RECORDS_MAX);
+	assert.deepEqual(dohAnswer(null), { status: 2, ad: false, records: [] });
+	assert.deepEqual(dohAnswer({ Status: 0, AD: true, Answer: [
+	    { type: 1, data: "x".repeat(513) }, { type: "1", data: "a" }, 7,
+	    { type: 1, data: "192.0.2.1" }] }),
+	    { status: 0, ad: true, records: [{ type: 1, data: "192.0.2.1" }] });
+	assert.deepEqual(radarMappings({ result: { prefix_origins: [
+	    { origin: 64496, prefix: "192.0.2.0/24" },
+	    { origin: 1.5, prefix: "192.0.2.0/24" },
+	    { origin: 64497, prefix: "not a prefix" }, null] } }),
+	    [{ prefix: "192.0.2.0/24", asn: 64496 }]);
+	assert.deepEqual(radarMappings("nonsense"), []);
 });
