@@ -44,23 +44,27 @@ text, for robots and agents. Each revision has a page, `/SERIAL`, its
 text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.
 The Atom feed `/feed` has every revision's summary, and `/tld/NAME/feed`
 one TLD's changes. `/coverage` shows which days the archive holds a
-revision for, from the earliest to today, and lists every gap;
-`/coverage.txt` is the same as text. The front page also charts how many
-TLDs the root has held, by IANA's types, and `/size` gives the numbers
-day by day; then DNSSEC: the share of TLDs with a DS, and how many have
-a DS of each algorithm and digest type, with the numbers at `/dnssec`
-(those charts start on the first day the root was signed or had a DS,
-and days with neither are gaps, not zeros); then the root's own keys, a
-bar for each DNSKEY at the apex through its life, with every key at
-`/keys`, starting likewise at the first signed root, with unsigned days
-as gaps. Each of those three is a table, newest first for the two by
-day, and the same table as text at `/size.txt`, `/dnssec.txt` and
-`/keys.txt`. Days the archive holds no revision for are left blank in
-every chart, not filled from the day before. The longest such gap, if it
-is a month or more and a tenth of the chart's span, from its first day
-to its last, is squeezed into a break in the time axis, so that the days
-held get the room. `/sources` lists where the revisions come from, with
-credit to those who kept them, how much of the root's history each
+revision for, from the earliest to today, each shaded by its least
+certain revision's confidence, and lists every gap; it names the sources
+being back-filled, those with a copy filed in the last hour, and, for
+the years before the first day whose ZONEMD checks, how many days no
+source holds and how many only one does, where another source would help
+most; `/coverage.txt` is the same as text. The front page also charts
+how many TLDs the root has held, by IANA's types, and `/size` gives the
+numbers day by day; then DNSSEC: the share of TLDs with a DS, and how
+many have a DS of each algorithm and digest type, with the numbers at
+`/dnssec` (those charts start on the first day the root was signed or
+had a DS, and days with neither are gaps, not zeros); then the root's
+own keys, a bar for each DNSKEY at the apex through its life, with every
+key at `/keys`, starting likewise at the first signed root, with
+unsigned days as gaps. Each of those three is a table, newest first for
+the two by day, and the same table as text at `/size.txt`, `/dnssec.txt`
+and `/keys.txt`. Days the archive holds no revision for are left blank
+in every chart, not filled from the day before. The longest such gap, if
+it is a month or more and a tenth of the chart's span, from its first
+day to its last, is squeezed into a break in the time axis, so that the
+days held get the room. `/sources` lists where the revisions come from,
+with credit to those who kept them, how much of the root's history each
 holds, and what its terms allow. A source's files can be downloaded only
 once its terms are known to allow it; our own fetches always can.
 

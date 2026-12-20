@@ -32,7 +32,7 @@ import { canonicalise } from "./canonical.ts";
 import { workersNet } from "./net.ts";
 import { derive } from "./derive.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
-import { coverage } from "./coverage.ts";
+import { coverage, FILLING_MS } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
 import { signPoints } from "./signing.ts";
 import { keyPoints } from "./keys.ts";
@@ -166,7 +166,9 @@ export default {
 			    revisionText(d) : revisionPage(d), { headers: h });
 		}
 		if (url.pathname === "/coverage" || url.pathname === "/coverage.txt") {
-			const c = coverage(await store.held(), Date.now());
+			const now = Date.now();
+			const c = coverage(await store.held(), now,
+			    await store.filling(now - FILLING_MS));
 			const text = url.pathname === "/coverage.txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");

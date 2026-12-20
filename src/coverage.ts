@@ -31,16 +31,48 @@ import { thousands } from "./summary.ts";
 
 export const DAY_MS = 86400000;
 
-/* Revisions held for one date, YYYYMMDD as a number. */
+/*
+ * Revisions held for one date, YYYYMMDD as a number: how many, how
+ * many sources hold each, the fewest of the day's, and the best and
+ * worst confidence among them, each at its best copy's.
+ */
 export interface Held {
 	date: number;
 	n: number;
+	sources?: number;
+	best?: number;
+	low?: number;
 }
+
+/* A source being back-filled now, and what its newest copies span. */
+export interface Filling {
+	source: string;
+	zones: number;		/* filed in the last hour */
+	first: number;		/* serials */
+	last: number;
+}
+
+/* How long a source counts as being back-filled after its last copy. */
+export const FILLING_MS = 3600000;
 
 export interface Run {
 	from: number;	/* days since 1970 */
 	to: number;	/* inclusive */
 	n: number;	/* revisions a day; 0 for a gap */
+	conf: number;	/* the day's lowest confidence; 0 for a gap */
+}
+
+/*
+ * One year before ZONEMD, by how many sources hold its days: where
+ * another source would add the most, since without ZONEMD confidence
+ * comes from copies that agree.
+ */
+export interface YearNeed {
+	year: number;
+	days: number;		/* in the year, within the era */
+	missing: number;	/* not held at all */
+	one: number;		/* held from one source only */
+	more: number;		/* from two or more */
 }
 
 export interface Coverage {
@@ -51,6 +83,9 @@ export interface Coverage {
 	runs: Run[];		/* oldest first, gaps included */
 	gaps: Run[];		/* oldest first */
 	undated: number;	/* revisions whose serial is not a date */
+	filling: Filling[];	/* sources being back-filled now */
+	zonemd: number | null;	/* the first day held whose ZONEMD checks */
+	need: YearNeed[];	/* the years before it, oldest first */
 }
 
 /*
@@ -74,34 +109,65 @@ export function isoDay(day: number): string {
 
 /*
  * The runs of days from the first held to today: held days with the
- * same number of revisions run together, and so do days not held.
+ * same number of revisions and the same lowest confidence run
+ * together, and so do days not held.
  */
-export function coverage(held: Held[], nowMs: number): Coverage {
+export function coverage(held: Held[], nowMs: number,
+    filling: Filling[] = []): Coverage {
 	const today = Math.floor(nowMs / DAY_MS);
-	const byDay = new Map<number, number>();
+	const byDay = new Map<number, { n: number; sources: number;
+	    best: number; low: number }>();
 	let undated = 0, revisions = 0;
 	for (const h of held) {
 		revisions += h.n;
 		const day = dayOf(h.date * 100);
-		if (day === null || day > today)
+		if (day === null || day > today) {
 			undated += h.n;
-		else
-			byDay.set(day, (byDay.get(day) ?? 0) + h.n);
+			continue;
+		}
+		const was = byDay.get(day);
+		const sources = h.sources ?? 1, best = h.best ?? 1,
+		    low = h.low ?? 1;
+		byDay.set(day, was === undefined ? { n: h.n, sources, best, low } :
+		    { n: was.n + h.n, sources: Math.min(was.sources, sources),
+		    best: Math.max(was.best, best), low: Math.min(was.low, low) });
 	}
 	const days = [...byDay.keys()].sort((a, b) => a - b);
 	const first = days.length > 0 ? days[0] : null;
 	const runs: Run[] = [];
 	if (first !== null)
 		for (let d = first; d <= today; d++) {
-			const n = byDay.get(d) ?? 0;
+			const h = byDay.get(d);
+			const n = h?.n ?? 0, conf = h?.low ?? 0;
 			const last = runs[runs.length - 1];
-			if (last !== undefined && last.n === n)
+			if (last !== undefined && last.n === n && last.conf === conf)
 				last.to = d;
 			else
-				runs.push({ from: d, to: d, n });
+				runs.push({ from: d, to: d, n, conf });
 		}
+	/* ZONEMD's era begins with the first day whose ZONEMD checks. */
+	const zonemd = days.find((d) => byDay.get(d)!.best >= 5) ?? null;
+	const need: YearNeed[] = [];
+	if (first !== null) {
+		const end = (zonemd ?? today + 1) - 1;
+		for (let d = first; d <= end; d++) {
+			const year = new Date(d * DAY_MS).getUTCFullYear();
+			let y = need[need.length - 1];
+			if (y === undefined || y.year !== year)
+				need.push(y = { year, days: 0, missing: 0, one: 0, more: 0 });
+			const h = byDay.get(d);
+			y.days++;
+			if (h === undefined)
+				y.missing++;
+			else if (h.sources < 2)
+				y.one++;
+			else
+				y.more++;
+		}
+	}
 	return { first, last: today, held: days.length, revisions, runs,
-	    gaps: runs.filter((r) => r.n === 0), undated };
+	    gaps: runs.filter((r) => r.n === 0), undated, filling, zonemd,
+	    need };
 }
 
 const plural = (n: number, one: string) =>
@@ -130,13 +196,54 @@ export function coverageText(c: Coverage): string {
 	    "whose serials are not dates up to today." : "");
 }
 
+/* The sources being back-filled now, in a sentence, or "". */
+export function fillingText(c: Coverage): string {
+	if (c.filling.length === 0)
+		return "";
+	return "Being back-filled now: " + c.filling.map((f) =>
+	    `${f.source}, ${plural(f.zones, "zone")} in the last hour, ` +
+	    (f.first === f.last ? `serial ${f.first}` :
+	    `serials ${f.first} to ${f.last}`)).join("; ") + ".";
+}
+
+/* The years before ZONEMD that another source would help most. */
+export const NEEDIEST = 5;
+
+/*
+ * Where another source would add the most, in a sentence: days not
+ * held first, since any copy beats none, then days only one source
+ * holds, which no second copy has yet agreed with.
+ */
+export function needText(c: Coverage): string {
+	if (c.need.length === 0)
+		return "";
+	const era = c.zonemd === null ? "Every day held so far is before " +
+	    "the first whose ZONEMD checks, so confidence comes from " +
+	    "sources that agree." : `Before ${isoDay(c.zonemd)}, the first ` +
+	    "day held whose ZONEMD checks, confidence comes from sources " +
+	    "that agree.";
+	const want = c.need.filter((y) => y.missing + y.one > 0)
+	    .sort((a, b) => b.missing - a.missing || b.one - a.one ||
+	    a.year - b.year).slice(0, NEEDIEST);
+	return want.length === 0 ? `${era} Every day before it is held ` +
+	    "from two or more sources." : `${era} Another source would help ` +
+	    "most in " + want.map((y) => `${y.year} (${plural(y.missing,
+	    "day")} not held, ${thousands(y.one)} from one source)`)
+	    .join(", ") + ".";
+}
+
 /* Layout: a label column, then one column a day; one row a year. */
 const LABEL = 44, COL = 2, ROW = 14, GAP = 6, TOP = 16;
 const MONTHS = "JFMAMJJASOND";
 
-/* The class a run is drawn with: a gap, or how many revisions a day. */
-function shade(n: number): string {
-	return n === 0 ? "gap" : n === 1 ? "h1" : n === 2 ? "h2" : "h3";
+/*
+ * The class a run is drawn with: a gap, or the day's lowest confidence,
+ * standing out more from the page the higher it is: 5 (ZONEMD and
+ * DNSSEC), 4 (DNSSEC only), anything less.
+ */
+function shade(r: Run): string {
+	return r.n === 0 ? "gap" : r.conf >= 5 ? "h3" : r.conf >= 4 ? "h2" :
+	    "h1";
 }
 
 /*
@@ -169,11 +276,11 @@ export function strip(c: Coverage): string {
 			const doy = from - Date.UTC(y, 0, 1) / DAY_MS;
 			const top = TOP + (y - y0) * (ROW + GAP);
 			const what = r.n === 0 ? "not held" :
-			    `${plural(r.n, "revision")} a day`;
+			    `${plural(r.n, "revision")} a day, confidence ${r.conf}`;
 			out.push(`<rect x="${LABEL + doy * COL}" y="${top}" ` +
 			    `width="${(end - from + 1) * COL}" height="${ROW}" ` +
-			    `class="${shade(r.n)}"><title>${runText({ from, to: end,
-			    n: r.n })}: ${what}</title></rect>`);
+			    `class="${shade(r)}"><title>${runText({ from, to: end,
+			    n: r.n, conf: r.conf })}: ${what}</title></rect>`);
 			from = end + 1;
 		}
 	}

@@ -26,8 +26,8 @@
  * at /llms.txt, for robots.
  */
 
-import { type Coverage, coverageText, isoDay, runText, strip, STRIP_STYLE }
-    from "./coverage.ts";
+import { type Coverage, coverageText, fillingText, isoDay, needText,
+    runText, strip, STRIP_STYLE, type YearNeed } from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
@@ -576,8 +576,32 @@ export const GAPS_LISTED = 1000;
 
 const KEY = `<p class="dim">Each row is a year, each column a day.
 Blue is a day held, and the more it stands out from the page, the more
-revisions that day (one, two, three or more); red is a day not held. Hover over a stretch for
-its dates.</p>`;
+confidence its least certain revision has: 5 (ZONEMD and DNSSEC), 4
+(DNSSEC only), or less; red is a day not held. Hover over a stretch for
+its dates, revisions a day and confidence.</p>`;
+
+const NEED_HEAD = ["Year", "Days", "Not held", "One source",
+    "Two or more"];
+
+function needRow(y: YearNeed): string[] {
+	return [String(y.year), thousands(y.days), thousands(y.missing),
+	    thousands(y.one), thousands(y.more)];
+}
+
+/* The section on where another source would help, as HTML. */
+function needHtml(c: Coverage): string {
+	if (c.need.length === 0)
+		return "";
+	return `<h2>Where another source would help</h2>
+<p>${esc(needText(c))}</p>
+<table>
+<tr>${NEED_HEAD.map((h, i) => `<th${i > 0 ? ' class="num"' : ""}>` +
+	    `${h}</th>`).join("")}</tr>
+${c.need.map((y) => `<tr>${needRow(y).map((v, i) =>
+	    `<td${i > 0 ? ' class="num"' : ""}>${v}</td>`).join("")}</tr>`)
+	    .join("\n")}
+</table>`;
+}
 
 export function coveragePage(c: Coverage, contact = CONTACT): string {
 	const gaps = c.gaps.slice(0, GAPS_LISTED);
@@ -598,8 +622,9 @@ ${REFRESH}
 zone for, by the date in each serial, from the earliest held to
 today.</p>
 <p>${esc(coverageText(c))}</p>
-${strip(c)}
+${c.filling.length > 0 ? `<p>${esc(fillingText(c))}</p>\n` : ""}${strip(c)}
 ${KEY}
+${needHtml(c)}
 <h2>Gaps</h2>
 ${gaps.length === 0 ? "<p>None.</p>" : `<ul>
 ${gaps.map((g) => `<li>${esc(runText(g))}</li>`).join("\n")}
@@ -820,7 +845,12 @@ export function coverageTextPage(c: Coverage): string {
 	return ["# Coverage of the rootchanges archive", "",
 	    "Which days the archive holds a revision of the root zone for, " +
 	    "by the date in each serial (YYYYMMDDNN), from the earliest held " +
-	    "to today.", "", coverageText(c), "", "## Gaps", "",
+	    "to today.", "", coverageText(c), "",
+	    ...(c.filling.length > 0 ? [fillingText(c), ""] : []),
+	    ...(c.need.length > 0 ? ["## Where another source would help", "",
+	    needText(c), "", mdRow(NEED_HEAD), mdRow(NEED_HEAD.map(() => "---")),
+	    ...c.need.map((y) => mdRow(needRow(y))), ""] : []),
+	    "## Gaps", "",
 	    ...(c.gaps.length === 0 ? ["None."] :
 	    c.gaps.map((g) => `- ${runText(g)}`)), ""].join("\n");
 }
