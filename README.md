@@ -78,12 +78,12 @@ it can: ZONEMD and DNSSEC where there is a ZONEMD, every signature
 where there is none, and nothing before the root was signed in July
 2010. A source's revisions are held, unseen, until it is allowed.
 `tools/import` reads two layouts so far: IANA's corpus, a file per
-serial, and the TLDR archives, dig's output for zone transfers from
-each root server, committed again every few hours, whose whole git
-history it reads, sending one copy of each serial's records from each
-server. Each copy records its source, the collection that holds it,
-and its data source, where its bytes came from: a root server, IANA,
-or unknown
+serial, and git histories of zone transfers, read version by version:
+TLDR's, dig's output from each root server, and saveroot's, one file
+from a server it does not name. One copy of each serial's records goes
+up from each server, or from saveroot as a whole. Each copy records
+its source, the collection that holds it, and its data source, where
+its bytes came from: a root server, IANA, or unknown
 ([decision 0008](docs/decisions/0008-collections-and-data-sources.md)).
 
 What comes next, in order: back-filling from older archives;

@@ -33,7 +33,7 @@ on:
       source:
         description: The source, a name in D1's sources
         type: choice
-        options: [root-zone-history, tldr, tldr-2]
+        options: [root-zone-history, tldr, tldr-2, saveroot]
       first:
         description: The first serial to take (YYYYMMDDNN)
         default: "0"
@@ -53,7 +53,8 @@ jobs:
       - uses: actions/checkout@v5
       # Without file contents: tools/import fetches only what the
       # range needs, in one go. root-zone-history is read at its newest
-      # commit alone; TLDR and TLDR-2 through their whole histories.
+      # commit alone; TLDR, TLDR-2 and saveroot through their whole
+      # histories.
       - name: Clone the source
         env:
           SOURCE: ${{ inputs.source }}
@@ -71,6 +72,11 @@ jobs:
 
             tldr-2)
               url=https://github.com/flotwig/TLDR-2.git
+              depth=
+              ;;
+
+            saveroot)
+              url=https://github.com/fanf2/saveroot.git
               depth=
               ;;
 
