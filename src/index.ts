@@ -32,6 +32,8 @@ import { canonicalKey, canonicalStep, servedContent } from "./canonical.ts";
 import { workersNet } from "./net.ts";
 import { deriveStep } from "./derive.ts";
 import { quiet, share } from "./work.ts";
+import { cymruStep, dnsStep, glueStep, httpLookup, radarStep } from
+    "./nameservers.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
 import { coverage, FILLING_MS } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
@@ -47,6 +49,8 @@ import { CloudStore, diffKey, gunzip, recordsFile, type Row } from "./store.ts";
 interface Env {
 	DB: D1Database;
 	ARCHIVE: R2Bucket;
+	/* A Cloudflare API token that may read Radar, or none (decision 0011). */
+	RADAR_TOKEN?: string;
 }
 
 const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
@@ -272,19 +276,23 @@ export default {
 	    ctx: ExecutionContext): Promise<void> {
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		/*
-		 * After the poll, the inbox, working out what changed and the
-		 * canonical forms take turns with the time the poll leaves,
-		 * until 45 seconds into the minute, so that a run is done
-		 * before the next begins and two never take the same zone or
-		 * revision. A queue that fails drops out of this run alone.
+		 * After the poll, the inbox, working out what changed, the
+		 * canonical forms and the name servers' lookups (decision
+		 * 0011) take turns with the time the poll leaves, until 45
+		 * seconds into the minute, so that a run is done before the
+		 * next begins and two never take the same zone or revision. A
+		 * queue that fails drops out of this run alone.
 		 */
 		const until = c.scheduledTime + RUN_MS;
 		ctx.waitUntil((async () => {
 			if (pollDue(c.scheduledTime))
 				await poll(workersNet, store, Date.now()).catch(() => {});
 			const at = Date.now();
+			const net = httpLookup(env.RADAR_TOKEN);
 			await share([inboxStep(store, at), deriveStep(store, at),
-			    canonicalStep(store, at)].map(quiet), until);
+			    canonicalStep(store, at), glueStep(store, at),
+			    dnsStep(store, net, at), cymruStep(store, net, at),
+			    radarStep(store, net, at)].map(quiet), until);
 		})());
 	},
 };

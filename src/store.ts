@@ -38,6 +38,7 @@ import { type Revision, type Store, confidenceOf } from "./poll.ts";
 import { type CanonicalStore, canonicalKey, type Uncanonical } from
     "./canonical.ts";
 import { type InboxStore } from "./inbox.ts";
+import { GLUE, DNS, type Mapping, type NsStore } from "./nameservers.ts";
 
 export const PROBLEMS_KEPT = 100;
 
@@ -157,7 +158,7 @@ export interface ChangeRow {
 const BATCH = 50;
 
 export class CloudStore implements Store, DeriveStore, CanonicalStore,
-    InboxStore {
+    InboxStore, NsStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
 	private now: () => number;
@@ -342,6 +343,91 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * rows in sources, a handful, so one list a collection stays well
 	 * inside a run's subrequests.
 	 */
+	/* Name servers and their addresses (decision 0011). */
+	async unrecordedNewest(): Promise<Kept | null> {
+		return this.db.prepare("SELECT serial, kind, object, fetched_at AS " +
+		    "fetchedAt, origin, checks FROM preferred WHERE serial = " +
+		    "(SELECT max(serial) FROM preferred) AND serial NOT IN " +
+		    "(SELECT serial FROM ns_recorded)").first<Kept>();
+	}
+
+	async recordGlue(serial: number, at: number, names: string[],
+	    glue: [string, string][]): Promise<void> {
+		const stmts = [
+			...names.map((n) => this.db.prepare("INSERT INTO ns_names " +
+			    "(name, first_serial, last_serial) VALUES (?1, ?2, ?2) " +
+			    "ON CONFLICT (name) DO UPDATE SET last_serial = " +
+			    "max(last_serial, excluded.last_serial)").bind(n, serial)),
+			...glue.map(([n, a]) => this.upsertAddress(n, a, GLUE,
+			    `revision ${serial}`, at)),
+			this.db.prepare("INSERT OR IGNORE INTO ns_recorded (serial, at) " +
+			    "VALUES (?1, ?2)").bind(serial, at),
+		];
+		for (let i = 0; i < stmts.length; i += BATCH)
+			await this.db.batch(stmts.slice(i, i + BATCH));
+	}
+
+	private upsertAddress(name: string, address: string, provenance: string,
+	    detail: string, at: number): D1PreparedStatement {
+		return this.db.prepare("INSERT INTO ns_addresses (name, address, " +
+		    "provenance, detail, first_seen, last_seen) VALUES (?1, ?2, ?3, " +
+		    "?4, ?5, ?5) ON CONFLICT (name, address, provenance) DO UPDATE " +
+		    "SET detail = excluded.detail, last_seen = " +
+		    "max(last_seen, excluded.last_seen)")
+		    .bind(name, address, provenance, detail, at);
+	}
+
+	async namesDue(before: number, limit: number): Promise<string[]> {
+		const { results } = await this.db.prepare("SELECT name FROM " +
+		    "ns_names WHERE last_serial = (SELECT max(serial) FROM " +
+		    "ns_recorded) AND (checked_at IS NULL OR checked_at < ?1) " +
+		    "ORDER BY checked_at IS NOT NULL, checked_at, name LIMIT ?2")
+		    .bind(before, limit).all<{ name: string }>();
+		return results.map((r) => r.name);
+	}
+
+	async recordDns(name: string, at: number, addresses: string[],
+	    detail: string): Promise<void> {
+		await this.db.batch([
+			this.db.prepare("UPDATE ns_names SET checked_at = ?2 WHERE " +
+			    "name = ?1").bind(name, at),
+			...addresses.map((a) => this.upsertAddress(name, a, DNS,
+			    detail, at)),
+		]);
+	}
+
+	/*
+	 * Addresses seen in the last two days, glue or DNS, that source has
+	 * not been asked about since before, the never asked first.
+	 */
+	async addressesDue(source: string, before: number, limit: number):
+	    Promise<string[]> {
+		const { results } = await this.db.prepare("SELECT a.address FROM " +
+		    "(SELECT DISTINCT address FROM ns_addresses WHERE last_seen >= " +
+		    "?3) a LEFT JOIN origin_checks c ON c.address = a.address AND " +
+		    "c.source = ?1 WHERE c.checked_at IS NULL OR c.checked_at < ?2 " +
+		    "ORDER BY c.checked_at IS NOT NULL, c.checked_at, a.address " +
+		    "LIMIT ?4").bind(source, before, before - 86_400_000, limit)
+		    .all<{ address: string }>();
+		return results.map((r) => r.address);
+	}
+
+	async recordOrigins(address: string, source: string, at: number,
+	    mappings: Mapping[]): Promise<void> {
+		await this.db.batch([
+			this.db.prepare("INSERT INTO origin_checks (address, source, " +
+			    "checked_at) VALUES (?1, ?2, ?3) ON CONFLICT (address, " +
+			    "source) DO UPDATE SET checked_at = excluded.checked_at")
+			    .bind(address, source, at),
+			...mappings.map((m) => this.db.prepare("INSERT INTO origin_asns " +
+			    "(address, source, prefix, asn, first_seen, last_seen) " +
+			    "VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT (address, " +
+			    "source, prefix, asn) DO UPDATE SET last_seen = " +
+			    "max(last_seen, excluded.last_seen)")
+			    .bind(address, source, m.prefix, m.asn, at)),
+		]);
+	}
+
 	async inbox(limit: number): Promise<string[]> {
 		const top = await this.bucket.list({ prefix: "inbox/",
 		    delimiter: "/" });

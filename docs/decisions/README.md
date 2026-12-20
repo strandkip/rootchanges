@@ -16,3 +16,4 @@ why.
 | [0008](0008-collections-and-data-sources.md) | A copy has a collection and a data source, and is kept once for each | Accepted |
 | [0009](0009-the-site-s-own-work-is-cc-by.md) | The site's own work is under CC BY 4.0 | Accepted |
 | [0010](0010-records-served-from-the-best-copy.md) | Each serial's records are served from the copy held with most confidence | Accepted |
+| [0011](0011-name-servers-and-their-origins.md) | The root's name servers, their addresses and their origin AS are recorded, with where each came from | Accepted |
