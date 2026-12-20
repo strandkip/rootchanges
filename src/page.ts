@@ -132,6 +132,19 @@ ${STRIP_STYLE}${CHART_STYLE}`;
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "jabley@strandkip.nl";
 const REPO = "https://github.com/strandkip/rootchanges";
+const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
+
+/*
+ * The terms for what the site makes of the root zone: its analysis and
+ * pictures, under CC BY 4.0, crediting Joe Abley with a link here; not
+ * the root zone or the archived files (Joe, 20 December 2026).
+ */
+const TERMS = "The analysis and pictures here are © Joe Abley, under " +
+    "the Creative Commons Attribution 4.0 licence (CC BY 4.0): anyone " +
+    "may share and adapt them, for any purpose, crediting Joe Abley " +
+    `with a link to ${SITE}/. The root zone ` +
+    "and the archived files are not covered. Where any part is not " +
+    "protected by copyright, no rights are claimed in it.";
 const ZONE_URL = "https://www.internic.net/domain/root.zone";
 
 const EF = "E and F are not expected to answer: their addresses are " +
@@ -299,7 +312,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "The root zone is published by IANA; this is not an IANA or " +
 	    `ICANN service. Source and design: ${REPO}. Problems or ` +
 	    `suggestions: ${REPO}/issues` +
-	    (contact === "" ? "." : `, or e-mail ${contact}.`), "");
+	    (contact === "" ? "." : `, or e-mail ${contact}.`), "",
+	    `${TERMS} The licence: ${CC_BY}`, "");
 	return l.join("\n");
 }
 
@@ -453,6 +467,8 @@ service. Source and design:
 suggestions: <a href="${REPO}/issues">an issue</a>${contact === "" ? "" :
 	    `, or e-mail <a href="mailto:${esc(contact)}">${esc(contact)}</a>`}.
 For robots, the same as text: <a href="${esc(text)}">${esc(text.slice(1))}</a>.</p>
+<p>${esc(TERMS).replace("(CC BY 4.0)", `(<a href="${CC_BY}" ` +
+	    `rel="license">CC BY 4.0</a>)`)}</p>
 </footer>`;
 }
 

@@ -136,6 +136,13 @@ model (Claude, by Anthropic), and it is not settled whether copyright
 applies to such code. Where it does, these are the terms, and where it
 does not, nothing restricts its use: the end of LICENCE says so.
 
+What the site makes of the root zone, its analysis and pictures, is
+under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
+anyone may share and adapt it, crediting Joe Abley with a link to
+https://rootchanges.strandkip.nl/. The root zone and the archived
+files are not covered, and where any part is not protected by
+copyright, no rights are claimed in it. Every page says so.
+
 `test/rfc8976` holds RFC 8976's example zones, which are IETF text
 under BCP 78, not under LICENCE. The root zone itself is IANA's,
 published for anyone to fetch.

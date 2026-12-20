@@ -109,6 +109,14 @@ test("An e-mail address appears only when there is one", () => {
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
 
+test("Every page says the analysis and pictures are under CC BY 4.0", () => {
+	for (const html of [page, coveragePage(coverage([], 0)),
+	    sourcesPage([])]) {
+		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.strandkip\.nl\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
+	}
+	assert.match(textPage(data, ""), /\n\nThe analysis and pictures here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
+});
+
 test("The servers are listed most recently asked first", () => {
 	const servers = SERVERS.map((server, i) => ({ server, h: i === 0 ?
 	    { lastOk: 2000, lastSerial: 2026121900 } : i === 5 ?
