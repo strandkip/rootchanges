@@ -79,10 +79,10 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	    "new.\t172800\tIN\tNS\tns1.example.")));
 	a.add(2026121902, "zone", enc(baseZone(2026121902)), false);
 	/* Out of time: nothing is begun. */
-	assert.equal(await derive(a, NOW, 10, Date.now() - 1), 0);
+	assert.equal(await derive(a, NOW, { until: Date.now() - 1 }), 0);
 	assert.equal(a.derived.size, 0);
 	/* Newest first, each against the one before it. */
-	assert.equal(await derive(a, NOW, 1), 1);
+	assert.equal(await derive(a, NOW, { limit: 1 }), 1);
 	assert.deepEqual([...a.derived.keys()], [2026121901]);
 	assert.equal(await derive(a, NOW), 1);
 	const first = a.derived.get(2026121900)!;
@@ -185,7 +185,7 @@ test("Working out stops when time runs out, partway", async () => {
 		return save(d);
 	};
 	try {
-		assert.equal(await derive(a, NOW, 10, until), 1);
+		assert.equal(await derive(a, NOW, { until }), 1);
 	} finally {
 		Date.now = now;
 	}

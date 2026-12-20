@@ -278,7 +278,7 @@ export default {
 		const until = c.scheduledTime + RUN_MS;
 		const steps: (() => Promise<unknown>)[] = [
 			() => fileInbox(store, Date.now(), { until }),
-			() => derive(store, Date.now(), undefined, until),
+			() => derive(store, Date.now(), { until }),
 			() => canonicalise(store, Date.now()),
 		];
 		if (pollDue(c.scheduledTime))

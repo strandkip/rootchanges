@@ -135,7 +135,8 @@ export async function deriveOne(store: DeriveStore, k: Kept):
  * ends before the next one starts.
  */
 export async function derive(store: DeriveStore, now: number,
-    limit = DERIVE_PER_RUN, until = Infinity): Promise<number> {
+    { limit = DERIVE_PER_RUN, until = Infinity }:
+    { limit?: number; until?: number } = {}): Promise<number> {
 	const todo = await store.pending(limit);
 	let done = 0;
 	for (const k of todo) {
