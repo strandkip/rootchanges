@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { revisionsFeed, tldFeed, xml } from "../src/feed.ts";
+import { revisionsFeed, shorten, SUMMARY_MAX, tldFeed, xml } from "../src/feed.ts";
 import { recordsHeader, revisionPage, revisionText, type RevisionData } from "../src/page.ts";
 import { type ChangeRow } from "../src/store.ts";
 
@@ -48,6 +48,23 @@ test("The feed has one entry per revision, escaped", () => {
 	assert.match(f, /<content type="text">Root zone 2026121901 &lt;&amp;&gt; \uFFFD changed\n<\/content>/);
 	assert.ok(!/[\u0000-\u0008]/.test(f));
 	assert.match(revisionsFeed([]), /<updated>1970-01-01T00:00:00Z<\/updated>/);
+});
+
+test("A long summary is cut at a line, saying where the rest is", () => {
+	const short = "Root zone 1:\n\n  com: x\n";
+	assert.equal(shorten(short, "L"), short);
+	const lines = Array.from({ length: 2000 }, (_, i) => `  tld${i}: changed`);
+	const long = `Root zone 2026121900:\n\n${lines.join("\n")}\n`;
+	const s = shorten(long, "https://x/2026121900");
+	assert.ok(s.length < SUMMARY_MAX + 100, `${s.length}`);
+	assert.ok(long.startsWith(s.slice(0, s.indexOf("\n  ... and"))));
+	const kept = s.split("\n").filter((l) => /^  tld/.test(l)).length;
+	assert.match(s, new RegExp(`\\n\\n  \\.\\.\\. and ` +
+	    `${(2000 - kept).toLocaleString("en-GB")} more lines: ` +
+	    "https://x/2026121900\\n$"));
+	assert.ok(kept > 100);
+	const f = revisionsFeed([{ ...row, summary: long }]);
+	assert.ok(f.length < SUMMARY_MAX + 2000, `${f.length}`);
 });
 
 test("A TLD's feed has its own lines", () => {

@@ -263,8 +263,9 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "Each revision's page says what changed in it: " +
 	    `${SITE}/SERIAL as HTML, ${SITE}/SERIAL.txt as text, and ` +
 	    `${SITE}/SERIAL.diff for every record added or removed. ` +
-	    `Atom feeds: ${SITE}/feed for every revision, and ` +
-	    `${SITE}/tld/NAME/feed for one TLD's changes. Where the ` +
+	    `Atom feeds: ${SITE}/feed for each new revision as it is ` +
+	    `fetched, and ${SITE}/tld/NAME/feed for one TLD's changes; ` +
+	    `revisions back-filled from archives are not in them. Where the ` +
 	    `revisions come from, and how much each source holds: ` +
 	    `${SITE}/sources.txt`, "",
 	    "## Newest revisions", ""];
