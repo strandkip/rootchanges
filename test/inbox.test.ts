@@ -246,3 +246,12 @@ test("The inbox takes from each collection in turn", async (t) => {
 		"inbox/tldr/x.json", "inbox/root-zone-history/b.json",
 		"inbox/root-zone-history/c.json"]);
 });
+
+test("The test bucket pages a delimited list as R2 does", async () => {
+	const b = new MemoryBucket();
+	for (const k of ["p/a/1", "p/a/2", "p/b", "p/c/1", "p/d"])
+		await b.put(k, "x");
+	const l = await b.list({ prefix: "p/", delimiter: "/", limit: 3 });
+	assert.deepEqual(l.delimitedPrefixes, ["p/a/", "p/c/"]);
+	assert.deepEqual(l.objects.map((o) => o.key), ["p/b"]);
+});

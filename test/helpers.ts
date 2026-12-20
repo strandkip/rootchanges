@@ -338,16 +338,22 @@ export class MemoryBucket {
 		if (o.delimiter === undefined)
 			return { objects: keys.slice(0, o.limit ?? 1000)
 			    .map((key) => ({ key })), delimitedPrefixes: [] };
-		const objects: { key: string }[] = [], prefixes = new Set<string>();
+		/* Objects and prefixes in one stream, in key order, as R2 pages. */
+		const objects: { key: string }[] = [], prefixes: string[] = [];
+		let n = 0;
 		for (const key of keys) {
 			const at = key.indexOf(o.delimiter, prefix.length);
-			if (at < 0)
+			const p = at < 0 ? null :
+			    key.slice(0, at + o.delimiter.length);
+			if (p !== null && p === prefixes[prefixes.length - 1])
+				continue;
+			if (n++ >= (o.limit ?? 1000))
+				break;
+			if (p === null)
 				objects.push({ key });
 			else
-				prefixes.add(key.slice(0, at + o.delimiter.length));
+				prefixes.push(p);
 		}
-		const limit = o.limit ?? 1000;
-		return { objects: objects.slice(0, limit),
-		    delimitedPrefixes: [...prefixes].slice(0, limit) };
+		return { objects, delimitedPrefixes: prefixes };
 	}
 }
