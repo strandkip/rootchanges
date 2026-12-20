@@ -147,8 +147,8 @@ export function timeFrame(first: number, last: number, height: number,
 /*
  * The time axis, under base: the first and last day, and each new year
  * between. Every 1 January gets a tick, so that it is plain where each
- * year begins; those labelled get a longer one, with the year just
- * after it, over the start of the year it names.
+ * year begins; those labelled get a longer one, with the label centred
+ * under it.
  */
 function axis(out: string[], x: (d: number) => number, first: number,
     last: number, base: number, brk: Break | null): void {
@@ -184,20 +184,22 @@ function axis(out: string[], x: (d: number) => number, first: number,
 	const labelled = new Set<number>();
 	for (const d of order) {
 		const label = ticks.get(d)!;
-		/* The last day's label ends where its step does. */
+		/*
+		 * Each label is centred on its tick, the ends' too, which
+		 * overhang the plot into the margins (Joe, 20 December 2026).
+		 * The last day's tick is where its step ends.
+		 */
 		const year = d !== first && d !== last;
-		const tx = d === last && d !== first ? x(end) : year ?
-		    +(x(d) + 2).toFixed(1) : x(d);
+		const tx = d === last && d !== first ? x(end) : x(d);
 		const w = label.length * 6;
-		const anchor = d === last && d !== first ? "end" : "start";
-		const from = anchor === "start" ? tx : tx - w;
+		const from = tx - w / 2;
 		if (placed.some(([a, b]) => from < b + 6 && from + w > a - 6))
 			continue;
 		placed.push([from, from + w]);
 		if (year)
 			labelled.add(d);
 		out.push(`<text x="${tx}" y="${base + 14}" class="tick" ` +
-		    `text-anchor="${anchor}">${label}</text>`);
+		    `text-anchor="middle">${label}</text>`);
 	}
 	/* The marks: each end, and each year's start, longer if labelled. */
 	const marks = [x(first), x(end), ...years.map((d) => x(d))];

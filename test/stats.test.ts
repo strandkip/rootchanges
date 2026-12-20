@@ -148,7 +148,7 @@ test("The chart stacks the kinds and names each at the right", () => {
 	assert.equal(sizeChart([]), "");
 	const one = sizeChart(sizePoints([row(2026121900, 248, 1125)]));
 	assert.equal((one.match(/<path (?!d="[^"]*" class="mark")/g) ?? []).length, 4);
-	assert.match(one, /<text x="44" y="[0-9.]+" class="tick" text-anchor="start">2026-12-19<\/text>/);
+	assert.match(one, /<text x="44" y="[0-9.]+" class="tick" text-anchor="middle">2026-12-19<\/text>/);
 	assert.match(one, /class="hit"><title>2026-12-19 \(2026121900\): 1,374 TLDs: 248 ccTLDs/);
 	const ys = [...one.matchAll(/class="name">[^<]*/g)].map((m) => m[0]);
 	assert.deepEqual(ys, ['class="name">248 ccTLDs',
@@ -184,7 +184,7 @@ test("The chart stacks the kinds and names each at the right", () => {
 	    .map((m) => [Number(m[1]), Number(m[2])]);
 	assert.deepEqual(hits, [[44, 300], [344, 300]]);
 	assert.match(two, /<path d="M44,158\.2L344,158\.2L344,158L644,158L/);
-	assert.match(two, /<text x="644" y="[0-9.]+" class="tick" text-anchor="end">2026-12-19<\/text>/);
+	assert.match(two, /<text x="644" y="[0-9.]+" class="tick" text-anchor="middle">2026-12-19<\/text>/);
 });
 
 test("Days with no revision show as gaps, not as the day before", () => {
@@ -348,7 +348,7 @@ test("A lone day just after the break keeps a pixel", () => {
 	    `day 1500 has ${after[0] - before[1]}px`);
 });
 
-test("Each year's start has a mark on the axis, its label just after", () => {
+test("Each year's start has a mark on the axis, its label centred on it", () => {
 	/* 2020 to the end of 2023: four years over 600 pixels. */
 	const rows = [];
 	for (let d = Date.UTC(2020, 0, 1); d <= Date.UTC(2023, 11, 31);
@@ -363,8 +363,8 @@ test("Each year's start has a mark on the axis, its label just after", () => {
 	assert.equal(at.length, 5, marks);
 	const y21 = at.find(([, v], i) => i >= 2 && v === 5)?.[0] ?? -1;
 	assert.ok(Math.abs(y21 - (44 + 600 * 366 / 1461)) < 0.1, marks);
-	assert.match(c, new RegExp(`<text x="${+(y21 + 2).toFixed(1)}" ` +
-	    `y="[0-9.]+" class="tick" text-anchor="start">2021</text>`));
+	assert.match(c, new RegExp(`<text x="${y21}" ` +
+	    `y="[0-9.]+" class="tick" text-anchor="middle">2021</text>`));
 });
 
 test("Years with no label get a shorter mark", () => {
@@ -380,9 +380,17 @@ test("Years with no label get a shorter mark", () => {
 	const short = (marks.match(/v3/g) ?? []).length;
 	assert.equal(long.length - 2 + short, 25, "one a year, and the ends");
 	assert.ok(short > 0, marks);
-	const labels = [...c.matchAll(/<text x="([0-9.]+)" y="[0-9.]+" class="tick" text-anchor="start">(20[0-9][0-9])<\/text>/g)]
-	    .map((m) => Number(m[1]) - 2);
+	const labels = [...c.matchAll(/<text x="([0-9.]+)" y="[0-9.]+" class="tick" text-anchor="middle">(20[0-9][0-9])<\/text>/g)]
+	    .map((m) => Number(m[1]));
 	assert.ok(labels.length > 1);
 	for (const x of labels)
 		assert.ok(long.some((l) => Math.abs(l - x) < 0.11), `${x} in ${long}`);
+});
+
+test("Both ends are labelled, however short the span", () => {
+	/* The ends are always the plot's width apart, so they never touch. */
+	const c = sizeChart(sizePoints([row(2026121800, 248),
+	    row(2026121900, 248)]));
+	assert.match(c, /<text x="44" y="[0-9.]+" class="tick" text-anchor="middle">2026-12-18<\/text>/);
+	assert.match(c, /<text x="644" y="[0-9.]+" class="tick" text-anchor="middle">2026-12-19<\/text>/);
 });
