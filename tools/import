@@ -59,6 +59,12 @@
 #                      a copy, never mix two.
 #                      Only commits within two days of the range are
 #                      read, which keeps a range quick.
+#   saveroot           github.com/fanf2/saveroot, whose one file, root,
+#                      is a zone transfer committed again whenever it
+#                      changed, read as TLDR's are. It does not say
+#                      which server it came from, so its data source is
+#                      unknown. Commit 0d0f47e of 5 September 2014 is
+#                      left out: its README calls that copy corrupt.
 
 set -eu
 
@@ -117,6 +123,7 @@ if [ "$first" -gt "$last" ]; then
   exit 2
 fi
 bucket=${BUCKET:-rootchanges}
+corrupt=
 
 case $source in
   root-zone-history)
@@ -127,11 +134,20 @@ case $source in
   tldr)
     url=github.com/mandatoryprogrammer/TLDR
     kind=history
+    files='archives/root/*.root-servers.net.zone'
     ;;
 
   tldr-2)
     url=github.com/flotwig/TLDR-2
     kind=history
+    files='archives/root/*.root-servers.net.zone'
+    ;;
+
+  saveroot)
+    url=github.com/fanf2/saveroot
+    kind=history
+    files=root
+    corrupt=0d0f47e3c052cbc09483318c8b1a337c861dbd7d
     ;;
 
   *)
@@ -199,8 +215,8 @@ if [ "$kind" = history ]; then
   # FIRST's day to two days after the end of LAST's. The log goes to a
   # file first, so that set -e sees git fail.
   git -C "$repo" log --format='C %H %ct' --raw --no-abbrev --no-renames \
-    -- 'archives/root/*.root-servers.net.zone' >"$stage/log"
-  awk -v first="$first" -v last="$last" "$DAYS"'
+    -- "$files" >"$stage/log"
+  awk -v first="$first" -v last="$last" -v corrupt="$corrupt" "$DAYS"'
     BEGIN {
       from = first + 0 > 0 ? (serialday(first) - 2) * 86400 : 0
       to = last + 0 < 9999999999 ? (serialday(last) + 3) * 86400 : 1e12
@@ -210,7 +226,7 @@ if [ "$kind" = history ]; then
       t = $3
       next
     }
-    /^:/ && $5 != "D" && t >= from && t < to {
+    /^:/ && $5 != "D" && t >= from && t < to && c != corrupt {
       print t, $4, $6, c
     }
   ' "$stage/log" | sort -k1,1n -k3,3 | awk '!seen[$2]++' >"$stage/versions"
@@ -268,9 +284,23 @@ if [ "$kind" = history ]; then
   n=0
   while read -r serial sum t blob path c copies
   do
-    server=${path##*/}
-    server=${server%.zone}
-    name=root.$serial.$sum.${server%%.*}
+    case $path in
+      *.root-servers.net.zone)
+        server=${path##*/}
+        server=${server%.zone}
+        name=root.$serial.$sum.${server%%.*}
+        source_text="AXFR from $server, in $url"
+        came="came from $server"
+        ;;
+
+      *)
+        server=unknown
+        name=root.$serial.$sum
+        source_text="AXFR, in $url"
+        came="came"
+        ;;
+
+    esac
     case $copies in
       1)
         times=once
@@ -283,8 +313,8 @@ if [ "$kind" = history ]; then
     esac
     git -C "$repo" cat-file blob "$blob" | gzip -9n >"$stage/$name.zone.gz"
     printf '{"source":"%s","fetchedAt":%s,"provenance":"%s","dataSource":"%s"}\n' \
-      "AXFR from $server, in $url" "${t}000" \
-      "$url commit $c, $path, dated by its commit; these records came from $server $times" \
+      "$source_text" "${t}000" \
+      "$url commit $c, $path, dated by its commit; these records $came $times" \
       "$server" >"$stage/$name.json"
     { one "$name" || echo "$name" >>"$stage/failed"; } &
     n=$((n + 1))

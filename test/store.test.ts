@@ -119,6 +119,9 @@ test("Revisions from a source not yet usable are held but never shown",
 		t.skip("node:sqlite needs Node.js 22.13 or later");
 		return;
 	}
+	/* saveroot stands for a source not yet usable. */
+	d.db.prepare("UPDATE sources SET usable = 0 WHERE name = 'saveroot'")
+	    .run();
 	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
 	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
 	    "provenance, object, quarantined, origin) VALUES (?, ?, 'zone', " +
@@ -228,6 +231,9 @@ test("A revision saved with an archive's origin is held, not shown",
 		t.skip("node:sqlite needs Node.js 22.13 or later");
 		return;
 	}
+	/* saveroot stands for a source not yet usable. */
+	d.db.prepare("UPDATE sources SET usable = 0 WHERE name = 'saveroot'")
+	    .run();
 	const put: string[] = [];
 	const store = new CloudStore(d.d1, {
 		put: async (_k: string, _b: unknown, o: any) => {

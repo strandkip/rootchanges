@@ -275,3 +275,73 @@ test("TLDR's history: one copy of each serial's records from each server",
 	    `2016071500 ${b}`, `2016071500 ${k}`]);
 	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
 });
+
+test("saveroot's history: one copy of each serial's records, from a server not named",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+		execFileSync("git", ["--version"], { stdio: "ignore" });
+	} catch {
+		t.skip("needs node:sqlite (Node.js 22.13 or later) and git");
+		return;
+	}
+	const top = mkdtempSync(join(tmpdir(), "import-test-"));
+	t.after(() => rmSync(top, { recursive: true, force: true }));
+	const repo = join(top, "repo");
+	mkdirSync(join(repo, "journal"), { recursive: true });
+	git(repo, "init", "-q");
+	const commit = (when: string, text: string, other = "root") => {
+		writeFileSync(join(repo, other), text);
+		git(repo, "add", ".");
+		execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c",
+		    "user.email=t@example.org", "commit", "-q", "-m", when],
+		    { stdio: "ignore", env: { ...process.env,
+		    GIT_COMMITTER_DATE: when, GIT_AUTHOR_DATE: when } });
+	};
+	/* As saveroot has it: dig's records, SOA first and last, no comments. */
+	const axfr = (zone: string, reverse = false) => {
+		const lines = zone.trim().split("\n");
+		const rest = reverse ? lines.slice(1).reverse() : lines.slice(1);
+		return [lines[0], ...rest, lines[0], ""].join("\n");
+	};
+	commit("2014-03-05T22:15:49Z", axfr(baseZone(2014030501)));
+	/* The same records again, reordered: counted, not filed again. */
+	commit("2014-03-06T13:16:08Z", axfr(baseZone(2014030501), true));
+	commit("2014-03-06T17:33:05Z", axfr(baseZone(2014030600)));
+	/* Not the root file. */
+	commit("2014-03-06T18:00:00Z", "not a zone", "journal/x");
+
+	const out = join(top, "out");
+	const r = spawnSync("sh", ["tools/import", "-o", out, "saveroot", repo],
+	    { encoding: "utf-8" });
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.stderr, "import: 2 zones from saveroot\n");
+	const dir = join(out, "inbox", "saveroot");
+	const names = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+	for (const f of names)
+		assert.match(f, /^root\.20140[0-9]{5}\.[0-9]+-[0-9]+\.json$/);
+	const first = JSON.parse(readFileSync(join(dir, names[0]), "utf-8"));
+	assert.deepEqual({ ...first, provenance: undefined }, {
+		source: "AXFR, in github.com/fanf2/saveroot",
+		fetchedAt: Date.UTC(2014, 2, 5, 22, 15, 49),
+		dataSource: "unknown", provenance: undefined });
+	assert.match(first.provenance, new RegExp("^github\\.com/fanf2/" +
+	    "saveroot commit [0-9a-f]{40}, root, dated by its commit; " +
+	    "these records came 2 times$"));
+
+	const bucket = new MemoryBucket();
+	for (const f of readdirSync(dir))
+		await bucket.put(`inbox/saveroot/${f}`,
+		    new Uint8Array(readFileSync(join(dir, f))));
+	const store = new CloudStore(d.d1, bucket as any);
+	assert.equal(await fileInbox(store, NOW), 2);
+	assert.deepEqual(d.db.prepare("SELECT serial, data_source AS ds FROM " +
+	    "revisions WHERE origin = 'saveroot' ORDER BY serial").all()
+	    .map((x: any) => `${x.serial} ${x.ds}`),
+	    ["2014030501 unknown", "2014030600 unknown"]);
+	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
+	assert.deepEqual({ ...d.db.prepare("SELECT usable, derived FROM sources " +
+	    "WHERE name = 'saveroot'").get() }, { usable: 1, derived: 0 },
+	    "shown, but nothing derived from it offered");
+});

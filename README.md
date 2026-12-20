@@ -81,7 +81,8 @@ where there is none, and nothing before the root was signed in July
 serial, and the TLDR archives, dig's output for zone transfers from
 each root server, committed again every few hours, whose whole git
 history it reads, sending one copy of each serial's records from each
-server. Each copy records its source, the collection that holds it,
+server; saveroot's single file of zone transfers is read the same way,
+from a server it does not name. Each copy records its source, the collection that holds it,
 and its data source, where its bytes came from: a root server, IANA,
 or unknown
 ([decision 0008](docs/decisions/0008-collections-and-data-sources.md)).

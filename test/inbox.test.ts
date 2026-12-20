@@ -64,6 +64,9 @@ test("Archived zones are filed, checked as well as they can be", async (t) => {
 	const s = await setup(t);
 	if (s === null)
 		return;
+	/* saveroot stands for a source not yet usable. */
+	s.d.db.prepare("UPDATE sources SET usable = 0 WHERE name = 'saveroot'")
+	    .run();
 	const signed = await fullySigned(2015010100, s.keys);
 	await s.add("saveroot", "a", signed, side(5));
 	/* The same records again, in another order: dropped. */
