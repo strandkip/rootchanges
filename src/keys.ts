@@ -21,10 +21,10 @@
 
 
 /*
- * The root's own keys through time: a bar for each apex DNSKEY, from
- * the revision it first appears in to the next revision held without
- * it, split where what it signs changes. KSKs and ZSKs each have their
- * own lanes, a key taking the first lane free when it appears.
+ * The root's own keys through time: each apex DNSKEY's runs, from the
+ * revision it first appears in to the next revision held without it,
+ * split where what it signs changes, for the table at /keys; and a
+ * chart of the KSKs alone, a row each.
  */
 
 import { algorithmName } from "./registry.ts";

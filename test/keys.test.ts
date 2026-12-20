@@ -182,6 +182,15 @@ test("The chart: a lane per KSK, a bar per run; no ZSKs", () => {
 	    row(2026090100 + i * 100, [key(1, true, "k")])),
 	    row(2026100100, [key(1, true, "k"), key(2, true)])]));
 	assert.match(late, /<text x="644" y="43" class="name" text-anchor="end">KSK 2<\/text>/);
+	/* At the edge: "KSK 2" wants 30 units. With 30 to spare it starts
+	 * at its bar; with 20, it ends at the plot's edge. */
+	const serial = (n: number) => +new Date(Date.UTC(2026, 7, 1 + n))
+	    .toISOString().slice(0, 10).replace(/-/g, "") * 100;
+	const edge = (left: number) => keyChart(keyPoints(Array.from(
+	    { length: 60 }, (_, i) => row(serial(i), i < 60 - left ?
+	    [key(1, true, "k")] : [key(1, true, "k"), key(2, true)]))));
+	assert.match(edge(3), /<text x="614" y="43" class="name">KSK 2<\/text>/);
+	assert.match(edge(2), /<text x="644" y="43" class="name" text-anchor="end">KSK 2<\/text>/);
 	/* Only ZSKs: nothing to draw. */
 	assert.equal(keyChart(keyPoints([row(2026101000, [key(1, false, "z")])])),
 	    "");
