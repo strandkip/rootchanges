@@ -27,10 +27,11 @@
  * archive's files are served from fetch().
  */
 
-import { fileInbox } from "./inbox.ts";
-import { canonicalise, canonicalKey, servedContent } from "./canonical.ts";
+import { inboxStep } from "./inbox.ts";
+import { canonicalKey, canonicalStep, servedContent } from "./canonical.ts";
 import { workersNet } from "./net.ts";
-import { derive } from "./derive.ts";
+import { deriveStep } from "./derive.ts";
+import { quiet, share } from "./work.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
 import { coverage, FILLING_MS } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
@@ -264,28 +265,27 @@ export default {
 
 	/*
 	 * Every minute: a poll every fifteenth, then the inbox, what changed
-	 * and the canonical forms, each step whether or not the one before
-	 * it worked. With nothing to do, a run costs a few queries.
+	 * and the canonical forms in turn, whether or not the poll worked.
+	 * With nothing to do, a run costs a few queries.
 	 */
 	async scheduled(c: ScheduledController, env: Env,
 	    ctx: ExecutionContext): Promise<void> {
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		/*
-		 * Filing and working out stop taking new work 45 seconds into
-		 * the minute, so that a run is done before the next begins and
-		 * two never take the same zone or revision.
+		 * After the poll, the inbox, working out what changed and the
+		 * canonical forms take turns until 45 seconds into the minute,
+		 * so that a run is done before the next begins and two never
+		 * take the same zone or revision. A queue that fails drops out
+		 * of this run alone.
 		 */
 		const until = c.scheduledTime + RUN_MS;
-		const steps: (() => Promise<unknown>)[] = [
-			() => fileInbox(store, Date.now(), { until }),
-			() => derive(store, Date.now(), { until }),
-			() => canonicalise(store, Date.now()),
-		];
-		if (pollDue(c.scheduledTime))
-			steps.unshift(() => poll(workersNet, store, Date.now()));
+		const now = Date.now();
 		ctx.waitUntil((async () => {
-			for (const step of steps)
-				await step().catch(() => {});
+			if (pollDue(c.scheduledTime))
+				await poll(workersNet, store, now).catch(() => {});
+			const at = Date.now();
+			await share([inboxStep(store, at), deriveStep(store, at),
+			    canonicalStep(store, at)].map(quiet), until);
 		})());
 	},
 };

@@ -38,6 +38,8 @@ reference: never work in it). Get the DNS exactly right.
   the dates in the serials, and the strip that draws them.
   `src/canonical.ts`: each revision's records in canonical form,
   and its content digest, after each poll (decision 0006).
+  `src/work.ts`: how a scheduled run shares its time among the
+  inbox, working out and canonical forms.
   `src/stats.ts`: the numbers behind the pictures, one row per
   revision in D1's `stats`, worked out with the changes.
   `src/chart.ts`: what the charts share (frame, axis, names,
@@ -127,12 +129,16 @@ reference: never work in it). Get the DNS exactly right.
   bounded, compression pointers must point backwards, and the parsers
   throw only `WireError` and `ZoneError`; `test/fuzz.test.ts` holds them
   to it.
-- Each scheduled run files from the inbox and works out revisions only
-  until 45 seconds after its scheduled minute (`RUN_MS` in
+- After its poll, each scheduled run shares its time among the inbox,
+  working out what changed and canonical forms, one item from each in
+  turn (`src/work.ts`), with no fixed share: a long queue gets the time
+  an empty one leaves (Joe, 20 December 2026). None begins an item
+  after 45 seconds past its scheduled minute (`RUN_MS` in
   `src/index.ts`), so that it is done before the next run begins: two
   runs at once took the same inbox zone (20 December 2026). A run that
-  starts more than 45 seconds late does neither, and the next one
-  does.
+  starts more than 45 seconds late does none, and the next one does.
+  Each queue takes one batch of up to 50 a run, so that an item that
+  fails and stays is tried once a run, not over and over.
 - The tests run under plain Node.js with type stripping: erasable
   TypeScript only (no enums, namespaces or parameter properties), and
   imports name the `.ts` file.
