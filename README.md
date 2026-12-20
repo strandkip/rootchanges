@@ -77,7 +77,11 @@ where there is none, and nothing before the root was signed in July
 `tools/import` reads two layouts so far: IANA's corpus, a file per
 serial, and the TLDR archives, dig's output for zone transfers from
 each root server, committed again every few hours, whose whole git
-history it reads, sending one copy of each serial's records.
+history it reads, sending one copy of each serial's records from each
+server. Each copy records its source, the collection that holds it,
+and its data source, where its bytes came from: a root server, IANA,
+or unknown
+([decision 0008](docs/decisions/0008-collections-and-data-sources.md)).
 
 What comes next, in order: back-filling from older archives;
 webhooks; an MCP interface. The design and its reasons are in

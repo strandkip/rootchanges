@@ -26,12 +26,15 @@
  *
  *	{ "source": "AXFR from k.root-servers.net, in owner/repo",
  *	  "fetchedAt": 1468368000000,
- *	  "provenance": "owner/repo commit 0123abc, path (2016-07-13)" }
+ *	  "provenance": "owner/repo commit 0123abc, path (2016-07-13)",
+ *	  "dataSource": "k.root-servers.net" }
  *
  * fetchedAt is when it was fetched, as best the archive says, in
- * milliseconds. Each is checked as an archived zone, with no clock, and
- * filed under ORIGIN, which must name a row in sources; a copy whose
- * records match one already filed from the same origin is dropped.
+ * milliseconds. dataSource, which may be left out, is where the bytes
+ * came from (decision 0008). Each is checked as an archived zone, with
+ * no clock, and filed under ORIGIN, which must name a row in sources;
+ * a copy whose records match one already filed from the same origin
+ * and data source is dropped.
  * What the inbox held is removed once filed or refused: the archive it
  * came from still has it.
  */
@@ -55,6 +58,21 @@ export interface Sidecar {
 	source: string;
 	fetchedAt: number;
 	provenance: string;
+	dataSource?: string;
+}
+
+/*
+ * The first serial of the day IANA's Root Zone Management system went
+ * live, 21 July 2011. From then on, IANA's corpus holds IANA's own
+ * copies; before, what others gave it (Joe, 20 December 2026).
+ */
+export const RZM_FIRST = 2011072100;
+
+/* Where a copy came from, when its sidecar does not say. */
+export function defaultDataSource(origin: string, serial: number): string {
+	if (origin === "root-zone-history" && serial >= RZM_FIRST)
+		return "IANA";
+	return "unknown";
 }
 
 export interface InboxStore {
@@ -65,9 +83,9 @@ export interface InboxStore {
 	inboxRemove(keys: string[]): Promise<void>;
 	/* Is this the name of a row in sources? */
 	isSource(origin: string): Promise<boolean>;
-	/* Has origin a copy of serial with these records already? */
-	hasContent(origin: string, serial: number, content: string):
-	    Promise<boolean>;
+	/* Has origin a copy of serial with these records from dataSource? */
+	hasContent(origin: string, dataSource: string, serial: number,
+	    content: string): Promise<boolean>;
 	save(rev: Revision, body: Uint8Array): Promise<void>;
 	quarantine(rev: Revision, body: Uint8Array): Promise<void>;
 	putCanonical(content: string, text: Uint8Array): Promise<void>;
@@ -91,16 +109,24 @@ export function parseSidecar(b: Uint8Array): Sidecar {
 		throw new ZoneError("the sidecar is not JSON");
 	}
 	const o = j as Record<string, unknown>;
+	const keys = typeof j === "object" && j !== null ?
+	    Object.keys(o).sort().join() : "";
 	if (typeof j !== "object" || j === null || Array.isArray(j) ||
-	    Object.keys(o).sort().join() !== "fetchedAt,provenance,source" ||
+	    (keys !== "fetchedAt,provenance,source" &&
+	    keys !== "dataSource,fetchedAt,provenance,source") ||
+	    (o.dataSource !== undefined && (typeof o.dataSource !== "string" ||
+	    !/^[A-Za-z0-9][A-Za-z0-9.-]{0,252}$/.test(o.dataSource))) ||
 	    typeof o.source !== "string" || typeof o.provenance !== "string" ||
 	    o.source.length === 0 || o.source.length > 200 ||
 	    o.provenance.length === 0 || o.provenance.length > 1000 ||
 	    !Number.isSafeInteger(o.fetchedAt) || (o.fetchedAt as number) < 0)
-		throw new ZoneError("the sidecar should hold source, fetchedAt " +
-		    "and provenance, and nothing else");
-	return { source: o.source, fetchedAt: o.fetchedAt as number,
-	    provenance: o.provenance };
+		throw new ZoneError("the sidecar should hold source, fetchedAt, " +
+		    "provenance and perhaps dataSource, and nothing else");
+	const side: Sidecar = { source: o.source, fetchedAt: o.fetchedAt as
+	    number, provenance: o.provenance };
+	if (typeof o.dataSource === "string")
+		side.dataSource = o.dataSource;
+	return side;
 }
 
 /* ORIGIN and NAME from inbox/ORIGIN/NAME.json, or null. */
@@ -144,7 +170,9 @@ export async function fileOne(store: InboxStore, key: string,
 		return "it has no SOA";
 	const text = new TextEncoder().encode(canonicalText(rrs));
 	const content = await sha256(text);
-	if (await store.hasContent(n.origin, serial, content))
+	const dataSource = side.dataSource ?? defaultDataSource(n.origin,
+	    serial);
+	if (await store.hasContent(n.origin, dataSource, serial, content))
 		return "filed";
 	const c = await checkZone(rrs, null, anchors);
 	const rev: Revision = {
@@ -152,7 +180,7 @@ export async function fileOne(store: InboxStore, key: string,
 		source: side.source, fetchedAt: side.fetchedAt, size: body.length,
 		verified: c.verified, checks: c.checks, detail: c.detail,
 		zonemd: c.zonemd, anchor: c.anchor, provenance: side.provenance,
-		origin: n.origin,
+		origin: n.origin, dataSource,
 	};
 	/*
 	 * Before the root was signed, in July 2010, nothing can be checked;

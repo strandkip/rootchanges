@@ -231,7 +231,7 @@ test("A revision saved with an archive's origin is held, not shown",
 	const rev = (serial: number, origin: string) => ({
 		serial, sha256: String(serial), kind: "zone" as const, source: "s",
 		fetchedAt: 1, size: 1, verified: true, checks: 2, detail: "", zonemd: null,
-		anchor: null, provenance: "p", origin,
+		anchor: null, provenance: "p", origin, dataSource: `${origin}.example`,
 	});
 	await store.save(rev(2015010100, "saveroot"), new Uint8Array(1));
 	await store.save(rev(2026121900, "rootchanges"), new Uint8Array(1));
@@ -244,6 +244,9 @@ test("A revision saved with an archive's origin is held, not shown",
 	    ["saveroot", "rootchanges"]);
 	assert.equal((await store.revisions(10))[0].confidence, 5,
 	    "ZONEMD and DNSSEC checked");
+	assert.deepEqual(d.db.prepare("SELECT data_source FROM revisions " +
+	    "ORDER BY serial").all().map((r: any) => r.data_source),
+	    ["saveroot.example", "rootchanges.example"]);
 	assert.deepEqual(d.db.prepare("SELECT DISTINCT filed_at FROM " +
 	    "revisions").all().map((r: any) => r.filed_at), [1234567],
 	    "each copy says when it was filed");
@@ -430,4 +433,36 @@ test("held counts sources and confidence; filling finds recent back-fill",
 	assert.deepEqual((await store.filling(now - H)).map((f) => ({ ...f })),
 	    [{ source: "root-zone-history", zones: 2, first: 2005010100,
 	    last: 2005010101 }]);
+});
+
+test("Data sources are filled in for copies filed before they were kept",
+    async (t) => {
+	let d;
+	try {
+		d = await database(11);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, provenance, " +
+	    "object, quarantined, origin, checks, confidence) VALUES (?, ?, " +
+	    "'zone', ?, 0, 1, 0, '', 'p', 'o', 0, ?, 0, 1)");
+	add.run(2026121900, "a", "https://www.internic.net/domain/root.zone",
+	    "rootchanges");
+	add.run(2026121900, "b", "AXFR from k.root-servers.net (193.0.14.129)",
+	    "rootchanges");
+	add.run(2026121901, "c", "AXFR from lax.xfr.dns.icann.org " +
+	    "(2620:0:2d0:202::132)", "rootchanges");
+	add.run(2011072023, "d", "a file", "root-zone-history");
+	add.run(2011072100, "e", "a file", "root-zone-history");
+	add.run(2016071400, "f", "AXFR from b.root-servers.net, in x", "tldr");
+	d.migrate(11);
+	assert.deepEqual(d.db.prepare("SELECT sha256, data_source FROM " +
+	    "revisions ORDER BY sha256").all().map((r: any) =>
+	    `${r.sha256} ${r.data_source}`), ["a www.internic.net",
+	    "b k.root-servers.net", "c lax.xfr.dns.icann.org", "d unknown",
+	    "e IANA", "f unknown"]);
+	assert.equal(d.db.prepare("SELECT count(*) AS n FROM shown").get().n, 6,
+	    "the views still work");
 });

@@ -48,14 +48,15 @@
 #                      output for a zone transfer from each root
 #                      server, committed again every few hours. Every
 #                      version of each file in the history is read,
-#                      but only one copy of each serial's records goes
-#                      up, the earliest, dated by its commit, with the
-#                      servers that gave the same records named in its
-#                      provenance (one copy per content per source,
-#                      decision 0007). Records are compared by a CRC
-#                      and length of their sorted lines, without dig's
-#                      comments; the Worker compares exactly, so a
-#                      collision can only drop a copy, never mix two.
+#                      and one copy of each serial's records goes up
+#                      from each server that gave them, the earliest,
+#                      dated by its commit, with that server as its
+#                      data source and its copies counted in its
+#                      provenance (decision 0008). Records are
+#                      compared by a CRC and length of their sorted
+#                      lines, without dig's comments; the Worker
+#                      compares exactly, so a collision can only drop
+#                      a copy, never mix two.
 #                      Only commits within two days of the range are
 #                      read, which keeps a range quick.
 
@@ -227,41 +228,45 @@ if [ "$kind" = history ]; then
     echo "$serial $sum $t $blob $path $c" >>"$stage/keyed"
   done <"$stage/versions"
 
-  # One line a content: the earliest copy, and every server that gave
-  # the same records, with how many copies.
+  # One line a content from each server, since each server is a data
+  # source of its own (decision 0008): its earliest copy, and how many
+  # copies it gave.
   awk '
     {
-      k = $1 " " $2
-      server = $5
-      sub(/^.*\//, "", server)
-      sub(/\.zone$/, "", server)
+      k = $1 " " $2 " " $5
       if (!(k in first)) {
         first[k] = $0
         order[++n] = k
       }
       copies[k]++
-      if (!((k, server) in had)) {
-        had[k, server] = 1
-        servers[k] = servers[k] == "" ? server : servers[k] ", " server
-      }
     }
     END {
       for (i = 1; i <= n; i++)
-        print first[order[i]], copies[order[i]], servers[order[i]]
+        print first[order[i]], copies[order[i]]
     }
   ' "$stage/keyed" >"$stage/list"
 
   n=0
-  while read -r serial sum t blob path c copies servers
+  while read -r serial sum t blob path c copies
   do
-    name=root.$serial.${sum%-*}
     server=${path##*/}
     server=${server%.zone}
+    name=root.$serial.${sum%-*}.${server%%.*}
+    case $copies in
+      1)
+        times=once
+        ;;
+
+      *)
+        times="$copies times"
+        ;;
+
+    esac
     git -C "$repo" cat-file blob "$blob" | gzip -9n >"$stage/$name.zone.gz"
-    printf '{"source":"%s","fetchedAt":%s,"provenance":"%s"}\n' \
+    printf '{"source":"%s","fetchedAt":%s,"provenance":"%s","dataSource":"%s"}\n' \
       "AXFR from $server, in $url" "${t}000" \
-      "$url commit $c, $path, dated by its commit; the same records from $servers, in $copies copies" \
-      >"$stage/$name.json"
+      "$url commit $c, $path, dated by its commit; these records came from $server $times" \
+      "$server" >"$stage/$name.json"
     { one "$name" || echo "$name" >>"$stage/failed"; } &
     n=$((n + 1))
     if [ $((n % jobs)) -eq 0 ]; then

@@ -206,18 +206,20 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 				detail: rev.detail,
 				zonemd: rev.zonemd ?? "", anchor: String(rev.anchor ?? ""),
 				provenance: rev.provenance, origin: rev.origin,
+				dataSource: rev.dataSource,
 			},
 		});
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
 		    "anchor, provenance, object, quarantined, origin, checks, " +
-		    "confidence, filed_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, " +
-		    "?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)")
+		    "confidence, filed_at, data_source) VALUES (?1, ?2, ?3, ?4, " +
+		    "?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, " +
+		    "?18)")
 		    .bind(rev.serial, rev.sha256, rev.kind, rev.source,
 		    rev.fetchedAt, rev.size, rev.verified ? 1 : 0, rev.detail,
 		    rev.zonemd, rev.anchor, rev.provenance, key,
 		    quarantined ? 1 : 0, rev.origin, rev.checks,
-		    confidenceOf(rev.checks), this.now()).run();
+		    confidenceOf(rev.checks), this.now(), rev.dataSource).run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {
@@ -340,11 +342,12 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    "name = ?1").bind(origin).first() !== null;
 	}
 
-	async hasContent(origin: string, serial: number, content: string):
-	    Promise<boolean> {
+	async hasContent(origin: string, dataSource: string, serial: number,
+	    content: string): Promise<boolean> {
 		return await this.db.prepare("SELECT 1 AS x FROM revisions WHERE " +
-		    "origin = ?1 AND serial = ?2 AND content = ?3")
-		    .bind(origin, serial, content).first() !== null;
+		    "origin = ?1 AND data_source = ?2 AND serial = ?3 AND " +
+		    "content = ?4").bind(origin, dataSource, serial, content)
+		    .first() !== null;
 	}
 
 	async rederiveAfter(serial: number): Promise<void> {

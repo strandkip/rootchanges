@@ -23,7 +23,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { fileInbox, inboxName, parseSidecar } from "../src/inbox.ts";
+import { defaultDataSource, fileInbox, inboxName, parseSidecar } from
+    "../src/inbox.ts";
 import { pollDue } from "../src/poll.ts";
 import { ZoneError } from "../src/name.ts";
 import { CloudStore, gzip } from "../src/store.ts";
@@ -101,6 +102,27 @@ test("Archived zones are filed, checked as well as they can be", async (t) => {
 	assert.equal(await s.store.latest(), 2015010100);
 });
 
+test("Copies with the same records are kept once for each data source",
+    async (t) => {
+	const s = await setup(t);
+	if (s === null)
+		return;
+	const z = baseZone(2009010100);
+	const from = (ds: string, n: number) => JSON.stringify({ source: "s",
+	    fetchedAt: n, provenance: "p", dataSource: ds });
+	await s.add("tldr", "a", z, from("b.root-servers.net", 1));
+	await s.add("tldr", "b", z, from("k.root-servers.net", 2));
+	await s.add("tldr", "c", z.split("\n").reverse().join("\n"),
+	    from("k.root-servers.net", 3));
+	await s.add("tldr", "d", z + "; a comment\n", side(4));
+	await s.add("tldr", "e", z + "; another\n", side(5));
+	assert.equal(await fileInbox(s.store, NOW, 10, s.keys.anchors), 5);
+	assert.deepEqual(s.d.db.prepare("SELECT data_source AS ds FROM " +
+	    "revisions ORDER BY ds").all().map((r: any) => r.ds),
+	    ["b.root-servers.net", "k.root-servers.net", "unknown"]);
+	assert.deepEqual(s.problems(), []);
+});
+
 test("What the inbox cannot file is refused and removed", async (t) => {
 	const s = await setup(t);
 	if (s === null)
@@ -163,9 +185,23 @@ test("Sidecars and inbox names are held to their form", () => {
 	for (const bad of ["[]", "null", "{", side(-1),
 	    JSON.stringify({ source: "", fetchedAt: 0, provenance: "p" }),
 	    JSON.stringify({ source: "s", fetchedAt: 0.5, provenance: "p" }),
-	    JSON.stringify({ source: "s", fetchedAt: 0, provenance: "p", x: 1 })])
+	    JSON.stringify({ source: "s", fetchedAt: 0, provenance: "p", x: 1 }),
+	    JSON.stringify({ source: "s", fetchedAt: 0, provenance: "p",
+	    dataSource: "" }),
+	    JSON.stringify({ source: "s", fetchedAt: 0, provenance: "p",
+	    dataSource: "a b" }),
+	    JSON.stringify({ source: "s", fetchedAt: 0, provenance: "p",
+	    dataSource: 1 })])
 		assert.throws(() => parseSidecar(enc(bad)), ZoneError, bad);
 	assert.throws(() => parseSidecar(Uint8Array.of(0xff)), ZoneError);
+	assert.deepEqual(parseSidecar(enc(JSON.stringify({ source: "s",
+	    fetchedAt: 1, provenance: "p", dataSource: "k.root-servers.net" }))),
+	    { source: "s", fetchedAt: 1, provenance: "p",
+	    dataSource: "k.root-servers.net" });
+	assert.deepEqual([[2011072023, "root-zone-history"], [2011072100,
+	    "root-zone-history"], [2015010100, "saveroot"]].map(([n, o]) =>
+	    defaultDataSource(o as string, n as number)),
+	    ["unknown", "IANA", "unknown"], "IANA's own from RZM's first day");
 	assert.deepEqual(inboxName("inbox/saveroot/root.2015010100.json"),
 	    { origin: "saveroot", name: "root.2015010100" });
 	for (const bad of ["inbox/Saveroot/a.json", "inbox/a/b/c.json",

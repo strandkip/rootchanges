@@ -67,6 +67,7 @@ export interface Revision {
 	anchor: number | null;	/* the trust anchor's key tag */
 	provenance: string;	/* "fetched", or where an archive came from */
 	origin: string;		/* its source, a name in D1's sources */
+	dataSource: string;	/* where the bytes came from (decision 0008) */
 }
 
 export interface Store {
@@ -219,8 +220,8 @@ export async function poll(net: Net, store: Store, now: number,
 		else if (serialCompare(serial, newest) < 0)
 			notes.push(`the zone file is still ${serial}`);
 		else {
-			const rev = await revision(rrs, body, "zone", ZONE_URL, now,
-			    anchors);
+			const rev = await revision(rrs, body, "zone", ZONE_URL,
+			    new URL(ZONE_URL).hostname, now, anchors);
 			if (rev.verified) {
 				await store.save(rev, body);
 				result.outcome = "filed";
@@ -275,7 +276,7 @@ export async function poll(net: Net, store: Store, now: number,
 		}
 		await store.noteServer(server.address, true, now, null, null);
 		const rev = await revision(got.rrs, got.wire, "axfr",
-		    `AXFR from ${where}`, now, anchors);
+		    `AXFR from ${where}`, server.name, now, anchors);
 		if (rev.serial !== newest) {
 			notes.push(`AXFR from ${where} gave ${rev.serial}`);
 			continue;
@@ -298,7 +299,8 @@ export async function poll(net: Net, store: Store, now: number,
 }
 
 async function revision(rrs: RR[], body: Uint8Array, kind: "zone" | "axfr",
-    source: string, now: number, anchors: TrustAnchor[]): Promise<Revision> {
+    source: string, dataSource: string, now: number,
+    anchors: TrustAnchor[]): Promise<Revision> {
 	const c = await checkZone(rrs, now, anchors);
 	return {
 		serial: c.serial ?? 0, sha256: await sha256(body), kind, source,
@@ -306,6 +308,6 @@ async function revision(rrs: RR[], body: Uint8Array, kind: "zone" | "axfr",
 		checks: c.checks,
 		detail: c.detail, zonemd: c.zonemd, anchor: c.anchor,
 		provenance: "fetched",
-		origin: "rootchanges",
+		origin: "rootchanges", dataSource,
 	};
 }

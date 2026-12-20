@@ -99,6 +99,8 @@ test("The newest serial any server gives wins; AXFR from one that has it",
 		assert.equal(r.filed!.serial, S2);
 		assert.match(r.filed!.source, new RegExp(asked[1].address
 		    .replace(/\./g, "\\.")));
+		assert.equal(r.filed!.dataSource, asked[1].name,
+		    "the server it came from");
 		assert.match(r.notes.join(), /still 2026121900/);
 		const axfrs = net.asked.filter((a) => a.startsWith("axfr"));
 		assert.deepEqual(axfrs, [`axfr ${asked[1].address}`],

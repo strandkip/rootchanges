@@ -173,7 +173,7 @@ function dig(server: string, zone: string, reverse = false): string {
 	    soa, ...rest, soa, ""].join("\n");
 }
 
-test("TLDR's history: one copy of each serial's records, servers named",
+test("TLDR's history: one copy of each serial's records from each server",
     async (t) => {
 	let d;
 	try {
@@ -208,7 +208,7 @@ test("TLDR's history: one copy of each serial's records, servers named",
 	commit("2016-07-14T13:00:00Z", [[b, dig(b, baseZone(2016071401,
 	    "extra.\t172800\tIN\tNS\tns1.example."))],
 	    [k, dig(k, baseZone(2016071401))]]);
-	/* k first, b later: the earlier commit wins, whatever the names. */
+	/* k first, b later: a copy from each. */
 	commit("2016-07-15T05:00:00Z", [[k, dig(k, baseZone(2016071500))]]);
 	commit("2016-07-15T06:00:00Z", [[b, dig(b, baseZone(2016071500))]]);
 	/* Out of the range asked for. */
@@ -221,36 +221,46 @@ test("TLDR's history: one copy of each serial's records, servers named",
 	const r = spawnSync("sh", ["tools/import", "-o", out, "tldr", repo,
 	    "2016071400", "2016071999"], { encoding: "utf-8" });
 	assert.equal(r.status, 0, r.stderr);
-	assert.equal(r.stderr, "import: 4 zones from tldr\n");
+	assert.equal(r.stderr, "import: 6 zones from tldr\n");
 	const dir = join(out, "inbox", "tldr");
 	const names = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
-	assert.equal(names.length, 4);
-	const sides = names.map((f) => JSON.parse(readFileSync(join(dir, f),
-	    "utf-8")));
-	assert.match(names[0], /^root\.2016071400\.[0-9]+\.json$/);
-	assert.equal(sides[0].fetchedAt, Date.UTC(2016, 6, 14, 1),
-	    "the earliest copy, dated by its commit");
-	assert.equal(sides[0].source, `AXFR from ${b}, in github.com/mandatoryprogrammer/TLDR`);
-	assert.match(sides[0].provenance, new RegExp("^github\\.com/" +
+	assert.equal(names.length, 6);
+	const side = new Map(names.map((f) => {
+		const [, serial, , letter] = f.split(".");
+		return [`${serial} ${letter}`, JSON.parse(readFileSync(join(dir, f),
+		    "utf-8"))];
+	}));
+	assert.deepEqual([...side.keys()].sort(), ["2016071400 b",
+	    "2016071400 k", "2016071401 b", "2016071401 k", "2016071500 b",
+	    "2016071500 k"], "a copy from each server, whatever the others had");
+	for (const f of names)
+		assert.match(f, /^root\.20160[0-9]{5}\.[0-9]+\.[bk]\.json$/);
+	const k00 = side.get("2016071400 k");
+	assert.equal(k00.fetchedAt, Date.UTC(2016, 6, 14, 1),
+	    "the server's earliest copy, dated by its commit");
+	assert.equal(k00.source, `AXFR from ${k}, in github.com/mandatoryprogrammer/TLDR`);
+	assert.equal(k00.dataSource, k);
+	assert.match(k00.provenance, new RegExp("^github\\.com/" +
 	    "mandatoryprogrammer/TLDR commit [0-9a-f]{40}, archives/root/" +
-	    `${b}\\.zone, dated by its commit; the same records from ${b}, ` +
-	    `${k}, in 3 copies$`), "order and comments do not matter");
-	assert.deepEqual(names.slice(1, 3).map((n) => n.split(".")[1]),
-	    ["2016071401", "2016071401"], "two contents for one serial");
-	assert.equal(sides[3].source, `AXFR from ${k}, in github.com/mandatoryprogrammer/TLDR`);
-	assert.equal(sides[3].fetchedAt, Date.UTC(2016, 6, 15, 5));
-	assert.match(sides[3].provenance, new RegExp(`from ${k}, ${b}, in 2 copies$`));
+	    `${k}\\.zone, dated by its commit; these records came from ${k} ` +
+	    "2 times$"), "order and comments do not matter");
+	assert.match(side.get("2016071400 b").provenance,
+	    new RegExp(`these records came from ${b} once$`));
+	assert.equal(side.get("2016071400 b").dataSource, b);
+	assert.equal(side.get("2016071500 k").fetchedAt, Date.UTC(2016, 6, 15, 5));
+	assert.equal(side.get("2016071500 b").fetchedAt, Date.UTC(2016, 6, 15, 6));
 
-	/* Through the Worker: both copies of 2016071401 are kept. */
+	/* Through the Worker: every server's copy is kept, as its own. */
 	const bucket = new MemoryBucket();
 	for (const f of readdirSync(dir))
 		await bucket.put(`inbox/tldr/${f}`,
 		    new Uint8Array(readFileSync(join(dir, f))));
 	const store = new CloudStore(d.d1, bucket as any);
-	assert.equal(await fileInbox(store, NOW, 10), 4);
-	assert.deepEqual(d.db.prepare("SELECT serial, count(*) AS n FROM " +
-	    "revisions WHERE origin = 'tldr' GROUP BY serial").all()
-	    .map((x: any) => ({ ...x })), [{ serial: 2016071400, n: 1 },
-	    { serial: 2016071401, n: 2 }, { serial: 2016071500, n: 1 }]);
+	assert.equal(await fileInbox(store, NOW, 10), 6);
+	assert.deepEqual(d.db.prepare("SELECT serial, data_source AS ds FROM " +
+	    "revisions WHERE origin = 'tldr' ORDER BY serial, ds").all()
+	    .map((x: any) => `${x.serial} ${x.ds}`), [`2016071400 ${b}`,
+	    `2016071400 ${k}`, `2016071401 ${b}`, `2016071401 ${k}`,
+	    `2016071500 ${b}`, `2016071500 ${k}`]);
 	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
 });
