@@ -34,9 +34,13 @@ import { Axfr, WireError } from "./wire.ts";
 import { ZoneError } from "./name.ts";
 import { parseZone, type RR } from "./zone.ts";
 import { type Stats, zoneStats } from "./stats.ts";
+import { batched, share, type Step } from "./work.ts";
 
-/* How many revisions one scheduled run works out, at most. */
-export const DERIVE_PER_RUN = 10;
+/*
+ * How many revisions one scheduled run works out at most, if its time
+ * allows: a batch, fetched in one query.
+ */
+export const DERIVE_BATCH = 50;
 
 export interface Kept {
 	serial: number;
@@ -127,23 +131,15 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 }
 
 /*
- * Works out the newest revisions still to do. One whose records cannot
- * be read is noted as a problem and saved with its error, so that it
- * is not tried again every run (delete its row to try again); any
- * other failure, such as the archive not answering, is noted and
- * tried again next run. None is begun at or after until, so that a run
- * ends before the next one starts.
+ * Working out what changed, a revision a step, newest first, from a
+ * batch of up to limit. One whose records cannot be read is noted as a
+ * problem and saved with its error, so that it is not tried again every
+ * run (delete its row to try again); any other failure, such as the
+ * archive not answering, is noted and tried again next run.
  */
-export async function derive(store: DeriveStore, now: number,
-    { limit = DERIVE_PER_RUN, until = Infinity }:
-    { limit?: number; until?: number } = {}): Promise<number> {
-	const todo = await store.pending(limit);
-	let done = 0;
-	for (const k of todo) {
-		/* Out of time: the rest wait for the next run. */
-		if (Date.now() >= until)
-			break;
-		done++;
+export function deriveStep(store: DeriveStore, now: number,
+    { limit = DERIVE_BATCH }: { limit?: number } = {}): Step {
+	return batched(() => store.pending(limit), async (k) => {
 		let d: Derived;
 		try {
 			d = await deriveOne(store, k);
@@ -152,7 +148,7 @@ export async function derive(store: DeriveStore, now: number,
 			await store.problem(now, `could not work out what changed in ` +
 			    `${k.serial}: ${error}`);
 			if (!(e instanceof WireError || e instanceof ZoneError))
-				continue;
+				return;
 			d = { changes: { serial: k.serial, previous: null,
 			    fetchedAt: k.fetchedAt, origin: k.origin,
 			    checks: k.checks, tlds: 0, lines: [],
@@ -162,6 +158,12 @@ export async function derive(store: DeriveStore, now: number,
 			    error };
 		}
 		await store.saveDerived(d, now);
-	}
-	return done;
+	});
+}
+
+/* Works out up to limit revisions, none begun at or after until. */
+export async function derive(store: DeriveStore, now: number,
+    { limit = DERIVE_BATCH, until = Infinity }:
+    { limit?: number; until?: number } = {}): Promise<number> {
+	return (await share([deriveStep(store, now, { limit })], until))[0];
 }

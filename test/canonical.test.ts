@@ -111,9 +111,9 @@ test("Copies with the same records get the same digest", async () => {
 	s.add(2026121900, "b", "axfr", axfr(z));
 	s.add(2026121900, "c", "zone",
 	    enc(z.replace("192.0.2.1", "192.0.2.9")));
-	assert.equal(await canonicalise(s, NOW, 2), 2);
-	assert.equal(await canonicalise(s, NOW, 2), 1);
-	assert.equal(await canonicalise(s, NOW, 2), 0);
+	assert.equal(await canonicalise(s, NOW, { limit: 2 }), 2);
+	assert.equal(await canonicalise(s, NOW, { limit: 2 }), 1);
+	assert.equal(await canonicalise(s, NOW, { limit: 2 }), 0);
 	const [a, b, c] = s.rows.map((r) => r.content);
 	assert.equal(a, await sha256(enc(text(z))));
 	assert.equal(b, a, "the AXFR holds the same records");
@@ -130,7 +130,7 @@ test("A copy that cannot be read is marked, and one missing tried again",
 	s.add(2026121901, "b", "zone", null);
 	s.add(2026121902, "c", "zone", enc(""));
 	s.add(2026121903, "d", "zone", enc(baseZone(2026121900)));
-	assert.equal(await canonicalise(s, NOW, 4), 4);
+	assert.equal(await canonicalise(s, NOW, { limit: 4 }), 4);
 	assert.deepEqual(s.rows.map((r) => r.content), ["", null, "", ""],
 	    "the missing one is tried again next run");
 	assert.equal(s.problems.length, 4);

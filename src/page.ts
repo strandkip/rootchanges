@@ -35,7 +35,6 @@ import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
     shareText, signSentence, type Which } from "./signing.ts";
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
     from "./keys.ts";
-import { DERIVE_PER_RUN } from "./derive.ts";
 import { type Line } from "./diff.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
@@ -498,9 +497,9 @@ function changesProse(d: RevisionData): string {
 	if (c === null)
 		return d.copies.some((r) => !r.quarantined) ?
 		    "What changed has not been worked out yet. Revisions are " +
-		    `worked out newest first, ${DERIVE_PER_RUN} a minute, so ` +
-		    "while older ones are being filed from an archive this one " +
-		    "may wait hours." :
+		    "worked out newest first, as many a minute as time allows " +
+		    "beside filing, so while older ones are being filed from " +
+		    "an archive this one may wait hours." :
 		    "Every copy of this revision failed its checks, so " +
 		    "nothing is worked out from it.";
 	if (c.error !== null)

@@ -37,9 +37,13 @@ import { message, sha256 } from "./poll.ts";
 import { rrText } from "./present.ts";
 import { type RR, soaSerial } from "./zone.ts";
 import { compareRRs } from "./zonemd.ts";
+import { batched, share, type Step } from "./work.ts";
 
-/* How many revisions one scheduled run puts in canonical form, at most. */
-export const CANONICAL_PER_RUN = 2;
+/*
+ * How many revisions one scheduled run puts in canonical form at most,
+ * if its time allows: a batch, fetched in one query.
+ */
+export const CANONICAL_BATCH = 50;
 
 /* The canonical form of a set of records, as text. */
 export function canonicalText(rrs: RR[]): string {
@@ -111,16 +115,16 @@ export interface CanonicalStore {
 }
 
 /*
- * Puts the revisions with no content digest yet in canonical form,
- * oldest first. One whose records cannot be read, or whose SOA does
- * not carry the serial it was filed under, gets the digest ""
- * and a problem, so it is not tried every run; any other failure, such
- * as the archive not answering, is noted and tried again next run.
+ * Putting the revisions with no content digest yet in canonical form,
+ * a revision a step, oldest first, from a batch of up to limit. One
+ * whose records cannot be read, or whose SOA does not carry the serial
+ * it was filed under, gets the digest "" and a problem, so it is not
+ * tried every run; any other failure, such as the archive not
+ * answering, is noted and tried again next run.
  */
-export async function canonicalise(store: CanonicalStore, now: number,
-    limit = CANONICAL_PER_RUN): Promise<number> {
-	const todo = await store.uncanonical(limit);
-	for (const u of todo) {
+export function canonicalStep(store: CanonicalStore, now: number,
+    { limit = CANONICAL_BATCH }: { limit?: number } = {}): Step {
+	return batched(() => store.uncanonical(limit), async (u) => {
 		try {
 			const b = await store.read(u.object);
 			if (b === null)
@@ -140,6 +144,15 @@ export async function canonicalise(store: CanonicalStore, now: number,
 			if (e instanceof WireError || e instanceof ZoneError)
 				await store.setContent(u.serial, u.sha256, "");
 		}
-	}
-	return todo.length;
+	});
+}
+
+/*
+ * Puts up to limit revisions in canonical form, none begun at or after
+ * until.
+ */
+export async function canonicalise(store: CanonicalStore, now: number,
+    { limit = CANONICAL_BATCH, until = Infinity }:
+    { limit?: number; until?: number } = {}): Promise<number> {
+	return (await share([canonicalStep(store, now, { limit })], until))[0];
 }
