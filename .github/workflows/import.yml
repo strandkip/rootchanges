@@ -33,7 +33,7 @@ on:
       source:
         description: The source, a name in D1's sources
         type: choice
-        options: [root-zone-history]
+        options: [root-zone-history, tldr, tldr-2]
       first:
         description: The first serial to take (YYYYMMDDNN)
         default: "0"
@@ -51,8 +51,9 @@ jobs:
     concurrency: import
     steps:
       - uses: actions/checkout@v5
-      # Without file contents: tools/import fetches only the years
-      # asked for, in one go.
+      # Without file contents: tools/import fetches only what the
+      # range needs, in one go. root-zone-history is read at its newest
+      # commit alone; TLDR and TLDR-2 through their whole histories.
       - name: Clone the source
         env:
           SOURCE: ${{ inputs.source }}
@@ -60,10 +61,23 @@ jobs:
           case $SOURCE in
             root-zone-history)
               url=https://github.com/kjd/root-zone-history.git
+              depth="--depth 1"
+              ;;
+
+            tldr)
+              url=https://github.com/mandatoryprogrammer/TLDR.git
+              depth=
+              ;;
+
+            tldr-2)
+              url=https://github.com/flotwig/TLDR-2.git
+              depth=
               ;;
 
           esac
-          git clone -q --filter=blob:none --depth 1 --no-checkout "$url" \
+          # $depth is empty or one option, split on purpose.
+          # shellcheck disable=SC2086
+          git clone -q --filter=blob:none $depth --no-checkout "$url" \
             "$RUNNER_TEMP/source"
       - name: Import
         env:

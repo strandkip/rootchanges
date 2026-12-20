@@ -13,3 +13,4 @@ why.
 | [0005](0005-sources-must-be-allowed.md) | A source's revisions are shown only once it is allowed | Accepted |
 | [0006](0006-copies-compared-by-content.md) | Copies of a serial are compared by what they hold | Accepted |
 | [0007](0007-archives-through-an-inbox.md) | Archives come in through an inbox, and their files are offered only where their terms allow | Accepted |
+| [0008](0008-collections-and-data-sources.md) | A copy has a collection and a data source, and is kept once for each | Accepted |

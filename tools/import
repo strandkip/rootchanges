@@ -30,7 +30,7 @@
 # SOURCE is a name in D1's sources; REPO is a git clone of it. A
 # shallow clone without file contents is quickest: only the years
 # asked for are then fetched. Only serials from FIRST to LAST are taken,
-# all of them by default. With -o, the objects are written under DIR
+# all of them by default; each is a whole serial, ten digits, or 0. With -o, the objects are written under DIR
 # instead of uploaded. Uploading needs CLOUDFLARE_API_TOKEN and
 # CLOUDFLARE_ACCOUNT_ID, and uses Cloudflare's API as wrangler does,
 # JOBS at a time (4 by default), retrying when told to slow down.
@@ -42,6 +42,23 @@
 #                      archive/YYYY/root.SERIAL.zone are each dated
 #                      by the serial, YYYYMMDDNN as NN:00 UTC on that
 #                      day, as its README has it.
+#   tldr, tldr-2       github.com/mandatoryprogrammer/TLDR and
+#                      github.com/flotwig/TLDR-2, whose
+#                      archives/root/X.root-servers.net.zone hold dig's
+#                      output for a zone transfer from each root
+#                      server, committed again every few hours. Every
+#                      version of each file in the history is read,
+#                      and one copy of each serial's records goes up
+#                      from each server that gave them, the earliest,
+#                      dated by its commit, with that server as its
+#                      data source and its copies counted in its
+#                      provenance (decision 0008). Records are
+#                      compared by a CRC and length of their sorted
+#                      lines, without dig's comments; the Worker
+#                      compares exactly, so a collision can only drop
+#                      a copy, never mix two.
+#                      Only commits within two days of the range are
+#                      read, which keeps a range quick.
 
 set -eu
 
@@ -82,11 +99,39 @@ case $jobs$first$last in
 
 esac
 [ "$jobs" -gt 0 ] || usage
+for serial in "$first" "$last"
+do
+  case $serial in
+    0 | ??????????)
+      ;;
+
+    *)
+      echo "import: $serial is not a whole serial, YYYYMMDDNN" >&2
+      exit 2
+      ;;
+
+  esac
+done
+if [ "$first" -gt "$last" ]; then
+  echo "import: $first comes after $last" >&2
+  exit 2
+fi
 bucket=${BUCKET:-rootchanges}
 
 case $source in
   root-zone-history)
     url=github.com/kjd/root-zone-history
+    kind=tree
+    ;;
+
+  tldr)
+    url=github.com/mandatoryprogrammer/TLDR
+    kind=history
+    ;;
+
+  tldr-2)
+    url=github.com/flotwig/TLDR-2
+    kind=history
     ;;
 
   *)
@@ -126,6 +171,137 @@ one() {
   rm -f "${stage:?}/${1:?}.zone.gz" "${stage:?}/${1:?}.json"
 }
 
+# Days from 1970-01-01 to a date in the Gregorian calendar, for awk.
+DAYS='
+  function days(y, m, d,  era, yoe, doy, doe) {
+    y -= m <= 2
+    era = int(y / 400)
+    yoe = y - era * 400
+    doy = int((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1
+    doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
+    return era * 146097 + doe - 719468
+  }
+  # The day of a serial, YYYYMMDDNN, clamped to a real month.
+  function serialday(s,  y, m, d) {
+    y = int(s / 1000000)
+    m = int(s / 10000) % 100
+    d = int(s / 100) % 100
+    if (m < 1) m = 1
+    if (m > 12) m = 12
+    if (d < 1) d = 1
+    return days(y, m, d)
+  }
+'
+
+if [ "$kind" = history ]; then
+  # Every version of each server's file, oldest first, once each:
+  # blob, path, commit and its time, committed from two days before
+  # FIRST's day to two days after the end of LAST's. The log goes to a
+  # file first, so that set -e sees git fail.
+  git -C "$repo" log --format='C %H %ct' --raw --no-abbrev --no-renames \
+    -- 'archives/root/*.root-servers.net.zone' >"$stage/log"
+  awk -v first="$first" -v last="$last" "$DAYS"'
+    BEGIN {
+      from = first + 0 > 0 ? (serialday(first) - 2) * 86400 : 0
+      to = last + 0 < 9999999999 ? (serialday(last) + 3) * 86400 : 1e12
+    }
+    $1 == "C" {
+      c = $2
+      t = $3
+      next
+    }
+    /^:/ && $5 != "D" && t >= from && t < to {
+      print t, $4, $6, c
+    }
+  ' "$stage/log" | sort -k1,1n -k3,3 | awk '!seen[$2]++' >"$stage/versions"
+
+  # A clone without contents would fetch each version as it is read;
+  # asking for them a thousand at a time is far quicker.
+  if [ "$(git -C "$repo" config --get remote.origin.promisor || :)" = true ]
+  then
+    awk '{ print $2 }' "$stage/versions" |
+      xargs -n 1000 git -C "$repo" -c fetch.negotiationAlgorithm=noop \
+        fetch -q --no-tags --no-write-fetch-head --recurse-submodules=no \
+        --filter=blob:none origin
+  fi
+
+  # Each version's serial and what its records add up to.
+  : >"$stage/keyed"
+  while read -r t blob path c
+  do
+    serial=$(git -C "$repo" cat-file blob "$blob" |
+      awk '$4 == "SOA" && $7 ~ /^[0-9]+$/ { print $7; exit }')
+    case $serial in
+      ??????????)
+        ;;
+
+      *)
+        continue
+        ;;
+
+    esac
+    [ "$serial" -ge "$first" ] && [ "$serial" -le "$last" ] || continue
+    sum=$(git -C "$repo" cat-file blob "$blob" |
+      awk '!/^;/ && NF { $1 = $1; print }' | LC_ALL=C sort -u | cksum |
+      awk '{ print $1 "-" $2 }')
+    echo "$serial $sum $t $blob $path $c" >>"$stage/keyed"
+  done <"$stage/versions"
+
+  # One line a content from each server, since each server is a data
+  # source of its own (decision 0008): its earliest copy, and how many
+  # copies it gave.
+  awk '
+    {
+      k = $1 " " $2 " " $5
+      if (!(k in first)) {
+        first[k] = $0
+        order[++n] = k
+      }
+      copies[k]++
+    }
+    END {
+      for (i = 1; i <= n; i++)
+        print first[order[i]], copies[order[i]]
+    }
+  ' "$stage/keyed" >"$stage/list"
+
+  n=0
+  while read -r serial sum t blob path c copies
+  do
+    server=${path##*/}
+    server=${server%.zone}
+    name=root.$serial.$sum.${server%%.*}
+    case $copies in
+      1)
+        times=once
+        ;;
+
+      *)
+        times="$copies times"
+        ;;
+
+    esac
+    git -C "$repo" cat-file blob "$blob" | gzip -9n >"$stage/$name.zone.gz"
+    printf '{"source":"%s","fetchedAt":%s,"provenance":"%s","dataSource":"%s"}\n' \
+      "AXFR from $server, in $url" "${t}000" \
+      "$url commit $c, $path, dated by its commit; these records came from $server $times" \
+      "$server" >"$stage/$name.json"
+    { one "$name" || echo "$name" >>"$stage/failed"; } &
+    n=$((n + 1))
+    if [ $((n % jobs)) -eq 0 ]; then
+      wait
+    fi
+  done <"$stage/list"
+  wait
+  if [ -s "$stage/failed" ]; then
+    echo "import: these failed, and can be imported again:" >&2
+    cat "$stage/failed" >&2
+    exit 1
+  fi
+  echo "import: $n zones from $source" >&2
+  exit 0
+fi
+
 commit=$(git -C "$repo" rev-parse HEAD)
 
 # A clone made without file contents (git clone --filter=blob:none)
@@ -151,16 +327,7 @@ fi
 
 # The paths to take, each with its name and time in milliseconds.
 git -C "$repo" ls-tree -r --name-only HEAD archive |
-awk -v first="$first" -v last="$last" '
-  # Days from 1970-01-01 to a date in the Gregorian calendar.
-  function days(y, m, d,  era, yoe, doy, doe) {
-    y -= m <= 2
-    era = int(y / 400)
-    yoe = y - era * 400
-    doy = int((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1
-    doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
-    return era * 146097 + doe - 719468
-  }
+awk -v first="$first" -v last="$last" "$DAYS"'
   /^archive\/[0-9][0-9][0-9][0-9]\/root\.[0-9]+\.zone$/ {
     s = $0
     sub(/^.*root\./, "", s)

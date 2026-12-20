@@ -33,7 +33,7 @@ import { gunzipSync } from "node:zlib";
 const rev = (serial: number, kind: "zone" | "axfr"): Revision => ({
 	serial, sha256: "ab".repeat(32), kind, source: "x", fetchedAt: 0,
 	size: 1, verified: true, checks: 2, detail: "", zonemd: null, anchor: null,
-	provenance: "fetched", origin: "rootchanges",
+	provenance: "fetched", origin: "rootchanges", dataSource: "www.internic.net",
 });
 
 test("Revisions are kept by year and serial", () => {

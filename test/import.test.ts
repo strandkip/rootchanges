@@ -106,6 +106,12 @@ test("A clone of root-zone-history goes into the inbox and is filed",
 	assert.equal(run("-o", out, "-P", "x", "root-zone-history", repo)
 	    .status, 2);
 	assert.equal(run("-o", out, "root-zone-history").status, 2);
+	for (const [f, l] of [["2019", "2019013199"], ["2019010100", "2019"],
+	    ["2019010100", "2016070100"]])
+		assert.equal(run("-o", out, "root-zone-history", repo, f, l)
+		    .status, 2, `${f} to ${l}`);
+	assert.notEqual(run("-o", out, "tldr", join(out, "no-such-repo"))
+	    .status, 0, "git failing is not an empty history");
 	const env = { ...process.env, CLOUDFLARE_API_TOKEN: "",
 	    CLOUDFLARE_ACCOUNT_ID: "" };
 	assert.notEqual(spawnSync("sh", ["tools/import", "root-zone-history",
@@ -162,4 +168,105 @@ test("From a clone without contents, only the years asked for are fetched",
 	assert.equal(run().status, 0);
 	assert.deepEqual(readdirSync(join(clone, "archive")).sort(),
 	    ["2009", "2010", "2011"]);
+});
+
+/* dig's output for a zone transfer: comments, and the SOA again at the end. */
+function dig(server: string, zone: string, reverse = false): string {
+	const lines = zone.trim().split("\n");
+	const soa = lines[0];
+	const rest = reverse ? lines.slice(1).reverse() : lines.slice(1);
+	return [`; <<>> DiG 9.9.5 <<>> AXFR . @${server}`, ";; global options: +cmd",
+	    soa, ...rest, soa, ""].join("\n");
+}
+
+test("TLDR's history: one copy of each serial's records from each server",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+		execFileSync("git", ["--version"], { stdio: "ignore" });
+	} catch {
+		t.skip("needs node:sqlite (Node.js 22.13 or later) and git");
+		return;
+	}
+	const top = mkdtempSync(join(tmpdir(), "import-test-"));
+	t.after(() => rmSync(top, { recursive: true, force: true }));
+	const repo = join(top, "repo");
+	mkdirSync(join(repo, "archives", "root"), { recursive: true });
+	git(repo, "init", "-q");
+	const commit = (when: string, files: [string, string][]) => {
+		for (const [server, text] of files)
+			writeFileSync(join(repo, "archives", "root",
+			    `${server}.zone`), text);
+		writeFileSync(join(repo, "README"), when);
+		git(repo, "add", ".");
+		execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c",
+		    "user.email=t@example.org", "commit", "-q", "-m", when],
+		    { stdio: "ignore", env: { ...process.env,
+		    GIT_COMMITTER_DATE: when, GIT_AUTHOR_DATE: when } });
+	};
+	const b = "b.root-servers.net", k = "k.root-servers.net";
+	commit("2016-07-14T01:00:00Z", [[b, dig(b, baseZone(2016071400))],
+	    [k, dig(k, baseZone(2016071400), true)]]);
+	/* k again, the same records in the first order: a new version. */
+	commit("2016-07-14T04:00:00Z", [[k, dig(k, baseZone(2016071400))]]);
+	/* A new serial; b's copy has a record k's has not. */
+	commit("2016-07-14T13:00:00Z", [[b, dig(b, baseZone(2016071401,
+	    "extra.\t172800\tIN\tNS\tns1.example."))],
+	    [k, dig(k, baseZone(2016071401))]]);
+	/* k first, b later: a copy from each. */
+	commit("2016-07-15T05:00:00Z", [[k, dig(k, baseZone(2016071500))]]);
+	commit("2016-07-15T06:00:00Z", [[b, dig(b, baseZone(2016071500))]]);
+	/* Out of the range asked for. */
+	commit("2016-07-20T01:00:00Z", [[b, dig(b, baseZone(2016072000))]]);
+	/* Not a root server's file, and not a zone. */
+	writeFileSync(join(repo, "archives", "root", "notes.txt"), "no");
+	commit("2016-07-14T14:00:00Z", [[k, "; <<>> DiG <<>> AXFR\n;; failed\n"]]);
+
+	const out = join(top, "out");
+	const r = spawnSync("sh", ["tools/import", "-o", out, "tldr", repo,
+	    "2016071400", "2016071999"], { encoding: "utf-8" });
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.stderr, "import: 6 zones from tldr\n");
+	const dir = join(out, "inbox", "tldr");
+	const names = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+	assert.equal(names.length, 6);
+	const side = new Map(names.map((f) => {
+		const [, serial, , letter] = f.split(".");
+		return [`${serial} ${letter}`, JSON.parse(readFileSync(join(dir, f),
+		    "utf-8"))];
+	}));
+	assert.deepEqual([...side.keys()].sort(), ["2016071400 b",
+	    "2016071400 k", "2016071401 b", "2016071401 k", "2016071500 b",
+	    "2016071500 k"], "a copy from each server, whatever the others had");
+	for (const f of names)
+		assert.match(f, /^root\.20160[0-9]{5}\.[0-9]+-[0-9]+\.[bk]\.json$/);
+	const k00 = side.get("2016071400 k");
+	assert.equal(k00.fetchedAt, Date.UTC(2016, 6, 14, 1),
+	    "the server's earliest copy, dated by its commit");
+	assert.equal(k00.source, `AXFR from ${k}, in github.com/mandatoryprogrammer/TLDR`);
+	assert.equal(k00.dataSource, k);
+	assert.match(k00.provenance, new RegExp("^github\\.com/" +
+	    "mandatoryprogrammer/TLDR commit [0-9a-f]{40}, archives/root/" +
+	    `${k}\\.zone, dated by its commit; these records came from ${k} ` +
+	    "2 times$"), "order and comments do not matter");
+	assert.match(side.get("2016071400 b").provenance,
+	    new RegExp(`these records came from ${b} once$`));
+	assert.equal(side.get("2016071400 b").dataSource, b);
+	assert.equal(side.get("2016071500 k").fetchedAt, Date.UTC(2016, 6, 15, 5));
+	assert.equal(side.get("2016071500 b").fetchedAt, Date.UTC(2016, 6, 15, 6));
+
+	/* Through the Worker: every server's copy is kept, as its own. */
+	const bucket = new MemoryBucket();
+	for (const f of readdirSync(dir))
+		await bucket.put(`inbox/tldr/${f}`,
+		    new Uint8Array(readFileSync(join(dir, f))));
+	const store = new CloudStore(d.d1, bucket as any);
+	assert.equal(await fileInbox(store, NOW, 10), 6);
+	assert.deepEqual(d.db.prepare("SELECT serial, data_source AS ds FROM " +
+	    "revisions WHERE origin = 'tldr' ORDER BY serial, ds").all()
+	    .map((x: any) => `${x.serial} ${x.ds}`), [`2016071400 ${b}`,
+	    `2016071400 ${k}`, `2016071401 ${b}`, `2016071401 ${k}`,
+	    `2016071500 ${b}`, `2016071500 ${k}`]);
+	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
 });
