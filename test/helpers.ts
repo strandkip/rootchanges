@@ -330,10 +330,22 @@ export class MemoryBucket {
 		for (const k of typeof keys === "string" ? [keys] : keys)
 			this.objects.delete(k);
 	}
-	async list(o: { prefix?: string; limit?: number }):
-	    Promise<{ objects: { key: string }[] }> {
-		return { objects: [...this.objects.keys()].sort()
-		    .filter((k) => k.startsWith(o.prefix ?? ""))
-		    .slice(0, o.limit ?? 1000).map((key) => ({ key })) };
+	async list(o: { prefix?: string; limit?: number; delimiter?: string }):
+	    Promise<{ objects: { key: string }[]; delimitedPrefixes: string[] }> {
+		const prefix = o.prefix ?? "";
+		const keys = [...this.objects.keys()].sort()
+		    .filter((k) => k.startsWith(prefix));
+		if (o.delimiter === undefined)
+			return { objects: keys.slice(0, o.limit ?? 1000)
+			    .map((key) => ({ key })), delimitedPrefixes: [] };
+		const objects: { key: string }[] = [], prefixes = new Set<string>();
+		for (const key of keys) {
+			const at = key.indexOf(o.delimiter, prefix.length);
+			if (at < 0)
+				objects.push({ key });
+			else
+				prefixes.add(key.slice(0, at + o.delimiter.length));
+		}
+		return { objects, delimitedPrefixes: [...prefixes] };
 	}
 }

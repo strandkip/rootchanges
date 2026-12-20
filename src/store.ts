@@ -318,10 +318,28 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    .run();
 	}
 
+	/*
+	 * Each collection's sidecars, oldest name first, taken from each
+	 * collection in turn, so that one with a long queue holds up no
+	 * other (Joe, 20 December 2026).
+	 */
 	async inbox(limit: number): Promise<string[]> {
-		const l = await this.bucket.list({ prefix: "inbox/", limit: 1000 });
-		return l.objects.map((o) => o.key).filter((k) => k.endsWith(".json"))
-		    .sort().slice(0, limit);
+		const top = await this.bucket.list({ prefix: "inbox/",
+		    delimiter: "/" });
+		const queues = await Promise.all([...top.delimitedPrefixes].sort()
+		    .map(async (prefix) => (await this.bucket.list({ prefix,
+		    limit: 1000 })).objects.map((o) => o.key)
+		    .filter((k) => k.endsWith(".json")).sort()));
+		const keys: string[] = [];
+		for (let i = 0; keys.length < limit; i++) {
+			const round = queues.filter((q) => i < q.length);
+			if (round.length === 0)
+				break;
+			for (const q of round)
+				if (keys.length < limit)
+					keys.push(q[i]);
+		}
+		return keys;
 	}
 
 	async inboxRead(key: string, max: number): Promise<Uint8Array | null> {

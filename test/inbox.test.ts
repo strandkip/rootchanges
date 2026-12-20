@@ -228,3 +228,21 @@ test("The inbox reads no more than it is allowed", async (t) => {
 	assert.equal(await s.store.inboxRead("inbox/x/a.json", 9), null);
 	assert.equal(await s.store.inboxRead("inbox/x/b.json", 9), null);
 });
+
+test("The inbox takes from each collection in turn", async (t) => {
+	const s = await setup(t);
+	if (s === null)
+		return;
+	for (const n of ["a", "b", "c"])
+		await s.bucket.put(`inbox/root-zone-history/${n}.json`, side());
+	await s.bucket.put("inbox/tldr/x.json", side());
+	await s.bucket.put("inbox/tldr/x.zone.gz", "z");
+	await s.bucket.put("inbox/tldr-2/y.json", side());
+	assert.deepEqual(await s.store.inbox(4), [
+		"inbox/root-zone-history/a.json", "inbox/tldr-2/y.json",
+		"inbox/tldr/x.json", "inbox/root-zone-history/b.json"]);
+	assert.deepEqual(await s.store.inbox(10), [
+		"inbox/root-zone-history/a.json", "inbox/tldr-2/y.json",
+		"inbox/tldr/x.json", "inbox/root-zone-history/b.json",
+		"inbox/root-zone-history/c.json"]);
+});
