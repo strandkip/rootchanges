@@ -386,3 +386,11 @@ test("Years with no label get a shorter mark", () => {
 	for (const x of labels)
 		assert.ok(long.some((l) => Math.abs(l - x) < 0.11), `${x} in ${long}`);
 });
+
+test("Both ends are labelled, however short the span", () => {
+	/* The ends are always the plot's width apart, so they never touch. */
+	const c = sizeChart(sizePoints([row(2026121800, 248),
+	    row(2026121900, 248)]));
+	assert.match(c, /<text x="44" y="[0-9.]+" class="tick" text-anchor="middle">2026-12-18<\/text>/);
+	assert.match(c, /<text x="644" y="[0-9.]+" class="tick" text-anchor="middle">2026-12-19<\/text>/);
+});
