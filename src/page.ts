@@ -386,10 +386,10 @@ ${mixChart(d.signing, "digests")}
 <h2>The root's keys</h2>
 <p>${esc(keySentence(d.keys))} <a href="/keys">Every key</a>.</p>
 ${keyChart(d.keys)}
-<p class="dim">A bar for each KSK at the apex: solid while the key signs,
-pale while it is published but signs nothing, outlined once revoked.
-Each bar runs from the first revision held with the key doing that to
-the next revision held, and each key is named where its row begins.
+<p class="dim">A row for each KSK at the apex, in the order they
+appeared: solid while the key signs, pale while it is published but
+signs nothing, outlined once revoked. Each bar runs from the first
+revision held with the key doing that to the next revision held.
 ${esc(kskLegend(d.keys))} ZSKs, rolled every quarter, are left out; the
 <a href="/keys">table</a> has every key. Hover over a bar for its
 dates.</p>

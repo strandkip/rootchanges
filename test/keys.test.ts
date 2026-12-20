@@ -169,19 +169,19 @@ test("The chart: a lane per KSK, a bar per run; no ZSKs", () => {
 	const p = keyChart(ROLL.slice(0, 1));
 	assert.match(p, /class="s2 pale"\/><text [^>]*class="name">KSK-2024 published</);
 	assert.match(c, /aria-label="The root's KSKs, 2026-10-10 to 2026-10-14; now KSK-2024, signing the DNSKEY RRset"/);
-	/* A key that starts the day the last ended takes its lane, with a
-	 * gap between them, and each is named. */
+	/* A key that starts the day the last ended gets a lane of its own:
+	 * no lane ever holds two keys. */
 	const z = keyChart(keyPoints([row(2026101000, [key(1, true, "k")]),
 	    row(2026101100, [key(2, true, "k")])]));
-	assert.deepEqual([...z.matchAll(/ y="20" width="([0-9.]+)" height="10"/g)]
-	    .map((m) => +m[1]), [298, 300], "a gap where the lane changes key");
+	assert.match(z, / y="20" width="300" height="10"/);
+	assert.match(z, / x="344" y="46" width="300" height="10"/);
 	assert.match(z, /<text x="44" y="17" class="name">KSK 1<\/text>/);
-	assert.match(z, /<text x="344" y="17" class="name">KSK 2<\/text>/);
-	/* No room for a name: none. */
-	const tight = keyChart(keyPoints(Array.from({ length: 60 }, (_, i) =>
-	    row(2026080100 + Math.floor(i / 31) * 10000 + (i % 31) * 100,
-	    [key(i, true, "k")]))));
-	assert.doesNotMatch(tight, /class="name">KSK [0-9]+<\/text>/);
+	assert.match(z, /<text x="344" y="43" class="name">KSK 2<\/text>/);
+	/* A name that would run off the plot ends at its edge instead. */
+	const late = keyChart(keyPoints([...Array.from({ length: 30 }, (_, i) =>
+	    row(2026090100 + i * 100, [key(1, true, "k")])),
+	    row(2026100100, [key(1, true, "k"), key(2, true)])]));
+	assert.match(late, /<text x="644" y="43" class="name" text-anchor="end">KSK 2<\/text>/);
 	/* Only ZSKs: nothing to draw. */
 	assert.equal(keyChart(keyPoints([row(2026101000, [key(1, false, "z")])])),
 	    "");

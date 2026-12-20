@@ -220,7 +220,7 @@ export function keySentence(points: KeyPoint[]): string {
 }
 
 /* A lane: a line for keys' names, then their bars. */
-const LABEL = 12, BAR = 10, PITCH = LABEL + BAR + 4, GAP = 12;
+const LABEL = 12, BAR = 10, PITCH = LABEL + BAR + 4;
 
 /* A key's colour by its role, and its fill by its state. */
 function cls(k: ApexKey): string {
@@ -242,41 +242,19 @@ export function keyChart(all: KeyPoint[]): string {
 	const spans = keySpans(points);
 	if (spans.length === 0)
 		return "";
-	/* Each key's whole life, and its lane. */
-	const life = new Map<string, { ksk: boolean; from: number; to: number }>();
-	for (const s of spans) {
-		const l = life.get(s.id);
-		if (l === undefined)
-			life.set(s.id, { ksk: s.key.ksk, from: s.from.day, to: s.next });
-		else
-			l.to = s.next;	/* spans come in order */
-	}
+	/*
+	 * A lane for each key, in order of its first appearance, never
+	 * reused: the root's KSKs roll every few years, so the chart grows
+	 * a row each time, and no row ever holds two keys (Joe, 20 December
+	 * 2026).
+	 */
 	const lane = new Map<string, number>();
-	const ends = { ksk: [] as number[], zsk: [] as number[] };
-	for (const [id, l] of life) {
-		const e = l.ksk ? ends.ksk : ends.zsk;
-		let i = e.findIndex((end) => end <= l.from);
-		if (i < 0)
-			i = e.push(0) - 1;
-		e[i] = l.to;
-		lane.set(id, i);
-	}
-	const kTop = TOP, zTop = TOP + ends.ksk.length * PITCH +
-	    (ends.ksk.length > 0 ? GAP : 0);
-	const height = zTop - TOP + ends.zsk.length * PITCH;
-	const laneY = (s: { id: string; key: ApexKey }) =>
-	    (s.key.ksk ? kTop : zTop) + lane.get(s.id)! * PITCH + LABEL;
-	/* The day the next key in the same lane starts, if one does. */
-	const after = new Map<string, number>();
-	for (const [id, l] of life) {
-		let next: number | undefined;
-		for (const [o, m] of life)
-			if (o !== id && m.ksk === l.ksk && lane.get(o) === lane.get(id) &&
-			    m.from >= l.to && (next === undefined || m.from < next))
-				next = m.from;
-		if (next !== undefined)
-			after.set(id, next);
-	}
+	for (const s of spans)
+		if (!lane.has(s.id))
+			lane.set(s.id, lane.size);	/* spans come in order */
+	const height = lane.size * PITCH;
+	const laneY = (s: { id: string }) => TOP + lane.get(s.id)! * PITCH +
+	    LABEL;
 	/*
 	 * Only days whose root was signed: an unsigned root has no keys to
 	 * show, so its days are gaps, as in the DNSSEC charts, and the chart
@@ -284,19 +262,14 @@ export function keyChart(all: KeyPoint[]): string {
 	 */
 	const held = all.filter((p) => p.keys.length > 0).map((p) => p.day);
 	const f = timeFrame(held[0], held[held.length - 1], height, held);
-	for (const [ksk, n, y] of [[true, ends.ksk.length, kTop],
-	    [false, ends.zsk.length, zTop]] as [boolean, number, number][])
-		if (n > 0)
-			f.out.push(`<text x="${LEFT - 4}" y="${y + n * PITCH / 2}" ` +
-			    `class="name" text-anchor="end">${ksk ? "KSKs" : "ZSKs"}` +
-			    `</text>`);
+	f.out.push(`<text x="${LEFT - 4}" y="${TOP + height / 2}" ` +
+	    `class="name" text-anchor="end">KSKs</text>`);
 	for (const s of spans) {
 		const y = laneY(s);
 		const x0 = f.x(s.from.day), x1 = f.x(s.next);
-		/* A gap where the same key's next bar, or the next key, starts. */
+		/* A gap where the same key's next bar starts. */
 		const joined = spans.some((t) => t.id === s.id &&
-		    t.from.serial > s.to.serial && t.from.day === s.next) ||
-		    after.get(s.id) === s.next;
+		    t.from.serial > s.to.serial && t.from.day === s.next);
 		const w = Math.max(x1 - x0 - (joined ? 2 : 0), 1.5);
 		f.out.push(`<g><title>${esc(`${keyText(s.key)}, ${s.doing}: ` +
 		    `${isoDay(s.from.day)} (${s.from.serial}) to ` +
@@ -309,21 +282,21 @@ export function keyChart(all: KeyPoint[]): string {
 	}
 	gaps(f, held, "No DNSSEC held");
 	/*
-	 * Each key's name above the start of its first bar, where it fits
-	 * before the next key in its lane starts, so that a lane that passes
-	 * from one key to another says so. About 6 units a character.
+	 * Each key's name above the start of its first bar, or, where it
+	 * would run off the plot (about 6 units a character), ending at the
+	 * plot's right-hand edge.
 	 */
 	const named = new Set<string>();
 	for (const s of spans) {
 		if (named.has(s.id))
 			continue;
-		named.add(s.id);	/* spans come in order of start */
-		const text = keyName(s.key);
-		const x0 = f.x(s.from.day);
-		const room = f.x(after.get(s.id) ?? f.end) - x0;
-		if (room >= text.length * 6 + 4)
-			f.out.push(`<text x="${x0}" y="${laneY(s) - 3}" class="name">` +
-			    `${esc(text)}</text>`);
+		named.add(s.id);
+		const text = esc(keyName(s.key));
+		const x0 = f.x(s.from.day), right = f.x(f.end);
+		const y = laneY(s) - 3;
+		f.out.push(right - x0 >= text.length * 6 ? `<text x="${x0}" ` +
+		    `y="${y}" class="name">${text}</text>` : `<text x="${right}" ` +
+		    `y="${y}" class="name" text-anchor="end">${text}</text>`);
 	}
 	names(f, spans.filter((s) => s.current).map((s) => ({
 	    want: laneY(s) + BAR - 1, slot: cls(s.key),
