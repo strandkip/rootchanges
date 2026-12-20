@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage, coverageText, dayOf, DAY_MS, fillingText, isoDay,
-    type Held, needText, strip } from "../src/coverage.ts";
+    type Held, needText, strip, yearLabel } from "../src/coverage.ts";
 import { coveragePage, coverageTextPage, GAPS_LISTED } from "../src/page.ts";
 
 const day = (s: string) => Date.parse(s + "T00:00:00Z") / DAY_MS;
@@ -153,7 +153,17 @@ test("Another source helps most where days are missing, then single", () => {
 	const page = coveragePage(gappy), text = coverageTextPage(gappy);
 	assert.match(page, /<h2>Where another source would help<\/h2>/);
 	assert.match(page, /<tr><td>2001<\/td><td class="num">365<\/td><td class="num">363<\/td><td class="num">1<\/td><td class="num">1<\/td><\/tr>/);
-	assert.match(text, /\n\| 2002 \| 3 \| 0 \| 2 \| 1 \|\n/);
+	assert.match(text, /\n\| 2002 \(to 3 January\) \| 3 \| 0 \| 2 \| 1 \|\n/);
+	assert.match(page, /<td>2002 \(to 3 January\)<\/td>/);
+	assert.deepEqual(c.need.map(yearLabel), ["2001 (31 December only)",
+	    "2002", "2003"]);
+	const mid = coverage([{ date: 19990531, n: 1, sources: 1 }],
+	    NOON("1999-06-02"));
+	assert.deepEqual(mid.need.map(yearLabel), ["1999 (31 May to 2 June)"]);
+	const late = coverage([{ date: 19990531, n: 1, sources: 1 }],
+	    NOON("2000-01-01"));
+	assert.deepEqual(late.need.map(yearLabel), ["1999 (from 31 May)",
+	    "2000 (1 January only)"]);
 	const done = coverage([{ date: 20010101, n: 1, sources: 2 }],
 	    NOON("2001-01-01"));
 	assert.match(needText(done), /Every day before it is held from two or more sources\.$/);

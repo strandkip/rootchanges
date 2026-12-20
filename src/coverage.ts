@@ -69,6 +69,8 @@ export interface Run {
  */
 export interface YearNeed {
 	year: number;
+	from: number;		/* the first day counted, days since 1970 */
+	to: number;		/* the last */
 	days: number;		/* in the year, within the era */
 	missing: number;	/* not held at all */
 	one: number;		/* held from one source only */
@@ -154,8 +156,10 @@ export function coverage(held: Held[], nowMs: number,
 			const year = new Date(d * DAY_MS).getUTCFullYear();
 			let y = need[need.length - 1];
 			if (y === undefined || y.year !== year)
-				need.push(y = { year, days: 0, missing: 0, one: 0, more: 0 });
+				need.push(y = { year, from: d, to: d, days: 0,
+				    missing: 0, one: 0, more: 0 });
 			const h = byDay.get(d);
+			y.to = d;
 			y.days++;
 			if (h === undefined)
 				y.missing++;
@@ -204,6 +208,34 @@ export function fillingText(c: Coverage): string {
 	    `${f.source}, ${plural(f.zones, "zone")} in the last hour, ` +
 	    (f.first === f.last ? `serial ${f.first}` :
 	    `serials ${f.first} to ${f.last}`)).join("; ") + ".";
+}
+
+const MONTH_NAMES = ["January", "February", "March", "April", "May",
+    "June", "July", "August", "September", "October", "November",
+    "December"];
+
+function dayMonth(d: number): string {
+	const t = new Date(d * DAY_MS);
+	return `${t.getUTCDate()} ${MONTH_NAMES[t.getUTCMonth()]}`;
+}
+
+/*
+ * A year's label in the table: the year, and, where the era starts or
+ * ends inside it, the days it covers, so that a short year's counts
+ * are not taken for the whole year's.
+ */
+export function yearLabel(y: YearNeed): string {
+	const jan1 = Math.round(Date.UTC(y.year, 0, 1) / DAY_MS),
+	    dec31 = Math.round(Date.UTC(y.year, 11, 31) / DAY_MS);
+	if (y.from === jan1 && y.to === dec31)
+		return String(y.year);
+	if (y.from === y.to)
+		return `${y.year} (${dayMonth(y.from)} only)`;
+	if (y.to === dec31)
+		return `${y.year} (from ${dayMonth(y.from)})`;
+	if (y.from === jan1)
+		return `${y.year} (to ${dayMonth(y.to)})`;
+	return `${y.year} (${dayMonth(y.from)} to ${dayMonth(y.to)})`;
 }
 
 /* The years before ZONEMD that another source would help most. */

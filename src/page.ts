@@ -27,7 +27,8 @@
  */
 
 import { type Coverage, coverageText, fillingText, isoDay, needText,
-    runText, strip, STRIP_STYLE, type YearNeed } from "./coverage.ts";
+    runText, strip, STRIP_STYLE, yearLabel, type YearNeed }
+    from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
@@ -584,7 +585,7 @@ const NEED_HEAD = ["Year", "Days", "Not held", "One source",
     "Two or more"];
 
 function needRow(y: YearNeed): string[] {
-	return [String(y.year), thousands(y.days), thousands(y.missing),
+	return [yearLabel(y), thousands(y.days), thousands(y.missing),
 	    thousands(y.one), thousands(y.more)];
 }
 
