@@ -14,3 +14,4 @@ why.
 | [0006](0006-copies-compared-by-content.md) | Copies of a serial are compared by what they hold | Accepted |
 | [0007](0007-archives-through-an-inbox.md) | Archives come in through an inbox, and their files are offered only where their terms allow | Accepted |
 | [0008](0008-collections-and-data-sources.md) | A copy has a collection and a data source, and is kept once for each | Accepted |
+| [0009](0009-the-site-s-own-work-is-cc-by.md) | The site's own work is under CC BY 4.0 | Accepted |
