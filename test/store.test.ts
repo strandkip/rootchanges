@@ -177,7 +177,7 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.equal(await store.latest(), 2026121902, "latest sees every source");
 	d.db.prepare("DELETE FROM revisions WHERE serial = 2026121902").run();
 	assert.deepEqual((await store.sources()).map((s) => s.name),
-	    ["rootchanges", "root-zone-history"]);
+	    ["rootchanges", "root-zone-history", "tldr", "tldr-2"]);
 	assert.deepEqual((await store.sourceHeld()).map((r) => r.origin),
 	    ["rootchanges"]);
 	assert.deepEqual((await store.revisions(10)).map((r) => r.origin),
@@ -198,7 +198,8 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.equal((await shown()).download, 2015010100);
 	assert.equal((await store.sources())[2].downloads, 1);
 	assert.deepEqual((await store.sources()).map((s) => s.name),
-	    ["rootchanges", "root-zone-history", "saveroot"],
+	    ["rootchanges", "root-zone-history", "saveroot", "tldr",
+	    "tldr-2"],
 	    "ours first, then usable ones");
 	assert.deepEqual((await store.sourceHeld()).map((r) => ({ ...r })), [
 		{ origin: "rootchanges", date: 20261219, n: 2, first: 2026121900,
@@ -209,7 +210,7 @@ test("Revisions from a source not yet usable are held but never shown",
 	const sources = d.db.prepare("SELECT name, usable FROM sources ORDER " +
 	    "BY name").all().map((r: any) => `${r.name} ${r.usable}`);
 	assert.deepEqual(sources, ["root-zone-history 1", "rootchanges 1",
-	    "saveroot 1", "saveroot-journal 0"]);
+	    "saveroot 1", "saveroot-journal 0", "tldr 1", "tldr-2 1"]);
 });
 
 test("A revision saved with an archive's origin is held, not shown",

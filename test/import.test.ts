@@ -163,3 +163,88 @@ test("From a clone without contents, only the years asked for are fetched",
 	assert.deepEqual(readdirSync(join(clone, "archive")).sort(),
 	    ["2009", "2010", "2011"]);
 });
+
+/* dig's output for a zone transfer: comments, and the SOA again at the end. */
+function dig(server: string, zone: string, reverse = false): string {
+	const lines = zone.trim().split("\n");
+	const soa = lines[0];
+	const rest = reverse ? lines.slice(1).reverse() : lines.slice(1);
+	return [`; <<>> DiG 9.9.5 <<>> AXFR . @${server}`, ";; global options: +cmd",
+	    soa, ...rest, soa, ""].join("\n");
+}
+
+test("TLDR's history: one copy of each serial's records, servers named",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+		execFileSync("git", ["--version"], { stdio: "ignore" });
+	} catch {
+		t.skip("needs node:sqlite (Node.js 22.13 or later) and git");
+		return;
+	}
+	const top = mkdtempSync(join(tmpdir(), "import-test-"));
+	t.after(() => rmSync(top, { recursive: true, force: true }));
+	const repo = join(top, "repo");
+	mkdirSync(join(repo, "archives", "root"), { recursive: true });
+	git(repo, "init", "-q");
+	const commit = (when: string, files: [string, string][]) => {
+		for (const [server, text] of files)
+			writeFileSync(join(repo, "archives", "root",
+			    `${server}.zone`), text);
+		writeFileSync(join(repo, "README"), when);
+		git(repo, "add", ".");
+		execFileSync("git", ["-C", repo, "-c", "user.name=t", "-c",
+		    "user.email=t@example.org", "commit", "-q", "-m", when],
+		    { stdio: "ignore", env: { ...process.env,
+		    GIT_COMMITTER_DATE: when, GIT_AUTHOR_DATE: when } });
+	};
+	const b = "b.root-servers.net", k = "k.root-servers.net";
+	commit("2016-07-14T01:00:00Z", [[b, dig(b, baseZone(2016071400))],
+	    [k, dig(k, baseZone(2016071400), true)]]);
+	/* k again, the same records in the first order: a new version. */
+	commit("2016-07-14T04:00:00Z", [[k, dig(k, baseZone(2016071400))]]);
+	/* A new serial; b's copy has a record k's has not. */
+	commit("2016-07-14T13:00:00Z", [[b, dig(b, baseZone(2016071401,
+	    "extra.\t172800\tIN\tNS\tns1.example."))],
+	    [k, dig(k, baseZone(2016071401))]]);
+	/* Out of the range asked for. */
+	commit("2016-07-20T01:00:00Z", [[b, dig(b, baseZone(2016072000))]]);
+	/* Not a root server's file, and not a zone. */
+	writeFileSync(join(repo, "archives", "root", "notes.txt"), "no");
+	commit("2016-07-14T14:00:00Z", [[k, "; <<>> DiG <<>> AXFR\n;; failed\n"]]);
+
+	const out = join(top, "out");
+	const r = spawnSync("sh", ["tools/import", "-o", out, "tldr", repo,
+	    "2016071400", "2016071999"], { encoding: "utf-8" });
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.stderr, "import: 3 zones from tldr\n");
+	const dir = join(out, "inbox", "tldr");
+	const names = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
+	assert.equal(names.length, 3);
+	const sides = names.map((f) => JSON.parse(readFileSync(join(dir, f),
+	    "utf-8")));
+	assert.match(names[0], /^root\.2016071400\.[0-9]+\.json$/);
+	assert.equal(sides[0].fetchedAt, Date.UTC(2016, 6, 14, 1),
+	    "the earliest copy, dated by its commit");
+	assert.equal(sides[0].source, `AXFR from ${b}, in github.com/mandatoryprogrammer/TLDR`);
+	assert.match(sides[0].provenance, new RegExp("^github\\.com/" +
+	    "mandatoryprogrammer/TLDR commit [0-9a-f]{40}, archives/root/" +
+	    `${b}\\.zone, dated by its commit; the same records from ${b}, ` +
+	    `${k}, in 3 copies$`), "order and comments do not matter");
+	assert.deepEqual(names.slice(1).map((n) => n.split(".")[1]),
+	    ["2016071401", "2016071401"], "two contents for one serial");
+
+	/* Through the Worker: both copies of 2016071401 are kept. */
+	const bucket = new MemoryBucket();
+	for (const f of readdirSync(dir))
+		await bucket.put(`inbox/tldr/${f}`,
+		    new Uint8Array(readFileSync(join(dir, f))));
+	const store = new CloudStore(d.d1, bucket as any);
+	assert.equal(await fileInbox(store, NOW, 10), 3);
+	assert.deepEqual(d.db.prepare("SELECT serial, count(*) AS n FROM " +
+	    "revisions WHERE origin = 'tldr' GROUP BY serial").all()
+	    .map((x: any) => ({ ...x })), [{ serial: 2016071400, n: 1 },
+	    { serial: 2016071401, n: 2 }]);
+	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
+});
