@@ -789,7 +789,7 @@ test("Copies filed at once never write over one another", async (t) => {
 	const bucket = new MemoryBucket();
 	const store = new CloudStore(d.d1, bucket as any);
 	const rev = (sha256: string, origin: string) => ({ serial: 2016072601,
-	    sha256, kind: "zone", source: "s", fetchedAt: 0, size: 1,
+	    sha256, kind: "zone" as const, source: "s", fetchedAt: 0, size: 1,
 	    verified: false, checks: 1, detail: "", zonemd: null, anchor: null,
 	    provenance: "p", origin, dataSource: "unknown" });
 	/* Two runs, each filing a different copy, both taking it as the first. */
