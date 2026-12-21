@@ -64,7 +64,8 @@ class Archive implements DeriveStore {
 	async ianaDb(): Promise<TldDb | null> {
 		return this.db;
 	}
-	async lookupsAfter(at: number): Promise<Map<string, string[]>> {
+	async lookupsFor(_serial: number, at: number):
+	    Promise<Map<string, string[]>> {
 		const m = new Map<string, string[]>();
 		for (const [n, l] of this.lookups) {
 			const first = l.filter(([t]) => t >= at && t < at +

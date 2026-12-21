@@ -160,7 +160,9 @@ export const CHECKS: Check[] = [
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
 	{ id: "glue-dns", name: "glue and the DNS", group: 4,
 	    title: "Every glue address is one the DNS gives for its name " +
-	    "server, in the first lookup within two days after the revision",
+	    "server, looked up for the revision just after it was fetched, " +
+	    "or, for one from before such lookups, in the first lookup " +
+	    "within two days after it",
 	    references: [{ text: "IANA, Technical requirements for " +
 	    "authoritative name servers (consistency between glue and " +
 	    "authoritative data)",

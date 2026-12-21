@@ -14,7 +14,10 @@ From the newest revision on, rootchanges records:
     holds for the name, recorded once for each new revision;
   - `dns`: what a validating resolver (Cloudflare's, over DoH) answers
     for the name's A and AAAA, with whether the answer validated, at
-    most once a day for each name.
+    most once a day for each name. Since 21 December 2026 (Joe), each
+    revision we fetch also has every name it names looked up straight
+    after, for it, up to 150 names a run, ten at once, before the
+    run's other work; the lookup keeps the revision's serial.
 
   The two can differ, which is part of why both are kept.
 - **Who originates each address**, the union of both kinds: the prefix

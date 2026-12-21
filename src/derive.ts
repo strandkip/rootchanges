@@ -103,8 +103,12 @@ export interface DeriveStore {
 	saveDerived(d: Derived, at: number): Promise<void>;
 	/* IANA's root zone database, as last fetched, or null. */
 	ianaDb(): Promise<TldDb | null>;
-	/* Each name server's first answered lookup in the window after at. */
-	lookupsAfter(at: number): Promise<Map<string, string[]>>;
+	/*
+	 * Each name server's addresses in the DNS just after a revision:
+	 * the lookups made for it, or else each name's first answered
+	 * lookup in the window after at.
+	 */
+	lookupsFor(serial: number, at: number): Promise<Map<string, string[]>>;
 	problem(at: number, text: string): Promise<void>;
 }
 
@@ -158,7 +162,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	/* The serial is checked against the one before, however far. */
 	const compliance = await checkRevision(k.serial, held?.serial ?? null,
 	    k.fetchedAt, newer, { db,
-	    lookups: await store.lookupsAfter(k.fetchedAt) });
+	    lookups: await store.lookupsFor(k.serial, k.fetchedAt) });
 	/*
 	 * The revision before's results, to see what changed, each judged
 	 * by the references in force on its own date (decision 0013): a
@@ -168,7 +172,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	 */
 	const earlier = prev === null || older === null ? [] :
 	    await checkRevision(prev.serial, null, prev.fetchedAt, older, { db,
-	    lookups: await store.lookupsAfter(prev.fetchedAt) });
+	    lookups: await store.lookupsFor(prev.serial, prev.fetchedAt) });
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
 		nearest: prev === null ? held?.serial ?? null : null,

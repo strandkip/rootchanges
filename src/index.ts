@@ -36,8 +36,8 @@ import { gradeStep } from "./confidence.ts";
 import { recordsSidecar, type SidecarCopy } from "./sidecar.ts";
 import { quiet, share } from "./work.ts";
 import { ianaDbStep } from "./ianadb.ts";
-import { cymruStep, dnsStep, glueStep, httpLookup, radarStep } from
-    "./nameservers.ts";
+import { cymruStep, dnsStep, glueStep, httpLookup, radarStep,
+    revisionLookups } from "./nameservers.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
 import { coverage, FILLING_MS } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
@@ -246,13 +246,14 @@ export default {
 				return new Response(req.method === "HEAD" ? null : out,
 				    { headers: h });
 			}
-			const [changes, lines, near, said] = await Promise.all([
+			const [changes, lines, near, said, checks] = await Promise.all([
 				store.changes(serial), store.lines(serial),
 				store.neighbours(serial), store.eventTexts([serial]),
+				store.complianceOf(serial),
 			]);
 			const d: RevisionData = { serial, copies: copies.map(page),
 			    records, changes, lines, said: said.get(serial) ?? [],
-			    older: near.older, newer: near.newer };
+			    older: near.older, newer: near.newer, checks };
 			const text = rv[2] === ".txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");
@@ -356,8 +357,14 @@ export default {
 		ctx.waitUntil((async () => {
 			if (pollDue(c.scheduledTime))
 				await poll(workersNet, store, Date.now()).catch(() => {});
-			const at = Date.now();
 			const net = httpLookup(env.RADAR_TOKEN);
+			/*
+			 * A revision we fetched has its name servers looked up
+			 * first, for up to half the run, several at once.
+			 */
+			await revisionLookups(store, net, c.scheduledTime + RUN_MS / 2)
+			    .catch(() => 0);
+			const at = Date.now();
 			await share([inboxStep(store, at), deriveStep(store, at),
 			    canonicalStep(store, at), gradeStep(store),
 			    glueStep(store, at), dnsStep(store, net, at), cymruStep(store, net, at),

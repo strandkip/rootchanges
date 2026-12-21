@@ -23,8 +23,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Answer, addressText, BODY_MAX, dohAnswer, jsonMax,
     LookupError, radarMappings, RECORDS_MAX, cymruMappings, cymruName, cymruStep,
-    dnsStep, glueStep, type Lookup, nameServers, parseAddress, radarStep }
-    from "../src/nameservers.ts";
+    dnsStep, glueStep, type Lookup, nameServers, parseAddress, radarStep,
+    revisionLookups } from "../src/nameservers.ts";
 import { CloudStore } from "../src/store.ts";
 import { quiet, share } from "../src/work.ts";
 import { baseZone, database, MemoryBucket } from "./helpers.ts";
@@ -174,6 +174,90 @@ test("Glue and the DNS both give addresses, and each is looked up once a day", a
 	/* Without a token, Radar is not asked. */
 	assert.deepEqual(await share([radarStep(store, fakeNet(dns, false),
 	    NOW + 3 * DAY)]), [0]);
+});
+
+test("A revision we fetch has its name servers looked up for it",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const bucket = new MemoryBucket();
+	let now = NOW;
+	const store = new CloudStore(d.d1, bucket as any, () => now);
+	const { gzip } = await import("../src/store.ts");
+	const file = async (serial: number, origin: string) => {
+		d.db.prepare("INSERT INTO revisions (serial, sha256, kind, " +
+		    "source, fetched_at, size, verified, detail, zonemd, anchor, " +
+		    "provenance, object, quarantined, origin) VALUES (?1, ?2, " +
+		    "'zone', 's', ?3, 1, 1, '', NULL, NULL, 'p', ?4, 0, ?5)")
+		    .run(serial, String(serial), NOW, `z/${serial}`, origin);
+		await bucket.put(`z/${serial}`, await gzip(enc(baseZone(serial))));
+	};
+	/* From an archive: recorded, but nothing to look up for it. */
+	await file(2026121900, "root-zone-history");
+	await share([glueStep(store, NOW)]);
+	const count = (sql: string) =>
+	    (d.db.prepare(sql).get() as { n: number }).n;
+	assert.equal(count("SELECT count(*) AS n FROM ns_recorded"), 1);
+	assert.equal(count("SELECT count(*) AS n FROM ns_due"), 0);
+	/* Our own fetch: every name is due, for it. */
+	await file(2026122000, "rootchanges");
+	await share([glueStep(store, NOW)]);
+	assert.equal(count("SELECT count(*) AS n FROM ns_due WHERE serial = " +
+	    "2026122000"), 3);
+	const dns = new Map<string, Answer>([
+		["ns1.example 1", { status: 0, ad: true,
+		    records: [{ type: 1, data: "192.0.2.1" }] }],
+		["ns1.example 28", { status: 0, ad: true, records: [] }],
+		["a.root-servers.net 1", { status: 0, ad: false, records: [] }],
+		["a.root-servers.net 28", { status: 0, ad: false, records: [] }],
+		["b.root-servers.net 1", { status: 0, ad: false, records: [] }],
+		["b.root-servers.net 28", { status: 2, ad: false, records: [] }],
+	]);
+	const net = fakeNet(dns, false);
+	/* A daily lookup in the window, which the revision's own replace. */
+	await store.recordDns("ns1.example", NOW + 1000, ["192.0.2.7"], "",
+	    true);
+	assert.deepEqual([...await store.lookupsFor(2026122000, NOW)],
+	    [["ns1.example", ["192.0.2.7"]]], "the window, until its own");
+	assert.equal(await revisionLookups(store, net, 0), 0, "out of time");
+	assert.equal(await revisionLookups(store, net, Infinity,
+	    { limit: 2, atOnce: 2, now: () => NOW + 5000 }), 2);
+	assert.equal(count("SELECT count(*) AS n FROM ns_due"), 1);
+	assert.equal(await revisionLookups(store, net, Infinity,
+	    { now: () => NOW + 6000 }), 1);
+	assert.equal(count("SELECT count(*) AS n FROM ns_due"), 0);
+	assert.equal(count("SELECT count(*) AS n FROM dns_lookups WHERE " +
+	    "serial = 2026122000"), 3);
+	assert.deepEqual([...await store.lookupsFor(2026122000, NOW)].sort(),
+	    [["a.root-servers.net", []], ["ns1.example", ["192.0.2.1"]]],
+	    "its own, answered, and nothing else");
+	assert.deepEqual([...await store.lookupsFor(2026121900, NOW)].sort(),
+	    [["a.root-servers.net", []], ["ns1.example", ["192.0.2.7"]]],
+	    "a revision with none: each name's first in the window, any kind");
+	/* Worked out before its lookups: once more after the last of them. */
+	d.db.prepare("INSERT INTO changes (serial, previous, fetched_at, " +
+	    "computed_at, tlds, changed, apex, added, removed, rrsig_added, " +
+	    "rrsig_removed, nsec_added, nsec_removed, summary, error, events, " +
+	    "compliance) VALUES (?1, NULL, ?2, ?3, 0, 0, 0, 0, 0, 0, 0, 0, 0, " +
+	    "'', NULL, 0, 15)").run(2026122000, NOW, NOW + 2000);
+	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +
+	    "test, idn, signed, algorithms, digests, keys) VALUES (2026122000, " +
+	    "0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')").run();
+	const pending = async () => (await store.pending(10)).map((k) =>
+	    k.serial).filter((s) => s === 2026122000);
+	now = NOW + 7000;
+	assert.deepEqual(await pending(), [2026122000]);
+	d.db.prepare("INSERT INTO ns_due (serial, name) VALUES (2026122000, " +
+	    "'x.example')").run();
+	assert.deepEqual(await pending(), [], "not while any is still due");
+	d.db.prepare("DELETE FROM ns_due").run();
+	d.db.prepare("UPDATE changes SET computed_at = ?1").run(NOW + 7000);
+	assert.deepEqual(await pending(), [], "and only once");
 });
 
 test("A revision that cannot be read is left for the next run", async (t) => {

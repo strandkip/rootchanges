@@ -283,7 +283,7 @@ test("Glue is checked again once its lookups are in", async (t) => {
 	await store.recordDns("ns1.example", T0 + 6 * H, ["192.0.2.9"], "", true);
 	await store.recordDns("ns1.example", T0 + 2 * H, [], "", false);
 	await store.recordDns("ns2.example", T0 - H, ["192.0.2.2"], "", true);
-	assert.deepEqual([...await store.lookupsAfter(T0)], [["ns1.example",
+	assert.deepEqual([...await store.lookupsFor(2026122100, T0)], [["ns1.example",
 	    ["192.0.2.9"]]], "the first answered, in the window");
 	assert.deepEqual(await pending(), [], "the window is open");
 	now = T0 + 48 * H;

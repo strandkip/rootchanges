@@ -175,6 +175,12 @@ reference: never work in it). Get the DNS exactly right.
   address, `Team Cymru` or `Cloudflare Radar` for an origin, each with
   when it was first and last seen (Joe, 20 December 2026, decision
   0011). Keep every source's answer; never merge them into one.
+  Each revision we fetch has its name servers looked up for it, straight
+  after, before a run's other work (`revisionLookups`): the glue check
+  compares the revision with those, not with the daily round, which
+  could miss most names while back-fill work took the runs (Joe, 21
+  December 2026). Archive revisions get none: today's DNS says nothing
+  of them.
 - Text that names a key by its tag describes it too: its algorithm,
   an RSA key's modulus, the symmetric key it is comparable to (NIST SP
   800-57 Part 1, table 2) and whether its algorithm is traditional or
