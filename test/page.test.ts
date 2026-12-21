@@ -367,7 +367,7 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	const p = compliancePage(list, "x@example.org");
 	assert.match(p, /<h2>No TLD's DS records use a digest type/);
 	assert.match(p, /<a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3">RFC 8624, section 3\.3<\/a>/);
-	assert.match(p, /Reference: observed practice: no published list[^<]*; <a href="https:\/\/www\.iana\.org\/help\/nameserver-requirements">/);
+	assert.match(p, /Reference: observed practice: no published list[^<]*; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9499#section-7">RFC 9499, section 7 \(glue, zone cut, delegation\)<\/a>; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9471">RFC 9471<\/a>; <a href="[^"]*sac-048-en\.pdf">SSAC, SAC048, section 4\.2 \(orphan glue\)<\/a>; <a href="https:\/\/www\.iana\.org\/help\/nameserver-requirements">/);
 	assert.match(p, /Newest, <a href="\/2026122100">2026122100<\/a>: inconsistent, SHA-1 .*\.a &amp; \.b\./);
 	assert.match(p, /Revisions: 0 consistent, 1,200 inconsistent, 3 not checked\. Inconsistent from 2019061100 to 2026122100/);
 	assert.match(p, /Not checked yet\./);

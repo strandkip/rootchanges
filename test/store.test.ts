@@ -144,6 +144,41 @@ test("Revisions worked out before there were numbers are done again",
 	    [2026121904, 2026121903, 2026121902], "classified");
 });
 
+test("Revisions are checked again after 0020, unless they could not be read",
+    async (t) => {
+	let d;
+	try {
+		d = await database(19);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined) VALUES (?, ?, 'zone', 's', ?, 1, " +
+	    "1, '', NULL, NULL, 'p', 'o', 0)");
+	const done = d.db.prepare("INSERT INTO changes (serial, previous, " +
+	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
+	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
+	    "error, events, compliance) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, " +
+	    "0, 0, 0, 0, '', ?, 0, ?)");
+	add.run(2026121900, "a", 1);
+	add.run(2026121901, "b", 2);
+	done.run(2026121900, null, 5);
+	done.run(2026121901, "broken", 0);
+	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +
+	    "test, idn, signed, algorithms, digests, keys) VALUES (2026121900, " +
+	    "0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')").run();
+	const store = new CloudStore(d.d1, {} as any);
+	assert.deepEqual((await store.pending(10)).map((k) => k.serial), []);
+	d.migrate(19);
+	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
+	    [2026121900]);
+	assert.deepEqual(d.db.prepare("SELECT serial, compliance FROM changes " +
+	    "ORDER BY serial").all().map((r: any) => [r.serial, r.compliance]),
+	    [[2026121900, null], [2026121901, 0]]);
+});
+
 test("Revisions from a source not yet usable are held but never shown",
     async (t) => {
 	let d;

@@ -70,14 +70,18 @@ test("Serials follow RFC 1982's arithmetic, wrapping included", () => {
 test("The root zone holds only its apex, delegations and glue", () => {
 	assert.equal(check("delegation-only", baseZone(2026122100) + KEY)
 	    .verdict, "consistent");
-	/* Glue no name server needs is still glue. */
+	/* Glue: ns1.example. is named by example.'s and xn--p1ai.'s NS. */
+	assert.equal(check("delegation-only", baseZone(2026122100)).detail, "");
+	/* Addresses below a cut that no NS names: not glue, but harmless. */
 	for (const extra of [
 		"stray.example.\t3600\tIN\tA\t192.0.2.8",
 		"a.b.xn--p1ai.\t3600\tIN\tAAAA\t2001:db8::8",
 		"example.\t3600\tIN\tA\t192.0.2.9",	/* at the cut */
-	])
-		assert.equal(check("delegation-only", baseZone(2026122100, extra))
-		    .verdict, "consistent", extra);
+	]) {
+		const r = check("delegation-only", baseZone(2026122100, extra));
+		assert.equal(r.verdict, "consistent", extra);
+		assert.match(r.detail, /^addresses below a zone cut that no NS record names, so not glue: /);
+	}
 	for (const extra of [
 		"www.example.\t3600\tIN\tTXT\t\"hello\"",	/* below a TLD */
 		"example.\t3600\tIN\tTXT\t\"hello\"",	/* at a TLD */
@@ -86,16 +90,32 @@ test("The root zone holds only its apex, delegations and glue", () => {
 	]) {
 		const r = check("delegation-only", baseZone(2026122100, extra));
 		assert.equal(r.verdict, "inconsistent", extra);
-		assert.match(r.detail, /^records that are neither/);
+		assert.match(r.detail, /^records that are neither the apex's own nor part of a delegation: /);
 	}
 });
 
-test("A DS with no NS at its TLD is a delegation without a cut", () => {
+test("Glue is found whatever the case of the NS target", () => {
+	const z = baseZone(2026122100, "xn--p1ai.\t172800\tIN\tNS\t" +
+	    "NS2.Example.\nNS2.EXAMPLE.\t172800\tIN\tA\t192.0.2.2");
+	assert.deepEqual(check("delegation-only", z),
+	    { check: "delegation-only", verdict: "consistent", detail: "" });
+});
+
+test("Addresses no NS names are noted after what is inconsistent", () => {
+	const z = baseZone(2026122100, "stray.example.\t3600\tIN\tA\t" +
+	    "192.0.2.8\nwww.example.\t3600\tIN\tTXT\t\"hello\"");
+	assert.equal(check("delegation-only", z).detail, "records that are " +
+	    "neither the apex's own nor part of a delegation: www.example. TXT; " +
+	    "addresses below a zone cut that no NS record names, so not glue: " +
+	    "stray.example. A");
+});
+
+test("A DS with no NS at its TLD is no delegation", () => {
 	const r = check("delegation-only", baseZone(2026122100,
 	    "nowhere.\t3600\tIN\tDS\t1 13 2 " + "00".repeat(32)));
 	assert.equal(r.verdict, "inconsistent");
-	assert.equal(r.detail, "a delegation's records at a TLD with no NS " +
-	    "records: nowhere. DS");
+	assert.equal(r.detail, "DS, NSEC or RRSIG records at a TLD with no " +
+	    "delegation: nowhere. DS");
 });
 
 test("An address under no delegation is orphan glue", () => {
@@ -104,8 +124,8 @@ test("An address under no delegation is orphan glue", () => {
 	    "ns.gone.\t172800\tIN\tA\t192.0.2.5"].join("\n"));
 	const r = check("delegation-only", z);
 	assert.equal(r.verdict, "inconsistent");
-	assert.equal(r.detail, "orphan glue, addresses under no delegation: " +
-	    "ns.gone. A");
+	assert.equal(r.detail, "orphan glue, addresses under no delegation " +
+	    "and so data of the root zone itself: ns.gone. A");
 });
 
 const DS = (tld: string, alg: number, digest: number) =>
