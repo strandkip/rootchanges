@@ -16,7 +16,10 @@ N revisions since YEAR".
 
 A check gives one of three verdicts for a revision: **consistent**,
 **inconsistent**, or **not checked**, with why (no reference in force
-at the time, or the data is not held). An inconsistency is a finding,
+at the time, the data is not held, or, for a check against a TLD's own
+records, the TLD publishes none). A limit is applied as its reference
+writes it, the bound included: "no longer than 15 days" holds 15 days
+to be consistent. An inconsistency is a finding,
 not an accusation: the page says what was expected, what was seen and
 the reference, and leaves the judgement to the reader. Inconsistencies
 are also events (decision 0012), so they are told like everything
@@ -59,7 +62,10 @@ new data; the others come as their sources are ingested.
 
 The DNSSEC Practice Statements are versioned, and IANA keeps every
 revision, so each revision of the root zone is checked against the
-DPS in force on its date. For example, the Root Zone ZSK Operator DPS
+DPS in force on its date. The figures below are quoted only to show
+what can be checked, from the revisions named; the checks read them
+from the DPS revision in force, not from this record. For example,
+the Root Zone ZSK Operator DPS
 v2.2 says that RRSIG validity is no longer than 15 days and never more
 than 15 days ahead, that the ZSK is RSA with a modulus of at least
 1,024 bits, signing SHA-256 hashes, and that it changes every calendar
@@ -72,7 +78,7 @@ more than 180 days ahead.
 |---|---|
 | RRSIG validity periods | ZSK and KSK operators' DPS, revision in force |
 | KSK and ZSK algorithms and sizes | the same |
-| ZSK rollovers each quarter, with pre- and post-publication | ZSK operator's DPS; KSK operator's DPS (the quarterly cycle) |
+| ZSK rollovers each quarter, with pre- and post-publication | ZSK operator's DPS, "Zone Signing Key Rollover" and "Signing Specification" (its quarterly cycles of about 90 days) |
 | KSK rollovers: add hold-down before use, and a revoked key kept published long enough | RFC 5011 section 2.4.1 |
 | The KSKs in the root zone against IANA's published trust anchors | root-anchors.xml, as RFC 9718 describes it |
 | The root servers' NS records and glue against the root hints | named.root, as InterNIC publishes it |
@@ -80,10 +86,14 @@ more than 180 days ahead.
 
 The calendar of planned rollovers is not published in one
 machine-readable place. It may be distilled from public announcements
-by a model run on Workers AI. Each entry keeps the address and the
-words it came from, and is marked as read by a machine; a revision
-that does not match an entry is "worth a look", never inconsistent,
-until the entry has been confirmed by a person.
+by a model run on Workers AI, into a table of entries, each with the
+address it came from, the words it was read from, when it was read,
+and who confirmed it and when (empty until a person does). Until an
+entry is confirmed, its reference is that address and those words,
+marked as read by a machine, and a revision that does not match it is
+"worth a look", never inconsistent. Confirming or correcting an entry
+works out again the revisions it covers, so that their verdicts
+follow it.
 
 **4. Against other sources of truth**
 
@@ -92,8 +102,29 @@ until the entry has been confirmed by a person.
 | The TLDs delegated against IANA's list | tlds-alpha-by-domain.txt; RDAP at rdap.iana.org |
 | Each TLD's name servers against IANA's RDAP | RDAP at rdap.iana.org |
 | Glue against what the DNS answers | decision 0011's records |
-| DS and NS changes against the TLDs' CDS, CDNSKEY and CSYNC | RFC 7344, RFC 8078, RFC 7477 |
+| DS and NS changes against the TLDs' CDS, CDNSKEY and CSYNC, asked of each TLD's own name servers at most once a day and kept with when they were seen, as decision 0011 keeps addresses; a TLD that publishes none is not checked | RFC 7344, RFC 8078, RFC 7477 |
 | Independent copies of a serial agree | decision 0006's content digests |
+
+### References
+
+- RFC 1034, RFC 1982, RFC 4033, RFC 4034, RFC 4035, RFC 5011, RFC 7344,
+  RFC 7477, RFC 8078, RFC 8976, RFC 9718, RFC 9904: each at
+  `https://www.rfc-editor.org/rfc/rfcN`, which does not change once
+  published.
+- IANA, DNS Security Algorithm Numbers and Digest Algorithms:
+  https://www.iana.org/assignments/dns-sec-alg-numbers/ (each result
+  records the registry's "last updated" date).
+- Root Zone ZSK Operator DPS, by version:
+  https://www.iana.org/dnssec/procedures/zsk-operator/ (v2.2 at
+  `dps-zsk-operator-v2.2.pdf`).
+- Root Zone KSK Operator DPS, by date:
+  https://www.iana.org/dnssec/procedures/ksk-operator/ (October 2026 at
+  `ksk-dps-20261007.html`).
+- Trust anchors: https://data.iana.org/root-anchors/root-anchors.xml.
+- Root hints: https://www.internic.net/domain/named.root, which carries
+  its own "last update" line and version.
+- TLDs: https://data.iana.org/TLD/tlds-alpha-by-domain.txt, which
+  carries its version, and RDAP at https://rdap.iana.org/.
 
 ## Reason
 
@@ -111,9 +142,14 @@ so keeps observed practice from being mistaken for a rule.
 - A table of results, `compliance`, derived and rebuildable, and a
   page that reads it.
 - References are data: each DPS revision, the trust anchors, the root
-  hints and the TLD list are fetched, kept with their dates, and
-  cited by revision, so that an old revision of the root zone is
-  never held to a rule written after it.
+  hints and the TLD list are fetched and kept in R2 under
+  `references/`, as received, with the date each was fetched and the
+  date it says it took effect, and cited by revision, so that an old
+  revision of the root zone is never held to a rule written after it.
+  Like the archive, they are kept for ever (decision 0003): checks of
+  old revisions depend on them, and the results cannot be rebuilt
+  without them. AGENTS.md's account of what is precious names them
+  once they exist.
 - Groups 1 and 2 come first. Group 3 needs the DPS texts and their
   dates, and the calendar needs Workers AI; group 4 needs IANA's list
   and RDAP, and the CDS work.
