@@ -76,7 +76,8 @@ export const CHECKS: Check[] = [
 	    "delegation-only: beside its apex's own records (SOA, NS, DNSKEY, " +
 	    "ZONEMD, NSEC and RRSIG) it holds only delegations (NS, DS, NSEC " +
 	    "and RRSIG at each TLD) and address records below a zone cut, " +
-	    "glue among them; an address under no delegation is orphan glue",
+	    "whether or not an NS record names them (those it does are " +
+	    "glue); an address under no delegation is orphan glue",
 	    references: [{ text: "observed practice: no published list of " +
 	    "the types allowed in the root zone was found", url: "" },
 	    { text: "RFC 9499, section 7 (glue, zone cut, delegation)",
