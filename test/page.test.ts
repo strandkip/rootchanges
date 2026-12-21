@@ -178,6 +178,8 @@ test("The front page introduces the three themes, on four pages, and holds no ta
 	assert.doesNotMatch(front, /<table/);
 	assert.doesNotMatch(front, /root-servers\.net/);
 	assert.match(front, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
+	assert.doesNotMatch(front, /revisions? so far/);
+	assert.match(front, /published, and what changed in each\.<\/p>\n\n<h2><a href="\/archive">/);
 	const l = textPage(data);
 	assert.match(l, /^# rootchanges\n/);
 	for (const t of ["archive", "today", "history", "events"])

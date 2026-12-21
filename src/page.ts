@@ -370,7 +370,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	return ["# rootchanges", "",
 	    "> Every revision of the DNS root zone, kept as it was published, " +
 	    "and what changed in each.", "",
-	    `${countText(d.count)} The same as HTML, for people: ${SITE}/`, "",
+	    `The same as HTML, for people: ${SITE}/`, "",
 	    "The site has three themes: the archive; visualisations of the " +
 	    "root zone, today and over time; and events. Each has a page, given here " +
 	    "as text.", "",
@@ -429,8 +429,6 @@ ${nav(null)}
 <h1>rootchanges</h1>
 <p class="lede">Every revision of the DNS root zone, kept as it was
 published, and what changed in each.</p>
-<p>${countText(d.count)} Follow along with the <a href="/feed">Atom
-feed</a>, or one TLD's at <code>/tld/NAME/feed</code>.</p>
 
 ${themeHead(ARCHIVE)}
 <p>${esc(coverageText(d.coverage))}</p>
