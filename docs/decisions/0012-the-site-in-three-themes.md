@@ -33,6 +33,11 @@ The themes' addresses are `/archive`, `/today`, `/history` and
 `/events` (Joe, 21 December 2026), each with a `.txt` twin for robots,
 and `llms.txt` follows the same three themes.
 
+Compliance (decision 0013) became a theme of its own, at
+`/compliance`, with the front page showing its last 30 days (Joe, 21
+December 2026). Its events, a check that starts or stops finding
+something inconsistent, go into the events log with the rest.
+
 ### Addresses already in use stay
 
 Every address served now keeps working (Joe, 21 December 2026:

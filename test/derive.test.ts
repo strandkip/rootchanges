@@ -107,6 +107,25 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	assert.deepEqual(a.problems, []);
 });
 
+test("A check that starts or stops failing is an event", async () => {
+	const a = new Archive();
+	const sha1 = "example.\t86400\tIN\tDS\t1 13 1 " + "00".repeat(20);
+	a.add(2026121900, "zone", enc(baseZone(2026121900)));
+	a.add(2026121901, "zone", enc(baseZone(2026121901, sha1)));
+	a.add(2026121902, "zone", enc(baseZone(2026121902, sha1)));
+	a.add(2026121903, "zone", enc(baseZone(2026121903)));
+	assert.equal(await derive(a, NOW), 4);
+	const said = (serial: number) => a.derived.get(serial)!.changes.events
+	    .filter((e) => e.kind === "compliance").map((e) => e.text);
+	assert.deepEqual(said(2026121901), ["The DS digests check found " +
+	    "something inconsistent: SHA-1 (MUST NOT, RFC 9904 and RFC 9905, " +
+	    "in the IANA registries): 1 TLD, .example."]);
+	assert.deepEqual(said(2026121902), [], "still failing is no news");
+	assert.deepEqual(said(2026121903),
+	    ["The DS digests check is consistent again."]);
+	assert.deepEqual(said(2026121900), [], "the first revision has none");
+});
+
 test("A revision that cannot be read is noted, and saved only if it never will be", async () => {
 	const a = new Archive();
 	a.add(1, "zone", enc("this is not a zone\n"));

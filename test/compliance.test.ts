@@ -23,8 +23,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHECKS, checkRevision, serialAfter, summarise,
-    type Result } from "../src/compliance.ts";
+import { CHECKS, checkRevision, complianceEvents, serialAfter, summarise,
+    type Result, type Verdict, windowDays } from "../src/compliance.ts";
 import { parseZone } from "../src/zone.ts";
 import { baseZone } from "./helpers.ts";
 
@@ -198,19 +198,58 @@ test("The root zone's keys may be neither MUST NOT nor NOT RECOMMENDED",
 	    "not checked");
 });
 
-test("Summaries keep CHECKS' order and fill in what the store lacks", () => {
-	const s = summarise({
-		counts: [{ check: "ds-digest", verdict: "inconsistent", n: 3 },
-		    { check: "ds-digest", verdict: "consistent", n: 2 }],
+test("Summaries keep CHECKS' order, by day, worst verdict first", () => {
+	const w = windowDays(Date.UTC(2026, 11, 21, 23, 59), 3);
+	assert.deepEqual(w, [20261219, 20261220, 20261221]);
+	assert.deepEqual(windowDays(Date.UTC(2026, 2, 1), 2), [20260228,
+	    20260301], "across the end of a month");
+	const c = summarise({
+		days: [
+		    { day: 20261219, check: "ds-digest", verdict: "consistent", n: 2 },
+		    { day: 20261219, check: "ds-digest", verdict: "inconsistent",
+		    n: 1 },
+		    { day: 20261220, check: "ds-digest", verdict: "not checked",
+		    n: 1 },
+		    { day: 20261220, check: "ds-digest", verdict: "consistent",
+		    n: 1 },
+		    { day: 20261101, check: "ds-digest", verdict: "bogus", n: 9 }],
+		held: [{ day: 20261219, n: 3 }, { day: 20261221, n: 1 }],
 		newest: [{ serial: 9, check: "ds-digest",
 		    verdict: "inconsistent", detail: "SHA-1" }],
 		spans: [{ check: "ds-digest", first: 4, last: 9 }],
-	});
-	assert.deepEqual(s.map((x) => x.check.id), CHECKS.map((c) => c.id));
-	const d = s.find((x) => x.check.id === "ds-digest")!;
-	assert.deepEqual(d.counts, { "consistent": 2, "inconsistent": 3,
-	    "not checked": 0 });
+		progress: { checked: 4, held: 5, first: 2026121900,
+		    last: 2026122000 },
+	}, w);
+	assert.deepEqual(c.checks.map((x) => x.check.id),
+	    CHECKS.map((x) => x.id));
+	const d = c.checks.find((x) => x.check.id === "ds-digest")!;
+	assert.deepEqual(d.counts, { "consistent": 3, "inconsistent": 1,
+	    "not checked": 1 });
+	assert.deepEqual(d.days.map((x) => [x.state, x.n]),
+	    [["inconsistent", 3], ["consistent", 0], ["waiting", 1]]);
 	assert.deepEqual([d.newest?.serial, d.first, d.last], [9, 4, 9]);
-	const e = s.find((x) => x.check.id === "serial")!;
+	const e = c.checks.find((x) => x.check.id === "serial")!;
 	assert.deepEqual([e.newest, e.first, e.last], [null, null, null]);
+	assert.deepEqual(e.days.map((x) => x.state),
+	    ["waiting", "none", "waiting"]);
+	assert.equal(c.progress.checked, 4);
+});
+
+test("Events say when a check starts or stops failing, not while it does",
+    () => {
+	const r = (check: string, verdict: Verdict, detail = "x"):
+	    Result => ({ check, verdict, detail });
+	assert.deepEqual(complianceEvents([r("ds-digest", "consistent")],
+	    [r("ds-digest", "inconsistent", "SHA-1")]), [{ tld: ".",
+	    kind: "compliance", text: "The DS digests check found something " +
+	    "inconsistent: SHA-1.", short: "the DS digests check failing" }]);
+	assert.deepEqual(complianceEvents([r("ds-digest", "inconsistent")],
+	    [r("ds-digest", "inconsistent")]), []);
+	assert.deepEqual(complianceEvents([r("ds-digest", "inconsistent")],
+	    [r("ds-digest", "consistent")]).map((e) => e.short),
+	    ["the DS digests check passing again"]);
+	assert.deepEqual(complianceEvents([r("serial", "not checked")],
+	    [r("serial", "inconsistent")]).length, 1);
+	assert.deepEqual(complianceEvents([r("root-keys", "not checked")],
+	    [r("root-keys", "consistent")]), [], "a first check is no news");
 });

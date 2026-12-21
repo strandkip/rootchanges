@@ -179,6 +179,43 @@ test("Revisions are checked again after 0020, unless they could not be read",
 	    [[2026121900, null], [2026121901, 0]]);
 });
 
+test("Compliance comes by day from the window's first day", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined) VALUES (?, ?, 'zone', 's', ?, 1, " +
+	    "1, '', NULL, NULL, 'p', 'o', 0)");
+	const res = d.db.prepare("INSERT INTO compliance (serial, \"check\", " +
+	    "verdict, detail) VALUES (?, ?, ?, ?)");
+	add.run(2026111900, "a", 1);	/* before the window */
+	add.run(2026122000, "b", 2);
+	add.run(2026122001, "c", 3);
+	add.run(2026122100, "d", 4);	/* held, not checked yet */
+	res.run(2026111900, "ds-digest", "inconsistent", "old");
+	res.run(2026122000, "ds-digest", "inconsistent", "SHA-1");
+	res.run(2026122001, "ds-digest", "consistent", "");
+	const store = new CloudStore(d.d1, {} as any);
+	const r = await store.complianceRows(20261201);
+	assert.deepEqual(r.days.map((x) => ({ ...x })).sort((a, b) =>
+	    a.verdict.localeCompare(b.verdict)), [
+		{ day: 20261220, check: "ds-digest", verdict: "consistent", n: 1 },
+		{ day: 20261220, check: "ds-digest", verdict: "inconsistent", n: 1 },
+	]);
+	assert.deepEqual(r.held.map((x) => [x.day, x.n]),
+	    [[20261220, 2], [20261221, 1]]);
+	assert.deepEqual(r.newest.map((x) => x.serial), [2026122001]);
+	assert.deepEqual(r.spans.map((x) => [x.first, x.last]),
+	    [[2026111900, 2026122000]]);
+	assert.deepEqual(r.progress, { checked: 3, held: 4, first: 2026111900,
+	    last: 2026122001 });
+});
+
 test("Revisions from a source not yet usable are held but never shown",
     async (t) => {
 	let d;

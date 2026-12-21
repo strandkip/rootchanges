@@ -38,7 +38,8 @@ import { thousands } from "./summary.ts";
 
 export type Kind = "tld-added" | "tld-removed" | "ns" | "glue" | "signed" |
     "unsigned" | "ds-algorithm" | "ds" | "key-added" | "key-removed" |
-    "key-revoked" | "root-servers" | "root-addresses" | "soa" | "zonemd";
+    "key-revoked" | "root-servers" | "root-addresses" | "soa" | "zonemd" |
+    "compliance";
 
 export interface Event {
 	tld: string;	/* without its final dot; "." for the root zone itself */
