@@ -165,3 +165,19 @@ export function moved(url: URL): string | null {
 	return url.hostname === OLD_HOST ?
 	    `${SITE}${url.pathname}${url.search}` : null;
 }
+
+/*
+ * The answer to a request to the site's first address, a permanent
+ * redirect, with h, the site's usual headers, or null for a request to
+ * any other name.
+ */
+export function movedResponse(url: URL, method: string, h: Headers):
+    Response | null {
+	const to = moved(url);
+	if (to === null)
+		return null;
+	h.set("location", to);
+	h.set("cache-control", "public, max-age=86400");
+	return new Response(method === "HEAD" ? null : `Moved to ${to}\n`,
+	    { status: 301, headers: h });
+}

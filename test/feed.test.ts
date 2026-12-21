@@ -27,7 +27,7 @@ import { revisionsFeed, shorten, SUMMARY_MAX, tldFeed, xml } from
     "../src/feed.ts";
 import { recordsHeader, revisionPage, revisionText, type RevisionData } from "../src/page.ts";
 import { type ChangeRow } from "../src/store.ts";
-import { moved } from "../src/summary.ts";
+import { moved, movedResponse } from "../src/summary.ts";
 
 const row: ChangeRow = {
 	serial: 2026121901, previous: 2026121900,
@@ -205,4 +205,20 @@ test("The first address redirects to the same path at the new one", () => {
 	assert.equal(moved(new URL("https://rootchanges.org/feed")), null);
 	assert.equal(moved(new URL("https://rootchanges.strandkip.workers.dev/")),
 	    null);
+});
+
+test("The first address answers 301, with an empty body for HEAD", async () => {
+	const old = new URL("https://rootchanges.strandkip.nl/2026122100.txt");
+	const get = movedResponse(old, "GET", new Headers())!;
+	assert.equal(get.status, 301);
+	assert.equal(get.headers.get("location"),
+	    "https://rootchanges.org/2026122100.txt");
+	assert.equal(get.headers.get("cache-control"), "public, max-age=86400");
+	assert.equal(await get.text(),
+	    "Moved to https://rootchanges.org/2026122100.txt\n");
+	const head = movedResponse(old, "HEAD", new Headers())!;
+	assert.equal(head.status, 301);
+	assert.equal(head.body, null);
+	assert.equal(movedResponse(new URL("https://rootchanges.org/"), "GET",
+	    new Headers()), null);
 });
