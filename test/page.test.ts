@@ -252,6 +252,8 @@ test("Events leave out revisions with nothing to tell", () => {
 	assert.match(eventsPage(said), /2026122100<\/a>, [^:]*:[^:]*: a new ZSK\n<ul>\n<li>A new ZSK, key tag 1 \(RSASHA256\), was published in the root zone\.<\/li>\n<\/ul>\n<\/li>/);
 	assert.match(eventsText(said), /: a new ZSK\n  - A new ZSK, key tag 1/);
 	assert.match(frontPage(said), /: a new ZSK<\/li>/, "headlines alone");
+	assert.match(eventsPage(said), /<a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9794">RFC 9794<\/a>/);
+	assert.match(eventsText(said), /NIST SP 800-57 Part 1 \(https:\/\/csrc\.nist\.gov\/pubs\/sp\/800\/57\/pt1\/r5\/final\)/);
 });
 
 test("Today has the newest numbers; history has the charts", () => {

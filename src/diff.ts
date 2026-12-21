@@ -35,6 +35,7 @@ import { typeText } from "./rdata.ts";
 import { type RR } from "./zone.ts";
 import { compareRRs } from "./zonemd.ts";
 import { type Ds, type Event, Facts, type Key } from "./events.ts";
+import { postQuantum, strengthOf } from "./strength.ts";
 import { kskNameOf } from "./keys.ts";
 
 const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, NSEC = 47,
@@ -122,13 +123,15 @@ function keyText(rd: Uint8Array): string {
 function keyOf(rd: Uint8Array): Key {
 	const ksk = (((rd[0] << 8) | rd[1]) & 1) === 1, tag = keyTag(rd);
 	return { tag, ksk, algorithm: algorithmName(rd[3]),
-	    name: ksk ? kskNameOf(rd[3], tag) : null };
+	    name: ksk ? kskNameOf(rd[3], tag) : null,
+	    strength: strengthOf(rd[3], rd.subarray(4)) };
 }
 
 /* DS RDATA as events.ts sees it; too short to read, left out. */
 const dsList = (m: Map<string, Uint8Array>): Ds[] => [...m.values()]
     .filter((b) => b.length >= 4).map((b) => ({ tag: (b[0] << 8) | b[1],
-    algorithm: algorithmName(b[2]) }));
+    algorithm: algorithmName(b[2]), number: b[2],
+    postQuantum: postQuantum(b[2]) }));
 
 const list = (m: Map<string, Uint8Array>, f: (b: Uint8Array) => string) =>
     [...m.values()].map(f).join(", ");

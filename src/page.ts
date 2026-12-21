@@ -278,6 +278,22 @@ const EVENTS: Theme = { path: "/events", name: "Events",
 const THEMES = [ARCHIVE, TODAY, HISTORY, EVENTS];
 
 /* Which revisions the events come from (decision 0012). */
+/* What the words about keys mean, and whose they are. */
+const RFC9794 = "https://www.rfc-editor.org/rfc/rfc9794";
+const SP800_57 = "https://csrc.nist.gov/pubs/sp/800/57/pt1/r5/final";
+const KEYS_HTML = `A key named by its tag is described by its algorithm,
+an RSA key's modulus, the symmetric key it is comparable to, from table
+2 of <a href="${SP800_57}">NIST SP 800-57 Part 1</a>, and whether its
+algorithm is traditional or post-quantum, as
+<a href="${RFC9794}">RFC 9794</a> has those words: a traditional
+algorithm is one that a large enough quantum computer would break.`;
+const KEYS_TEXT = "A key named by its tag is described by its " +
+    "algorithm, an RSA key's modulus, the symmetric key it is comparable " +
+    `to, from table 2 of NIST SP 800-57 Part 1 (${SP800_57}), and ` +
+    "whether its algorithm is traditional or post-quantum, as RFC 9794 " +
+    `(${RFC9794}) has those words: a traditional algorithm is one that a ` +
+    "large enough quantum computer would break.";
+
 const EVENTS_FROM = "What happened in each revision we fetched " +
     "ourselves, newest first. Revisions back-filled from archives are " +
     "history, not news, and are left out.";
@@ -689,6 +705,7 @@ export function eventsPage(d: PageData, contact = CONTACT): string {
 ${events.length === 0 ? "<p>None lately.</p>" :
 	    `<ul>\n${events.map((c) => eventItem(c, d.said.get(c.serial)))
 	    .join("\n")}\n</ul>`}
+<p class="dim">${KEYS_HTML}</p>
 <p>Follow along with the <a href="/feed">Atom feed</a>, or one TLD's at
 <code>/tld/NAME/feed</code>.</p>`, contact);
 }
@@ -699,7 +716,7 @@ export function eventsText(d: PageData, contact = CONTACT): string {
 	    ...(events.length === 0 ? ["None lately."] : events.flatMap((c) =>
 	    [`- ${SITE}/${c.serial}.txt, ${when(c.fetched_at)}: ` +
 	    changedText(c), ...(d.said.get(c.serial) ?? []).map((s) =>
-	    `  - ${s}`)])), "",
+	    `  - ${s}`)])), "", KEYS_TEXT, "",
 	    `Atom feeds: ${SITE}/feed, and ${SITE}/tld/NAME/feed for one ` +
 	    "TLD's changes.", "", ...aboutText(contact)].join("\n");
 }

@@ -33,6 +33,7 @@
  * which field (Joe, 21 December 2026).
  */
 
+import { type Strength, strengthOf, strengthText } from "./strength.ts";
 import { thousands } from "./summary.ts";
 
 export type Kind = "tld-added" | "tld-removed" | "ns" | "glue" | "signed" |
@@ -52,12 +53,15 @@ export interface Key {
 	ksk: boolean;
 	algorithm: string;	/* its name */
 	name: string | null;	/* IANA's, such as KSK-2024, or null */
+	strength: Strength;
 }
 
 /* A DS, as the diff sees it. */
 export interface Ds {
 	tag: number;
-	algorithm: string;
+	algorithm: string;	/* its name */
+	number: number;		/* its algorithm number */
+	postQuantum: boolean;
 }
 
 /* "a", "a and b", "a, b and c" */
@@ -102,7 +106,9 @@ function addedRemoved(added: string[], removed: string[]): string {
 	    .filter((x) => x !== ""));
 }
 
-const algs = (ds: Ds[]) => [...new Set(ds.map((d) => d.algorithm))];
+/* DS algorithms by name, saying which are post-quantum (strength.ts). */
+const algs = (ds: Ds[]) => [...new Set(ds.map((d) => d.postQuantum ?
+    `${d.algorithm} (post-quantum)` : d.algorithm))];
 
 /*
  * What the diff found, gathered as it walks the records; events() turns
@@ -164,14 +170,18 @@ export class Facts {
 		for (const k of this.keys.added)
 			root("key-added", `a new ${k.ksk ? "KSK" : "ZSK"}, ` +
 			    `${k.name !== null ? `${k.name}, key tag ${k.tag}` :
-			    `key tag ${k.tag}`} (${k.algorithm}), was published in the ` +
-			    "root zone", `a new ${k.ksk ? "KSK" : "ZSK"}`);
+			    `key tag ${k.tag}`}, was published in the root zone: ` +
+			    strengthText(k.algorithm, k.strength),
+			    `a new ${k.ksk ? "KSK" : "ZSK"}`);
+		/* A key named by its tag is described in full (Joe). */
 		for (const k of this.keys.revoked)
-			root("key-revoked", `${keyText(k)} was revoked`,
+			root("key-revoked", `${keyText(k)} was revoked: ` +
+			    strengthText(k.algorithm, k.strength),
 			    `${keyText(k)} revoked`);
 		for (const k of this.keys.removed)
 			root("key-removed", `${keyText(k)} was taken out of the ` +
-			    "root zone", `${keyText(k)} removed`);
+			    `root zone: ${strengthText(k.algorithm, k.strength)}`,
+			    `${keyText(k)} removed`);
 		if (this.rootNs.added.length + this.rootNs.removed.length > 0)
 			root("root-servers", "the root zone's own name servers " +
 			    `changed: ${addedRemoved(this.rootNs.added,
@@ -235,9 +245,16 @@ export class Facts {
 				    `key ${x.tag}`);
 				const added = tags(d.after, d.before),
 				    removed = tags(d.before, d.after);
+				/* Keys named by tag are described; a DS gives only the
+				   algorithm, so an RSA key's size is not known here. */
+				const kinds = [...new Map(d.after.map((x) => [x.number,
+				    strengthText(x.algorithm, strengthOf(x.number,
+				    new Uint8Array()))])).values()];
 				add("ds", `${t}'s DS records changed` +
 				    (added.length + removed.length > 0 ?
-				    `: ${addedRemoved(added, removed)}` : ""),
+				    `: ${addedRemoved(added, removed)}; ` +
+				    `${added.length + removed.length === 1 ? "the key is" :
+				    "the keys are"} ${and(kinds)}` : ""),
 				    `${t}'s DS`);
 			}
 		}
