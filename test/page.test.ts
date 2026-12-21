@@ -290,6 +290,13 @@ test("Each address reaches its theme's page, or its text", () => {
 		assert.match(THEME_PAGES[t][0](data), /^<!DOCTYPE html>/);
 		assert.match(THEME_PAGES[t][1](data), /^# /);
 	}
+	/* Every theme with a page can be reached, and as text. */
+	for (const k of Object.keys(THEME_PAGES) as (keyof typeof THEME_PAGES)[]) {
+		const path = k === "" ? "/" : `/${k}`;
+		assert.deepEqual(themeOf(path), { which: k, text: false }, path);
+		assert.deepEqual(themeOf(k === "" ? "/llms.txt" : `${path}.txt`),
+		    { which: k, text: true }, path);
+	}
 	assert.equal(THEME_PAGES[""][0], frontPage);
 	assert.equal(THEME_PAGES[""][1], textPage);
 	assert.equal(THEME_PAGES.archive[0], archivePage);

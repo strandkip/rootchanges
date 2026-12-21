@@ -309,13 +309,12 @@ function nav(here: Theme | null): string {
 const THEME = /^\/(?:(archive|today|history|events)(\.txt)?|(llms)\.txt)?$/;
 
 export function themeOf(path: string):
-    { which: "" | "archive" | "today" | "history" | "events";
-    text: boolean } | null {
+    { which: keyof typeof THEME_PAGES; text: boolean } | null {
 	const m = THEME.exec(path);
 	if (m === null)
 		return null;
-	return { which: (m[1] ?? "") as "" | "archive" | "today" |
-	    "history" | "events", text: m[2] !== undefined || m[3] !== undefined };
+	return { which: (m[1] ?? "") as keyof typeof THEME_PAGES,
+	    text: m[2] !== undefined || m[3] !== undefined };
 }
 
 /* The page and its text for each. */
