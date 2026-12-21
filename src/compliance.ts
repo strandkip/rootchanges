@@ -159,7 +159,7 @@ const owner = (rr: RR) => nameText(rr.owner);
 function delegationOnly(rrs: RR[]): Result {
 	const delegated = new Set(rrs.filter((r) => r.type === NS &&
 	    r.owner.length === 1).map(owner));
-	const bad: string[] = [], orphans: string[] = [];
+	const bad: string[] = [], orphans: string[] = [], uncut: string[] = [];
 	for (const r of rrs) {
 		const o = owner(r), type = r.type;
 		if (r.owner.length === 0) {
@@ -171,12 +171,17 @@ function delegationOnly(rrs: RR[]): Result {
 		if (type === A || type === AAAA) {
 			if (!cut)
 				orphans.push(`${o} ${typeName(type)}`);
-		} else if (!(cut && r.owner.length === 1 &&
+		} else if (r.owner.length === 1 && !cut && [DS, NSEC,
+		    RRSIG].includes(type))
+			uncut.push(`${o} ${typeName(type)}`);
+		else if (!(cut && r.owner.length === 1 &&
 		    [NS, DS, NSEC, RRSIG].includes(type)))
 			bad.push(`${o} ${typeName(type)}`);
 	}
 	const found = [...(bad.length === 0 ? [] : ["records that are " +
 	    `neither the apex's own, a delegation nor glue: ${examples(bad)}`]),
+	    ...(uncut.length === 0 ? [] : ["a delegation's records at a TLD " +
+	    `with no NS records: ${examples(uncut)}`]),
 	    ...(orphans.length === 0 ? [] : ["orphan glue, addresses under " +
 	    `no delegation: ${examples(orphans)}`])];
 	return found.length === 0 ? { check: "delegation-only",

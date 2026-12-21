@@ -81,7 +81,6 @@ test("The root zone holds only its apex, delegations and glue", () => {
 	for (const extra of [
 		"www.example.\t3600\tIN\tTXT\t\"hello\"",	/* below a TLD */
 		"example.\t3600\tIN\tTXT\t\"hello\"",	/* at a TLD */
-		"nowhere.\t3600\tIN\tDS\t1 13 2 " + "00".repeat(32), /* no NS */
 		".\t3600\tIN\tTXT\t\"hello\"",		/* at the apex */
 		".\t3600\tIN\tA\t192.0.2.1",		/* an address at the apex */
 	]) {
@@ -89,6 +88,14 @@ test("The root zone holds only its apex, delegations and glue", () => {
 		assert.equal(r.verdict, "inconsistent", extra);
 		assert.match(r.detail, /^records that are neither/);
 	}
+});
+
+test("A DS with no NS at its TLD is a delegation without a cut", () => {
+	const r = check("delegation-only", baseZone(2026122100,
+	    "nowhere.\t3600\tIN\tDS\t1 13 2 " + "00".repeat(32)));
+	assert.equal(r.verdict, "inconsistent");
+	assert.equal(r.detail, "a delegation's records at a TLD with no NS " +
+	    "records: nowhere. DS");
 });
 
 test("An address under no delegation is orphan glue", () => {
