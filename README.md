@@ -44,8 +44,9 @@ each with a small visualisation or two and links to its page; `/llms.txt`
 does the same as Markdown text, for robots and agents, and each theme's
 page has a text twin at the same address with `.txt` added.
 
-- `/archive`: how revisions are fetched and checked, coverage, the
-  sources, the newest revisions with their files, how each server last
+- `/archive`: how revisions are fetched and checked, coverage, with
+  what is being back-filled and a link to `/coverage` for the detail,
+  a link to `/sources`, the newest revisions with their files, how each server last
   answered, and recent problems.
 - `/today`: the newest revision's TLDs by type, its DS records by
   algorithm and digest type, and the root zone's own keys.

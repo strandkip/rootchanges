@@ -71,7 +71,7 @@ const data = {
 	changes: new Map(),
 	coverage: coverage([], 0),
 	size: [],
-	signing: [], keys: [], sources: [], events: [],
+	signing: [], keys: [], events: [],
 	now: 0,
 };
 const page = archivePage(data);
@@ -164,9 +164,9 @@ test("The archive and its text say how much is held", () => {
 	const c = coverage([{ date: 20261217, n: 2 }, { date: 20261219, n: 1 }],
 	    Date.UTC(2026, 11, 19, 12));
 	const p = archivePage({ ...data, coverage: c });
-	assert.match(p, /<h2>Coverage<\/h2>\n<p>2 days held of the 3 days from 2026-12-17 to 2026-12-19, with 3 revisions\. 1 gap; the longest is 2026-12-18 \(1 day\)\. <a href="\/coverage">Every gap<\/a>\.<\/p>\n<svg class="strip"/);
+	assert.match(p, /<h2>Coverage<\/h2>\n<p>2 days held of the 3 days from 2026-12-17 to 2026-12-19, with 3 revisions\. 1 gap; the longest is 2026-12-18 \(1 day\)\.<\/p>\n<svg class="strip"[^]*<\/svg>\n<p><a href="\/coverage">Coverage in detail<\/a>: every gap/);
 	assert.match(archiveText({ ...data, coverage: c }),
-	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nEvery gap, as text: https:\/\/rootchanges.strandkip.nl\/coverage.txt/);
+	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nCoverage in detail, as text: [^\n]*https:\/\/rootchanges.strandkip.nl\/coverage.txt/);
 	assert.match(archivePage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });
 
@@ -185,13 +185,15 @@ test("The front page introduces the three themes, on four pages, and holds no ta
 	assert.match(l, /\/sources\.txt and https:\/\/rootchanges\.strandkip\.nl\/coverage\.txt/);
 });
 
-test("The archive's methodology comes first; servers and problems are folded", () => {
+test("The archive's methodology comes first; revisions, servers and problems are folded", () => {
 	const order = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 	assert.deepEqual(order, ["Coverage", "Sources", "Newest revisions",
 	    "Servers", "Recent problems"]);
 	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
 	    .map((m) => m[1]);
-	assert.deepEqual(folded, ["Servers", "Recent problems"]);
+	assert.deepEqual(folded, ["Newest revisions", "Servers",
+	    "Recent problems"]);
+	assert.doesNotMatch(page, /<details class="section"[^>]*\bopen\b/);
 	assert.ok(page.indexOf("Every fifteen minutes") <
 	    page.indexOf("<h2>Coverage</h2>"));
 });
@@ -319,4 +321,18 @@ test("The type bar's names wrap rather than run off its edge", () => {
 	    .map((m) => Number(m[1]));
 	assert.ok(new Set(ys).size > 1, "more than one row");
 	assert.ok(ys.every((y) => y < h));
+});
+
+test("The archive says what is being back-filled, and points at the sources", () => {
+	const c = coverage([{ date: 20140305, n: 1 }], Date.UTC(2026, 11, 21, 12),
+	    [{ source: "example/archive", zones: 7, first: 2014030500,
+	    last: 2014030600 }]);
+	const p = archivePage({ ...data, coverage: c });
+	const at = p.indexOf("Being back-filled now: example/archive, 7 zones");
+	assert.ok(at > 0 && at < p.indexOf('<svg class="strip"'));
+	assert.match(archiveText({ ...data, coverage: c }),
+	    /\n\nBeing back-filled now: example\/archive, 7 zones/);
+	assert.doesNotMatch(archivePage(data), /Being back-filled/);
+	assert.match(p, /<a href="\/sources">The sources<\/a> lists each/);
+	assert.match(archiveText(data), /on what terms: https:\/\/rootchanges\.strandkip\.nl\/sources\.txt/);
 });

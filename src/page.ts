@@ -72,7 +72,6 @@ export interface PageData {
 	size: SizePoint[];
 	signing: SignPoint[];
 	keys: KeyPoint[];
-	sources: SourceStats[];
 	/* Our own fetches' changes, newest first, for events. */
 	events: ChangeRow[];
 	now: number;
@@ -483,16 +482,6 @@ ${byRecent(d.servers).map(row).join("\n")}
 </table>`;
 }
 
-/* The sources, briefly, as on /sources. */
-function sourcesHtml(list: SourceStats[]): string {
-	return list.length === 0 ? "<p>None yet.</p>" : `<table>
-<tr><th>Source</th><th>Held</th><th>Days covered</th></tr>
-${list.map((s) => `<tr><td><a href="${esc(s.url)}">${esc(s.title)}</a></td>` +
-	    `<td>${esc(heldText(s))}</td><td>${esc(densityText(s))}</td></tr>`)
-	    .join("\n")}
-</table>`;
-}
-
 const METHOD = "Every fifteen minutes this asks root servers and ICANN's " +
     "transfer servers for the root zone's serial. When a new one appears " +
     "it fetches the zone, from the file IANA publishes or by zone " +
@@ -526,21 +515,26 @@ ${esc(METHOD).replace("the file IANA publishes",
 <p>${CONFIDENCE}</p>
 
 <h2>Coverage</h2>
-<p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
-${strip(d.coverage)}
+<p>${esc(coverageText(d.coverage))}</p>
+${d.coverage.filling.length > 0 ?
+	    `<p>${esc(fillingText(d.coverage))}</p>\n` : ""}${strip(d.coverage)}
+<p><a href="/coverage">Coverage in detail</a>: every gap, and the
+years where another source would help most.</p>
 
 <h2>Sources</h2>
-${sourcesHtml(d.sources)}
-<p class="dim"><a href="/sources">The sources</a> says what each is,
-and on what terms.</p>
+<p>The revisions come from our own fetches and from archives others
+have kept. <a href="/sources">The sources</a> lists each, with thanks
+to those who kept it, how much it holds, and on what terms.</p>
 
-<h2>Newest revisions</h2>
+<details class="section">
+<summary><h2>Newest revisions</h2></summary>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
 <tr><th>Serial</th><th>Fetched</th><th>Confidence</th><th>Changes</th><th>From</th><th>File</th></tr>
 ${revs}
 </table>`}
 <p class="dim">Each serial links to what changed in it, and each size
 to its file. ${FILES}</p>
+</details>
 
 <details class="section">
 <summary><h2>Servers</h2></summary>
@@ -561,12 +555,14 @@ export function archiveText(d: PageData, contact = CONTACT): string {
 	    `the file IANA publishes (${ZONE_URL})`)}`, "", CONFIDENCE, "",
 	    `The same as HTML: ${SITE}${ARCHIVE.path}`, "",
 	    "## Coverage", "", coverageText(d.coverage), "",
-	    `Every gap, as text: ${SITE}/coverage.txt`, "",
-	    "## Sources", "", mdRow(["Source", "URL", "Held", "Days covered"]),
-	    mdRow(["---", "---", "---", "---"]),
-	    ...d.sources.map((s) => mdRow([s.title, s.url, heldText(s),
-	    densityText(s)])), "",
-	    `What each is, and on what terms: ${SITE}/sources.txt`, "",
+	    ...(d.coverage.filling.length > 0 ?
+	    [fillingText(d.coverage), ""] : []),
+	    `Coverage in detail, as text: every gap, and the years where ` +
+	    `another source would help most: ${SITE}/coverage.txt`, "",
+	    "## Sources", "", "The revisions come from our own fetches and " +
+	    "from archives others have kept. Each, with thanks to those who " +
+	    `kept it, how much it holds, and on what terms: ${SITE}/sources.txt`,
+	    "",
 	    "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");

@@ -80,12 +80,12 @@ async function themeData(store: CloudStore,
 	const now = Date.now();
 	const d: PageData = { revisions: [], count: 0, servers: [],
 	    problems: [], changes: new Map(), coverage: coverage([], now),
-	    size: [], signing: [], keys: [], sources: [], events: [], now };
+	    size: [], signing: [], keys: [], events: [], now };
 	if (which === "archive") {
-		const [revisions, problems, hist, count, held, list, sheld] =
+		const [revisions, problems, hist, count, held, filling] =
 		    await Promise.all([store.revisions(50), store.problems(10),
-		    store.history(), store.count(), store.held(), store.sources(),
-		    store.sourceHeld()]);
+		    store.history(), store.count(), store.held(),
+		    store.filling(now - FILLING_MS)]);
 		d.revisions = revisions.map(page);
 		d.changes = await store.changesFor([...new Set(
 		    revisions.map((r) => r.serial))]);
@@ -93,8 +93,7 @@ async function themeData(store: CloudStore,
 		    h: hist.get(server.address) }));
 		d.problems = problems;
 		d.count = count;
-		d.coverage = coverage(held, now);
-		d.sources = sourceStats(list, sheld);
+		d.coverage = coverage(held, now, filling);
 		return d;
 	}
 	if (which === "events") {
