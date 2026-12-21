@@ -75,10 +75,17 @@ export const CHECKS: Check[] = [
 	{ id: "delegation-only", group: 1, title: "The root zone is " +
 	    "delegation-only: beside its apex's own records (SOA, NS, DNSKEY, " +
 	    "ZONEMD, NSEC and RRSIG) it holds only delegations (NS, DS, NSEC " +
-	    "and RRSIG at each TLD) and glue, the address records at or " +
-	    "below a zone cut",
+	    "and RRSIG at each TLD) and address records below a zone cut, " +
+	    "glue among them; an address under no delegation is orphan glue",
 	    references: [{ text: "observed practice: no published list of " +
 	    "the types allowed in the root zone was found", url: "" },
+	    { text: "RFC 9499, section 7 (glue, zone cut, delegation)",
+	    url: "https://www.rfc-editor.org/rfc/rfc9499#section-7" },
+	    rfc(9471),
+	    { text: "SSAC, SAC048, section 4.2 (orphan glue)",
+	    url: "https://itp.cdn.icann.org/en/files/" +
+	    "security-and-stability-advisory-committee-ssac-reports/" +
+	    "sac-048-en.pdf" },
 	    { text: "IANA, Technical requirements for authoritative name " +
 	    "servers (delegations: NS, DS and glue)",
 	    url: "https://www.iana.org/help/nameserver-requirements" },
@@ -151,15 +158,23 @@ function examples(xs: string[]): string {
 const owner = (rr: RR) => nameText(rr.owner);
 
 /*
- * Glue is every address record at or below a zone cut, whether a name
- * server needs it or not (Joe, 21 December 2026). An address whose TLD
- * has no delegation is no longer glue but the root zone's own data:
- * orphan glue.
+ * In RFC 9499's terms (section 7, after RFC 1034): a delegation is an
+ * NS RRset, made at a zone cut, so in the root zone a TLD is delegated
+ * if and only if it has NS records. Glue is the address records of
+ * name servers whose names are below a cut. An address below a cut that
+ * no NS record names is not glue, but is just as harmless, so it is
+ * consistent and only mentioned (Joe, 21 December 2026). An address
+ * under no cut is the root zone's own data: orphan glue, as SAC048
+ * section 4.2 has it, "when the delegation point NS record referencing
+ * it is removed".
  */
 function delegationOnly(rrs: RR[]): Result {
 	const delegated = new Set(rrs.filter((r) => r.type === NS &&
 	    r.owner.length === 1).map(owner));
-	const bad: string[] = [], orphans: string[] = [], uncut: string[] = [];
+	const targets = new Set(rrs.filter((r) => r.type === NS)
+	    .map((r) => rdataText(NS, r.rdata).toLowerCase()));
+	const bad: string[] = [], orphans: string[] = [], uncut: string[] = [],
+	    unnamed: string[] = [];
 	for (const r of rrs) {
 		const o = owner(r), type = r.type;
 		if (r.owner.length === 0) {
@@ -171,6 +186,8 @@ function delegationOnly(rrs: RR[]): Result {
 		if (type === A || type === AAAA) {
 			if (!cut)
 				orphans.push(`${o} ${typeName(type)}`);
+			else if (!targets.has(o))
+				unnamed.push(`${o} ${typeName(type)}`);
 		} else if (r.owner.length === 1 && !cut && [DS, NSEC,
 		    RRSIG].includes(type))
 			uncut.push(`${o} ${typeName(type)}`);
@@ -179,14 +196,19 @@ function delegationOnly(rrs: RR[]): Result {
 			bad.push(`${o} ${typeName(type)}`);
 	}
 	const found = [...(bad.length === 0 ? [] : ["records that are " +
-	    `neither the apex's own, a delegation nor glue: ${examples(bad)}`]),
-	    ...(uncut.length === 0 ? [] : ["a delegation's records at a TLD " +
-	    `with no NS records: ${examples(uncut)}`]),
+	    `neither the apex's own nor part of a delegation: ` +
+	    examples(bad)]),
+	    ...(uncut.length === 0 ? [] : ["DS, NSEC or RRSIG records at a " +
+	    `TLD with no delegation: ${examples(uncut)}`]),
 	    ...(orphans.length === 0 ? [] : ["orphan glue, addresses under " +
-	    `no delegation: ${examples(orphans)}`])];
+	    "no delegation and so data of the root zone itself: " +
+	    examples(orphans)])];
+	const also = unnamed.length === 0 ? "" : "addresses below a zone " +
+	    `cut that no NS record names, so not glue: ${examples(unnamed)}`;
 	return found.length === 0 ? { check: "delegation-only",
-	    verdict: "consistent", detail: "" } : { check: "delegation-only",
-	    verdict: "inconsistent", detail: found.join("; ") };
+	    verdict: "consistent", detail: also } : { check: "delegation-only",
+	    verdict: "inconsistent", detail: [...found, ...(also === "" ? [] :
+	    [also])].join("; ") };
 }
 
 const TYPES: Record<number, string> = { 1: "A", 2: "NS", 5: "CNAME",

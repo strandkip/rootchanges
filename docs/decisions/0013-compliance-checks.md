@@ -47,7 +47,7 @@ new data; the others come as their sources are ingested.
 | The serial increases, in serial number arithmetic | RFC 1034 section 4.3.5; RFC 1982 |
 | ZONEMD verifies, where present | RFC 8976 |
 | DNSSEC verifies against the trust anchor | RFC 4033, 4034, 4035 |
-| The root zone is delegation-only: beside the apex's own records (SOA, NS, DNSKEY, ZONEMD, NSEC and RRSIG), it holds only delegations (NS and DS at each TLD) and glue, every address record at or below a zone cut, needed or not (Joe, 21 December 2026); an address under no delegation is orphan glue | observed practice |
+| The root zone is delegation-only: beside the apex's own records (SOA, NS, DNSKEY, ZONEMD, NSEC and RRSIG), it holds only delegations (NS and DS at each TLD) and address records below a zone cut, glue among them, needed or not (Joe, 21 December 2026); an address under no delegation is orphan glue | observed practice; RFC 9499 section 7 and RFC 9471 for glue, zone cuts and delegations; SSAC SAC048 section 4.2 for orphan glue |
 | Revisions appear at the usual cadence, about twice a day | observed practice |
 | SOA timers and TTLs keep their usual values | observed practice |
 
