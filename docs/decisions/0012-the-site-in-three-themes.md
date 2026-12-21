@@ -1,0 +1,86 @@
+# 0012. The site is organised in three themes: the archive, pictures of the root, and events
+
+- **Status:** Accepted (Joe, 21 December 2026); the section names and
+  addresses below are proposals until Joe confirms them
+- **Recorded:** 21 December 2026
+
+## Decision
+
+The site is organised around three themes. The front page introduces
+each in a few sentences, with one or two small pictures and a link to
+the theme's own page, which has the full explanations and data.
+
+1. **The archive.** The collections, which overlap, each one
+   documented; the copies as received, kept for ever; and the records
+   derived for each serial, with their confidence. Its page holds what
+   /sources, /coverage, the revision pages, the downloads and the
+   methodology hold now, and the list of newest revisions, which leaves
+   the front page.
+2. **Pictures of the root**, in two parts:
+   - **today**: what the root looks like in its newest revision: its
+     TLDs by type, DS and algorithms, and later who originates its name
+     servers' addresses (decision 0011). Later still it may take a
+     date, and show the root as it was that day, with today as the
+     default;
+   - **over time**: how it has changed: the size, DNSSEC and KSK
+     charts, and later the name servers' origins.
+3. **Events.** Changes worth telling people about, collected in one
+   place and offered as a page that reads like a blog, an Atom feed
+   and, later, webhooks. A revision whose only changes are signatures
+   or the serial is not an event.
+
+Proposed addresses: `/archive`, `/today`, `/history`, `/events`, each
+with a `.txt` twin for robots, and `llms.txt` following the same three
+themes.
+
+### Addresses already in use stay
+
+Every address served now keeps working (Joe, 21 December 2026:
+/sources and /coverage have been given to people). Pages that remain
+become parts of a theme, under their present addresses: /sources and
+/coverage under the archive; /size, /dnssec and /keys under history;
+/SERIAL, its files, /feed and /tld/NAME/feed as they are. Any page
+that stops existing on its own answers with a permanent redirect to
+where its content went.
+
+### Events are derived data
+
+Events are worked out from each revision's changes by a classifier,
+into a table in D1 that can be rebuilt like the rest. Kinds to start
+with: a TLD added or removed; a TLD's NS, glue or DS changed; a TLD's
+DS algorithm changed; an apex DNSKEY added or removed (a ZSK or KSK
+roll); a root server's address changed. The events page, the feed and
+webhooks all read that table, so they cannot disagree.
+
+Each event records when it happened (its revision) and when
+rootchanges learnt of it. Events from back-filled revisions are part
+of the history but are never pushed as news: not in the feed's newest
+entries, nor sent to webhooks.
+
+An event may carry an annotation worked out from the table itself,
+such as "the third ZSK introduced this year; the last was 2 October":
+a template per kind, with nothing that is not in the archive.
+
+### The order of the work
+
+1. The theme pages and the front page, mostly moving what exists, with
+   small pictures on the front page and the full ones on the theme
+   pages.
+2. The events table and its classifier.
+3. The events page, and a feed built from events.
+4. Annotations.
+5. Webhooks.
+
+A feed that readers cannot subscribe to helps no one: why Reeder and
+Feedbin refuse /feed (December 2026) is to be understood before
+events lean on a feed.
+
+## Reason
+
+The site grew page by page, and the front page now carries everything
+at full size (683 KB on 20 December 2026). Three themes match what the
+site is for: keeping the root's history faithfully, showing what it
+looks like and how it changed, and saying when something worth knowing
+happens. Making events a table of their own, rather than a view of
+revisions, lets the page, the feed and webhooks share one definition of
+what is worth telling, and keeps back-filled history out of the news.

@@ -17,3 +17,4 @@ why.
 | [0009](0009-the-site-s-own-work-is-cc-by.md) | The site's own work is under CC BY 4.0 | Accepted |
 | [0010](0010-records-served-from-the-best-copy.md) | Each serial's records are served from the copy held with most confidence | Accepted |
 | [0011](0011-name-servers-and-their-origins.md) | The root's name servers, their addresses and their origin AS are recorded, with where each came from | Accepted |
+| [0012](0012-the-site-in-three-themes.md) | The site is organised in three themes: the archive, pictures of the root, and events | Accepted |
