@@ -777,3 +777,90 @@ test("A copy filed is graded with its serial's others, even if its " +
 	await store.setContent(2026122100, "a", "x");
 	assert.deepEqual(await store.ungraded(10), []);
 });
+
+test("Copies filed at once never write over one another", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const bucket = new MemoryBucket();
+	const store = new CloudStore(d.d1, bucket as any);
+	const rev = (sha256: string, origin: string) => ({ serial: 2016072601,
+	    sha256, kind: "zone" as const, source: "s", fetchedAt: 0, size: 1,
+	    verified: false, checks: 1, detail: "", zonemd: null, anchor: null,
+	    provenance: "p", origin, dataSource: "unknown" });
+	/* Two runs, each filing a different copy, both taking it as the first. */
+	await Promise.all([
+		store.save(rev("a".repeat(64), "root-zone-history"),
+		    new Uint8Array([1])),
+		store.save(rev("b".repeat(64), "saveroot"), new Uint8Array([2])),
+	]);
+	/* And the same copy twice. */
+	await Promise.all([
+		store.save(rev("c".repeat(64), "tldr"), new Uint8Array([3])),
+		store.save(rev("c".repeat(64), "tldr"), new Uint8Array([3])),
+	]);
+	const rows = d.db.prepare("SELECT sha256, object FROM revisions " +
+	    "ORDER BY sha256").all().map((r: any) => `${r.sha256[0]} ${r.object}`);
+	assert.deepEqual(rows, [
+		"a zones/2016/2016072601.zone.gz",
+		"b zones/2016/2016072601-bbbbbbbbbbbbbbbb.zone.gz",
+		"c zones/2016/2016072601-cccccccccccccccc.zone.gz",
+	]);
+	for (const r of d.db.prepare("SELECT sha256, object FROM " +
+	    "revisions").all() as any[])
+		assert.equal(bucket.objects.get(r.object)!.customMetadata!.sha256,
+		    r.sha256, r.object);
+	assert.equal(bucket.objects.size, 3);
+});
+
+test("A copy whose object was written before its row is filed under it",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const bucket = new MemoryBucket();
+	const sha256 = "d".repeat(64);
+	await bucket.put("zones/2016/2016072601.zone.gz", new Uint8Array([9]),
+	    { customMetadata: { sha256 } });
+	const store = new CloudStore(d.d1, bucket as any);
+	await store.save({ serial: 2016072601, sha256, kind: "zone",
+	    source: "s", fetchedAt: 0, size: 1, verified: false, checks: 1,
+	    detail: "", zonemd: null, anchor: null, provenance: "p",
+	    origin: "rootchanges", dataSource: "unknown" }, new Uint8Array([9]));
+	assert.deepEqual(d.db.prepare("SELECT object FROM revisions").all()
+	    .map((r: any) => r.object), ["zones/2016/2016072601.zone.gz"]);
+	assert.equal(bucket.objects.size, 1);
+});
+
+test("A copy whose names both hold other bytes is not filed", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const bucket = new MemoryBucket();
+	const sha256 = "e".repeat(64);
+	await bucket.put("zones/2016/2016072601.zone.gz", new Uint8Array([1]),
+	    { customMetadata: { sha256: "1".repeat(64) } });
+	await bucket.put(`zones/2016/2016072601-${"e".repeat(16)}.zone.gz`,
+	    new Uint8Array([2]), { customMetadata: { sha256: "2".repeat(64) } });
+	const store = new CloudStore(d.d1, bucket as any);
+	await assert.rejects(store.save({ serial: 2016072601, sha256,
+	    kind: "zone", source: "s", fetchedAt: 0, size: 1, verified: false,
+	    checks: 1, detail: "", zonemd: null, anchor: null, provenance: "p",
+	    origin: "rootchanges", dataSource: "unknown" }, new Uint8Array([3])),
+	    /holds other bytes/);
+	assert.deepEqual(d.db.prepare("SELECT * FROM revisions").all(), []);
+	assert.equal(bucket.objects.get("zones/2016/2016072601.zone.gz")!
+	    .customMetadata!.sha256, "1".repeat(64));
+});

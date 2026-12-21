@@ -310,13 +310,19 @@ export class MemoryBucket {
 	    customMetadata?: Record<string, string> }>();
 
 	async put(key: string, body: Uint8Array | string,
-	    o?: { customMetadata?: Record<string, string> }): Promise<void> {
+	    o?: { customMetadata?: Record<string, string>; onlyIf?: Headers }):
+	    Promise<object | null> {
+		if (o?.onlyIf?.get("if-none-match") === "*" && this.objects.has(key))
+			return null;
 		this.objects.set(key, { body: typeof body === "string" ?
 		    new TextEncoder().encode(body) : body.slice(),
 		    customMetadata: o?.customMetadata });
+		return {};
 	}
-	async head(key: string): Promise<object | null> {
-		return this.objects.has(key) ? {} : null;
+	async head(key: string):
+	    Promise<{ customMetadata?: Record<string, string> } | null> {
+		const o = this.objects.get(key);
+		return o === undefined ? null : { customMetadata: o.customMetadata };
 	}
 	async get(key: string): Promise<object | null> {
 		const o = this.objects.get(key);
