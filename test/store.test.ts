@@ -839,3 +839,28 @@ test("A copy whose object was written before its row is filed under it",
 	    .map((r: any) => r.object), ["zones/2016/2016072601.zone.gz"]);
 	assert.equal(bucket.objects.size, 1);
 });
+
+test("A copy whose names both hold other bytes is not filed", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const bucket = new MemoryBucket();
+	const sha256 = "e".repeat(64);
+	await bucket.put("zones/2016/2016072601.zone.gz", new Uint8Array([1]),
+	    { customMetadata: { sha256: "1".repeat(64) } });
+	await bucket.put(`zones/2016/2016072601-${"e".repeat(16)}.zone.gz`,
+	    new Uint8Array([2]), { customMetadata: { sha256: "2".repeat(64) } });
+	const store = new CloudStore(d.d1, bucket as any);
+	await assert.rejects(store.save({ serial: 2016072601, sha256,
+	    kind: "zone", source: "s", fetchedAt: 0, size: 1, verified: false,
+	    checks: 1, detail: "", zonemd: null, anchor: null, provenance: "p",
+	    origin: "rootchanges", dataSource: "unknown" }, new Uint8Array([3])),
+	    /holds other bytes/);
+	assert.deepEqual(d.db.prepare("SELECT * FROM revisions").all(), []);
+	assert.equal(bucket.objects.get("zones/2016/2016072601.zone.gz")!
+	    .customMetadata!.sha256, "1".repeat(64));
+});
