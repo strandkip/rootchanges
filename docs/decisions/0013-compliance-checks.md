@@ -80,13 +80,18 @@ more than 180 days ahead.
 | KSK and ZSK algorithms and sizes | the same |
 | ZSK rollovers each quarter, with pre- and post-publication | ZSK operator's DPS, "Zone Signing Key Rollover" and "Signing Specification" (its quarterly cycles of about 90 days) |
 | KSK rollovers: add hold-down before use, and a revoked key kept published long enough | RFC 5011 section 2.4.1 |
-| The KSKs in the root zone against IANA's published trust anchors | root-anchors.xml, as RFC 9718 describes it |
+| The KSKs in the root zone against IANA's published trust anchors, within each anchor's validFrom and validUntil | root-anchors.xml, as RFC 9718 describes it, fetched and its S/MIME signature (root-anchors.p7s) checked against the ICANN CA (icannbundle.pem) as RFC 9718 describes; a file whose signature fails is kept but never cited |
+| Each KSK's publication, first signing, revocation and removal against IANA's dates for it, and the current roll against its expected dates | IANA, "Trust Anchors and Rollovers": its rollover table and its table of every KSK |
+| ZSKs against the key signing ceremonies that signed them, by quarter | IANA's ceremony pages, each with its date and objectives ("Sign the ZSK for 2027Q2") |
 | The root servers' NS records and glue against the root hints | named.root, as InterNIC publishes it |
 | Observed rollovers against the announced calendar | announcements, distilled as below |
 
-The calendar of planned rollovers is not published in one
-machine-readable place. It may be distilled from public announcements
-by a model run on Workers AI, into a table of entries, each with the
+IANA publishes the KSK calendar as tables (Joe, 21 December 2026):
+the current roll's events with their expected dates, and every KSK
+with its key tag and the dates it was generated, signed from and to,
+revoked and removed. Those are parsed as they stand, and checked like
+any other reference. Announcements that are only prose may be
+distilled by a model run on Workers AI, into a table of entries, each with the
 address it came from, the words it was read from, when it was read,
 and who confirmed it and when (empty until a person does). Until an
 entry is confirmed, its reference is that address and those words,
@@ -120,7 +125,11 @@ follow it.
 - Root Zone KSK Operator DPS, by date:
   https://www.iana.org/dnssec/procedures/ksk-operator/ (October 2026 at
   `ksk-dps-20261007.html`).
-- Trust anchors: https://data.iana.org/root-anchors/root-anchors.xml.
+- Trust anchors: https://data.iana.org/root-anchors/root-anchors.xml,
+  with root-anchors.p7s and icannbundle.pem beside it.
+- Rollovers and every KSK's dates: https://www.iana.org/dnssec/files.
+- Key signing ceremonies: https://www.iana.org/dnssec/ceremonies/N,
+  one page each.
 - Root hints: https://www.internic.net/domain/named.root, which carries
   its own "last update" line and version.
 - TLDs: https://data.iana.org/TLD/tlds-alpha-by-domain.txt, which
