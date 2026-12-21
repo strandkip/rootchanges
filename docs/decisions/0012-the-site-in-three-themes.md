@@ -1,7 +1,6 @@
 # 0012. The site is organised in three themes: the archive, pictures of the root, and events
 
-- **Status:** Accepted (Joe, 21 December 2026); the section names and
-  addresses below are proposals until Joe confirms them
+- **Status:** Accepted (Joe, 21 December 2026), addresses included
 - **Recorded:** 21 December 2026
 
 ## Decision
@@ -29,9 +28,9 @@ the theme's own page, which has the full explanations and data.
    and, later, webhooks. A revision whose only changes are signatures
    or the serial is not an event.
 
-Proposed addresses: `/archive`, `/today`, `/history`, `/events`, each
-with a `.txt` twin for robots, and `llms.txt` following the same three
-themes.
+The themes' addresses are `/archive`, `/today`, `/history` and
+`/events` (Joe, 21 December 2026), each with a `.txt` twin for robots,
+and `llms.txt` follows the same three themes.
 
 ### Addresses already in use stay
 
