@@ -75,7 +75,8 @@ export const CHECKS: Check[] = [
 	{ id: "delegation-only", group: 1, title: "The root zone is " +
 	    "delegation-only: beside its apex's own records (SOA, NS, DNSKEY, " +
 	    "ZONEMD, NSEC and RRSIG) it holds only delegations (NS, DS, NSEC " +
-	    "and RRSIG at each TLD) and the glue their name servers need",
+	    "and RRSIG at each TLD) and glue, the address records at or " +
+	    "below a zone cut",
 	    references: [{ text: "observed practice: no published list of " +
 	    "the types allowed in the root zone was found", url: "" },
 	    { text: "IANA, Technical requirements for authoritative name " +
@@ -149,25 +150,38 @@ function examples(xs: string[]): string {
 
 const owner = (rr: RR) => nameText(rr.owner);
 
+/*
+ * Glue is every address record at or below a zone cut, whether a name
+ * server needs it or not (Joe, 21 December 2026). An address whose TLD
+ * has no delegation is no longer glue but the root zone's own data:
+ * orphan glue.
+ */
 function delegationOnly(rrs: RR[]): Result {
 	const delegated = new Set(rrs.filter((r) => r.type === NS &&
 	    r.owner.length === 1).map(owner));
-	const targets = new Set(rrs.filter((r) => r.type === NS)
-	    .map((r) => rdataText(NS, r.rdata).toLowerCase()));
-	const bad: string[] = [];
+	const bad: string[] = [], orphans: string[] = [];
 	for (const r of rrs) {
 		const o = owner(r), type = r.type;
-		const glue = (type === A || type === AAAA) && targets.has(o);
-		const ok = r.owner.length === 0 ? [SOA, NS, DNSKEY, ZONEMD, NSEC,
-		    RRSIG].includes(type) : glue || (r.owner.length === 1 &&
-		    delegated.has(o) && [NS, DS, NSEC, RRSIG].includes(type));
-		if (!ok)
+		if (r.owner.length === 0) {
+			if (![SOA, NS, DNSKEY, ZONEMD, NSEC, RRSIG].includes(type))
+				bad.push(`${o} ${typeName(type)}`);
+			continue;
+		}
+		const cut = delegated.has(nameText(r.owner.slice(-1)));
+		if (type === A || type === AAAA) {
+			if (!cut)
+				orphans.push(`${o} ${typeName(type)}`);
+		} else if (!(cut && r.owner.length === 1 &&
+		    [NS, DS, NSEC, RRSIG].includes(type)))
 			bad.push(`${o} ${typeName(type)}`);
 	}
-	return bad.length === 0 ? { check: "delegation-only",
+	const found = [...(bad.length === 0 ? [] : ["records that are " +
+	    `neither the apex's own, a delegation nor glue: ${examples(bad)}`]),
+	    ...(orphans.length === 0 ? [] : ["orphan glue, addresses under " +
+	    `no delegation: ${examples(orphans)}`])];
+	return found.length === 0 ? { check: "delegation-only",
 	    verdict: "consistent", detail: "" } : { check: "delegation-only",
-	    verdict: "inconsistent", detail: `records that are neither the ` +
-	    `apex's own, a delegation nor glue: ${examples(bad)}` };
+	    verdict: "inconsistent", detail: found.join("; ") };
 }
 
 const TYPES: Record<number, string> = { 1: "A", 2: "NS", 5: "CNAME",
