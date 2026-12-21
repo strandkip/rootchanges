@@ -29,8 +29,8 @@ is, mercifully, not written in awk.
 - **Keeps** it for ever, gzipped, byte for byte as received, in R2:
   `zones/YEAR/SERIAL.zone.gz` for a zone file, or `….axfr.gz` for the
   DNS messages of a transfer, each after its two-octet length. A
-  revision that fails its checks is kept too, apart, and listed on the
-  front page as a problem.
+  revision that fails its checks is kept too, apart, and listed in
+  the archive as a problem.
 - **Says what changed** in each checked revision since the one before:
   one line per delegation that changed (TLDs added or removed, name
   servers, glue, DS) and one for the apex (keys, SOA fields, the root
@@ -38,9 +38,22 @@ is, mercifully, not written in awk.
   and are counted rather than listed. The first revision in the
   archive is a baseline, not twenty thousand additions.
 
-The front page lists the newest revisions, how each server last
-answered, and recent problems. `/llms.txt` says the same as Markdown
-text, for robots and agents. Each revision has a page, `/SERIAL`, its
+The site has three themes (decision 0012). The front page introduces
+each with a small picture or two and links to its page; `/llms.txt`
+does the same as Markdown text, for robots and agents, and each theme's
+page has a text twin at the same address with `.txt` added.
+
+- `/archive`: how revisions are fetched and checked, coverage, the
+  sources, the newest revisions with their files, how each server last
+  answered, and recent problems.
+- `/today`: the newest revision's TLDs by type, its DS records by
+  algorithm and digest type, and the root's own keys.
+- `/history`: the charts of how the root has changed, described below.
+- `/events`: changes worth telling people about. Until events are
+  worked out on their own, it lists our own fetches whose changes go
+  beyond the serial and signatures.
+
+Each revision has a page, `/SERIAL`, its
 text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.
 The Atom feed `/feed` has each new revision's summary as it is fetched,
 and `/tld/NAME/feed` one TLD's changes, each cut short where it runs long;
@@ -51,7 +64,7 @@ certain revision's confidence, and lists every gap; it names the sources
 being back-filled, those with a copy filed in the last hour, and, for
 the years before the first day whose ZONEMD checks, how many days no
 source holds and how many only one does, where another source would help
-most; `/coverage.txt` is the same as text. The front page also charts
+most; `/coverage.txt` is the same as text. `/history` charts
 how many TLDs the root has held, by IANA's types, and `/size` gives the
 numbers day by day; then DNSSEC: the share of TLDs with a DS, and how
 many have a DS of each algorithm and digest type, with the numbers at

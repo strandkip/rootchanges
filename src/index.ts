@@ -22,8 +22,8 @@
 /*
  * The Worker: a cron trigger runs every minute, polling on every
  * fifteenth, filing a few zones from the inbox, and working out what
- * changed in anything new; the front page, each
- * revision's page, the feeds, their text forms for robots, and the
+ * changed in anything new; the front page, the themes'
+ * pages, each revision's page, the feeds, their text forms for robots, and the
  * archive's files are served from fetch().
  */
 
@@ -40,8 +40,12 @@ import { sizePoints } from "./size.ts";
 import { signPoints } from "./signing.ts";
 import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
-import { coveragePage, coverageTextPage, CSP, frontPage, keysPage, keysTextPage, signPage, signTextPage, sizePage, sizeTextPage, sourcesPage, sourcesTextPage, type RevisionData,
-    recordsHeader, revisionPage, revisionText, textPage } from "./page.ts";
+import { archivePage, archiveText, coveragePage, coverageTextPage, CSP,
+    eventsPage, eventsText, frontPage, historyPage, historyText, keysPage,
+    keysTextPage, type PageData, recordsHeader, type RevisionData,
+    revisionPage, revisionText, signPage, signTextPage, sizePage,
+    sizeTextPage, sourcesPage, sourcesTextPage, textPage, todayPage,
+    todayText } from "./page.ts";
 import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
 import { CloudStore, diffKey, gunzip, recordsFile, type Row } from "./store.ts";
@@ -70,6 +74,52 @@ const FRESH = "max-age=60";
 /* How long into its minute a scheduled run takes new work. */
 const RUN_MS = 45_000;
 const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff|\.zone\.gz)?$/;
+
+/*
+ * The front page and llms.txt, and the themes' pages and their text
+ * (decision 0012).
+ */
+const THEME = /^\/(?:(archive|today|history|events)(\.txt)?|(llms)\.txt)?$/;
+
+/* What a theme's page shows, read for that page alone. */
+async function themeData(store: CloudStore, which: string):
+    Promise<PageData> {
+	const now = Date.now();
+	const d: PageData = { revisions: [], count: 0, servers: [],
+	    problems: [], changes: new Map(), coverage: coverage([], now),
+	    size: [], signing: [], keys: [], sources: [], events: [], now };
+	if (which === "archive") {
+		const [revisions, problems, hist, count, held, list, sheld] =
+		    await Promise.all([store.revisions(50), store.problems(10),
+		    store.history(), store.count(), store.held(), store.sources(),
+		    store.sourceHeld()]);
+		d.revisions = revisions.map(page);
+		d.changes = await store.changesFor([...new Set(
+		    revisions.map((r) => r.serial))]);
+		d.servers = SERVERS.map((server) => ({ server,
+		    h: hist.get(server.address) }));
+		d.problems = problems;
+		d.count = count;
+		d.coverage = coverage(held, now);
+		d.sources = sourceStats(list, sheld);
+		return d;
+	}
+	if (which === "events") {
+		d.events = await store.recentChanges(FEED_ENTRIES);
+		return d;
+	}
+	const [stats, count, held, events] = await Promise.all([
+	    store.statRows(), which === "" ? store.count() : 0,
+	    which === "" ? store.held() : [],
+	    which === "" ? store.recentChanges(FEED_ENTRIES) : []]);
+	d.size = sizePoints(stats);
+	d.signing = signPoints(stats);
+	d.keys = keyPoints(stats);
+	d.count = count;
+	d.coverage = coverage(held, now);
+	d.events = events;
+	return d;
+}
 
 /* The pages that are one table, as HTML or as text. */
 const TABLED = /^\/(size|dnssec|keys)(\.txt)?$/;
@@ -108,30 +158,22 @@ export default {
 			    headers: { allow: "GET, HEAD" } });
 		const url = new URL(req.url);
 		const store = new CloudStore(env.DB, env.ARCHIVE);
-		if (url.pathname === "/" || url.pathname === "/llms.txt") {
-			const [revisions, problems, hist, count, held, stats] =
-			    await Promise.all([store.revisions(50), store.problems(10),
-			    store.history(), store.count(), store.held(),
-			    store.statRows()]);
-			const changes = await store.changesFor([...new Set(
-			    revisions.map((r) => r.serial))]);
-			const text = url.pathname === "/llms.txt";
+		const th = THEME.exec(url.pathname);
+		if (th !== null) {
+			const which = th[1] ?? "", text = th[2] !== undefined ||
+			    th[3] !== undefined;
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");
 			h.set("cache-control", FRESH);
-			const data = {
-				revisions: revisions.map(page),
-				count,
-				servers: SERVERS.map((server) => ({ server,
-				    h: hist.get(server.address) })),
-				problems, changes, coverage: coverage(held, Date.now()),
-				size: sizePoints(stats), signing: signPoints(stats),
-				keys: keyPoints(stats),
-				now: Date.now(),
-			};
-			return new Response(req.method === "HEAD" ? null : text ?
-			    textPage(data) : frontPage(data),
-			    { headers: h });
+			if (req.method === "HEAD")
+				return new Response(null, { headers: h });
+			const d = await themeData(store, which);
+			const [html, txt] = which === "archive" ?
+			    [archivePage, archiveText] : which === "today" ?
+			    [todayPage, todayText] : which === "history" ?
+			    [historyPage, historyText] : which === "events" ?
+			    [eventsPage, eventsText] : [frontPage, textPage];
+			return new Response(text ? txt(d) : html(d), { headers: h });
 		}
 		const rv = REVISION.exec(url.pathname);
 		if (rv !== null) {

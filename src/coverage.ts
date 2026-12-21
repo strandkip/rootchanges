@@ -323,10 +323,70 @@ export function strip(c: Coverage): string {
 }
 
 /* The style the strip needs, for the page's stylesheet. */
+/*
+ * The small picture of coverage, for the front page: a bar a year,
+ * its height the share of the year's days held, stacked by each day's
+ * lowest confidence as the strip shades it, highest at the bottom.
+ * The first year counts from the first day held, the last to today.
+ */
+export function yearBars(c: Coverage): string {
+	if (c.first === null)
+		return "";
+	const y0 = new Date(c.first * DAY_MS).getUTCFullYear();
+	const y1 = new Date(c.last * DAY_MS).getUTCFullYear();
+	const n = y1 - y0 + 1, W = 776, H = 60, TOPS = 4, LAB = 14;
+	const slot = W / n, bar = Math.max(slot - 2, 1);
+	const held = new Map<number, number[]>();	/* year: [h3, h2, h1] */
+	for (const r of c.runs) {
+		if (r.n === 0)
+			continue;
+		const i = r.conf >= 5 ? 0 : r.conf >= 4 ? 1 : 2;
+		for (let d = r.from; d <= r.to; d++) {
+			const y = new Date(d * DAY_MS).getUTCFullYear();
+			const a = held.get(y) ?? [0, 0, 0];
+			a[i]++;
+			held.set(y, a);
+		}
+	}
+	const out: string[] = [];
+	for (let y = y0; y <= y1; y++) {
+		const from = Math.max(Date.UTC(y, 0, 1) / DAY_MS, c.first);
+		const to = Math.min(Date.UTC(y + 1, 0, 1) / DAY_MS - 1, c.last);
+		const days = to - from + 1, a = held.get(y) ?? [0, 0, 0];
+		const x = +((y - y0) * slot).toFixed(1);
+		let top = TOPS + H;
+		const parts: string[] = [];
+		a.forEach((k, i) => {
+			if (k === 0)
+				return;
+			const h = k / days * H;
+			top -= h;
+			parts.push(`<rect x="${x}" y="${+top.toFixed(1)}" width="` +
+			    `${+bar.toFixed(1)}" height="${+h.toFixed(1)}" class="` +
+			    `${["h3", "h2", "h1"][i]}"/>`);
+		});
+		const total = a[0] + a[1] + a[2];
+		out.push(`<g><title>${y}: ${plural(total, "day")} held of ` +
+		    `${days}</title><rect x="${x}" y="${TOPS}" width="` +
+		    `${+bar.toFixed(1)}" height="${H}" class="none"/>` +
+		    `${parts.join("")}</g>`);
+		/* The ends, and every fifth year not crowding them. */
+		if (y === y0 || y === y1 || (y % 5 === 0 && y - y0 > 2 &&
+		    y1 - y > 2))
+			out.push(`<text x="${x}" y="${TOPS + H + LAB - 2}" ` +
+			    `class="tick">${y}</text>`);
+	}
+	return `<svg class="strip years" viewBox="0 0 ${W} ${TOPS + H + LAB}" ` +
+	    `width="${W}" height="${TOPS + H + LAB}" role="img" aria-label="` +
+	    `Days held each year, ${y0} to ${y1}" ` +
+	    `xmlns="http://www.w3.org/2000/svg">\n${out.join("\n")}\n</svg>`;
+}
+
 export const STRIP_STYLE = `
 svg.strip { max-width: 100%; height: auto; display: block; }
 svg.strip .tick { font: 10px system-ui, sans-serif; fill: var(--dim); }
 svg.strip .gap { fill: var(--gap); }
+svg.strip .none { fill: var(--line); fill-opacity: 0.5; }
 svg.strip .h1 { fill: var(--h1); }
 svg.strip .h2 { fill: var(--h2); }
 svg.strip .h3 { fill: var(--h3); }

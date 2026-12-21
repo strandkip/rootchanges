@@ -58,7 +58,9 @@ reference: never work in it). Get the DNS exactly right.
   (decision 0007). `.github/workflows/import.yml` runs it, by hand.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
-  front page, and the same as text at `/llms.txt`. `src/index.ts`: the Worker.
+  front page, the themes' pages (`/archive`, `/today`, `/history`,
+  `/events`, decision 0012) and the rest, each with its text twin.
+  `src/index.ts`: the Worker.
 - `migrations/`: D1's schema, applied by CI before each deploy. A
   revision whose `stats` row lacks a column added later (`keys` is
   NULL) is pending again, so the next scheduled runs fill it in.

@@ -313,6 +313,12 @@ export function span(f: Frame): string {
 /* At most this many steps are drawn; more are thinned evenly. */
 export const MAX_STEPS = 620;
 
+/*
+ * And on the front page, where a chart is a small picture leading to
+ * its theme's page: fewer steps, and no titles to hover over.
+ */
+export const SMALL_STEPS = 160;
+
 export function thin<T>(points: T[], max = MAX_STEPS): T[] {
 	if (points.length <= max)
 		return points;

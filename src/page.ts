@@ -20,16 +20,16 @@
  */
 
 /*
- * The front page: what the archive holds, newest first, with each
- * revision's file to download; how the servers answered; and recent
- * problems. Plain HTML, no JavaScript, and the same as Markdown text
- * at /llms.txt, for robots.
+ * The site's pages: the front page, which introduces the three themes
+ * (decision 0012); each theme's page, the archive, the root today, the
+ * root over time and events; and the pages under them. Plain HTML, no
+ * JavaScript, each with the same as Markdown text, for robots.
  */
 
 import { type Coverage, coverageText, fillingText, isoDay, needText,
-    runText, strip, STRIP_STYLE, yearLabel, type YearNeed }
+    runText, strip, STRIP_STYLE, yearBars, yearLabel, type YearNeed }
     from "./coverage.ts";
-import { type SizePoint, sizeChart, sizeText } from "./size.ts";
+import { type SizePoint, sizeChart, sizeText, typeBar } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
     shareText, signSentence, type Which } from "./signing.ts";
@@ -72,6 +72,9 @@ export interface PageData {
 	size: SizePoint[];
 	signing: SignPoint[];
 	keys: KeyPoint[];
+	sources: SourceStats[];
+	/* Our own fetches' changes, newest first, for events. */
+	events: ChangeRow[];
 	now: number;
 }
 
@@ -247,27 +250,299 @@ const CONFIDENCE = "Confidence runs from 1 to 5: 5 when a revision's " +
     "for one that cannot be checked, such as any from before the root " +
     "was signed in 2010.";
 
-/* The front page as Markdown text, for /llms.txt. */
+/*
+ * The site's three themes (decision 0012), each with a page and a text
+ * twin. The front page and llms.txt introduce them in the same words.
+ */
+interface Theme {
+	path: string;
+	name: string;
+	about: string;
+}
+
+const ARCHIVE: Theme = { path: "/archive", name: "The archive",
+    about: "Every revision of the root zone held, as received, from our " +
+    "own fetches and from archives others have kept; how each was " +
+    "checked, and how far it can be trusted; which days are held, and " +
+    "where the gaps are." };
+const TODAY: Theme = { path: "/today", name: "The root today",
+    about: "What the root zone looks like in its newest revision: its " +
+    "TLDs by type, how many have a DS and of which algorithms, and the " +
+    "root's own keys." };
+const HISTORY: Theme = { path: "/history", name: "The root over time",
+    about: "How the root zone has changed: its size, DNSSEC among its " +
+    "TLDs, and its own KSKs, day by day." };
+const EVENTS: Theme = { path: "/events", name: "Events",
+    about: "Changes worth telling people about: TLDs added and removed, " +
+    "delegations changed, keys rolled. A revision whose only changes are " +
+    "the serial and signatures is not an event." };
+const THEMES = [ARCHIVE, TODAY, HISTORY, EVENTS];
+
+/* Where events stand until they are worked out (decision 0012, step 2). */
+const EVENTS_SO_FAR = "Events are not yet worked out on their own. " +
+    "Until they are, this lists the revisions we fetched ourselves whose " +
+    "changes go beyond the serial and signatures, newest first; " +
+    "revisions back-filled from archives are left out.";
+
+/* At most this many on the front page. */
+const FRONT_EVENTS = 5;
+
+/* A revision whose changes are worth telling, by its changes. */
+export function notable(c: ChangeRow): boolean {
+	return c.error === null && c.previous !== null &&
+	    (c.changed > 0 || c.apex === 1);
+}
+
+/* The links along the top of every page; here is the theme it is in. */
+function nav(here: Theme | null, extra = ""): string {
+	return `<nav class="dim"><a href="/">rootchanges</a>` +
+	    THEMES.map((t) => ` &middot; ${t === here ?
+	    `<a href="${t.path}" aria-current="page"><b>${esc(t.name)}</b></a>` :
+	    `<a href="${t.path}">${esc(t.name)}</a>`}`).join("") +
+	    `${extra === "" ? "" : ` &middot; ${extra}`}</nav>`;
+}
+
+function htmlHead(name: string, text: string, refresh: boolean): string {
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+${refresh ? `${REFRESH}\n` : ""}<title>${esc(name)}</title>
+<link rel="alternate" type="text/plain" href="${esc(text)}">
+<link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
+<style>${STYLE}</style>
+</head>
+<body>`;
+}
+
+function themePage(t: Theme, body: string, contact: string,
+    refresh = true): string {
+	return `${htmlHead(`${t.name} - rootchanges`, `${t.path}.txt`, refresh)}
+${nav(t)}
+<h1>${esc(t.name)}</h1>
+<p class="lede">${esc(t.about)}</p>
+${body}
+${footer(contact, `${t.path}.txt`)}
+</body>
+</html>
+`;
+}
+
+function aboutText(contact: string): string[] {
+	return ["## About", "",
+	    "The root zone is published by IANA; this is not an IANA or " +
+	    `ICANN service. Source and design: ${REPO}. Problems or ` +
+	    `suggestions: ${REPO}/issues` +
+	    (contact === "" ? "." : `, or e-mail ${contact}.`), "",
+	    TERMS_LINE, ""];
+}
+
+function countText(n: number): string {
+	return `${thousands(n)} revision${n === 1 ? "" : "s"} so far.`;
+}
+
+/* The front page as Markdown text, for /llms.txt: the themes. */
 export function textPage(d: PageData, contact = CONTACT): string {
-	const l: string[] = ["# rootchanges", "",
+	return ["# rootchanges", "",
 	    "> Every revision of the DNS root zone, kept as it was published, " +
-	    "and in time what changed in each.", "",
-	    "Every fifteen minutes this asks root servers and ICANN's " +
-	    "transfer servers for the root zone's serial. When a new one " +
-	    "appears it fetches the zone, from the file IANA publishes " +
-	    `(${ZONE_URL}) or by zone transfer, checks its ZONEMD and the ` +
-	    "DNSSEC signatures over it, and keeps it, byte for byte, for " +
-	    `good. ${d.count} revision${d.count === 1 ? "" : "s"} so far.`, "",
-	    CONFIDENCE, "",
-	    `The same as HTML, for people: ${SITE}/`, "",
-	    "Each revision's page says what changed in it: " +
-	    `${SITE}/SERIAL as HTML, ${SITE}/SERIAL.txt as text, and ` +
-	    `${SITE}/SERIAL.diff for every record added or removed. ` +
-	    `Atom feeds: ${SITE}/feed for each new revision as it is ` +
+	    "and what changed in each.", "",
+	    `${countText(d.count)} The same as HTML, for people: ${SITE}/`, "",
+	    "The site has three themes: the archive; pictures of the root, " +
+	    "today and over time; and events. Each has a page, given here " +
+	    "as text.", "",
+	    ...THEMES.flatMap((t) => [`## ${t.name}`, "", t.about, "",
+	    `${SITE}${t.path}.txt`, ""]),
+	    "## Other addresses", "",
+	    `- ${SITE}/SERIAL.txt: what changed in one revision, and ` +
+	    `${SITE}/SERIAL.diff for every record added or removed.`,
+	    `- ${SITE}/feed: an Atom feed of each new revision as it is ` +
 	    `fetched, and ${SITE}/tld/NAME/feed for one TLD's changes; ` +
-	    `revisions back-filled from archives are not in them. Where the ` +
-	    `revisions come from, and how much each source holds: ` +
-	    `${SITE}/sources.txt`, "",
+	    "revisions back-filled from archives are not in them.",
+	    `- ${SITE}/sources.txt and ${SITE}/coverage.txt: where the ` +
+	    "revisions come from, and which days are held.",
+	    `- ${SITE}/size.txt, ${SITE}/dnssec.txt and ${SITE}/keys.txt: ` +
+	    "the numbers behind the pictures, day by day.", "",
+	    ...aboutText(contact)].join("\n");
+}
+
+/*
+ * The servers, most recently asked first, whether they answered or
+ * not; those never asked last, in the list's own order.
+ */
+export function byRecent(servers: PageData["servers"]):
+    PageData["servers"] {
+	const at = (h: History | undefined) =>
+	    Math.max(h?.lastOk ?? -1, h?.lastFail ?? -1);
+	return servers.slice().sort((a, b) => at(b.h) - at(a.h));
+}
+
+/* A theme's heading on the front page, linking to its page. */
+function themeHead(t: Theme): string {
+	return `<h2><a href="${t.path}">${esc(t.name)}</a></h2>
+<p>${esc(t.about)}</p>`;
+}
+
+/* A notable revision, in a list. */
+function eventItem(c: ChangeRow): string {
+	return `<li><a href="/${c.serial}">${c.serial}</a>, ` +
+	    `${when(c.fetched_at)}: ${esc(changedText(c))}</li>`;
+}
+
+/* The newest revision's size and DNSSEC, in two sentences. */
+function todayText1(d: PageData): string {
+	const p = d.size[d.size.length - 1], q = d.signing[d.signing.length - 1];
+	if (p === undefined)
+		return "Nothing worked out yet.";
+	return `${p.serial} has ${sizeText(p)}.` + (q === undefined ||
+	    q.serial !== p.serial ? "" : ` ${shareText(q)}.`);
+}
+
+export function frontPage(d: PageData, contact = CONTACT): string {
+	const events = d.events.filter(notable).slice(0, FRONT_EVENTS);
+	const today = d.size[d.size.length - 1];
+	return `${htmlHead("rootchanges", "/llms.txt", true)}
+${nav(null)}
+<h1>rootchanges</h1>
+<p class="lede">Every revision of the DNS root zone, kept as it was
+published, and what changed in each.</p>
+<p>${countText(d.count)} Follow along with the <a href="/feed">Atom
+feed</a>, or one TLD's at <code>/tld/NAME/feed</code>.</p>
+
+${themeHead(ARCHIVE)}
+<p>${esc(coverageText(d.coverage))}</p>
+${yearBars(d.coverage)}
+<p class="dim">The share of each year's days held, shaded by how
+fully its revisions could be checked. <a href="/archive">The
+archive</a> has every revision, its sources and its gaps.</p>
+
+${themeHead(TODAY)}
+<p>${esc(todayText1(d))}</p>
+${typeBar(today)}
+<p class="dim"><a href="/today">The root today</a> has the
+algorithms, digest types and keys.</p>
+
+${themeHead(HISTORY)}
+<h3>TLDs by type</h3>
+${sizeChart(d.size, true)}
+<h3>The root's KSKs</h3>
+${keyChart(d.keys)}
+<p class="dim"><a href="/history">The root over time</a> has these at
+full size, with DNSSEC, and the numbers to hover over.</p>
+
+${themeHead(EVENTS)}
+${events.length === 0 ? "<p>None lately.</p>" :
+	    `<ul>\n${events.map(eventItem).join("\n")}\n</ul>`}
+<p class="dim"><a href="/events">Events</a> has more.</p>
+
+${footer(contact, "/llms.txt")}
+</body>
+</html>
+`;
+}
+
+/* The servers' table, as HTML. */
+function serversHtml(d: PageData): string {
+	const row = ({ server: s, h }: PageData["servers"][number]) => {
+		const st = serverState(h);
+		const state = st === null ?
+		    '<span class="dim">not yet asked</span>' : st.ok ?
+		    `answered ${when(st.at)}` :
+		    `<span class="bad">failed ${when(st.at)}</span>: ` +
+		    esc(st.error);
+		return `<tr><td>${esc(s.name)}</td><td>${esc(s.address)}</td>` +
+		    `<td class="num">${h?.lastSerial ?? ""}</td><td>${state}</td></tr>`;
+	};
+	return `<table>
+<tr><th>Name</th><th>Address</th><th>Last serial</th><th>Last asked</th></tr>
+${byRecent(d.servers).map(row).join("\n")}
+</table>`;
+}
+
+/* The sources, briefly, as on /sources. */
+function sourcesHtml(list: SourceStats[]): string {
+	return list.length === 0 ? "<p>None yet.</p>" : `<table>
+<tr><th>Source</th><th>Held</th><th>Days covered</th></tr>
+${list.map((s) => `<tr><td><a href="${esc(s.url)}">${esc(s.title)}</a></td>` +
+	    `<td>${esc(heldText(s))}</td><td>${esc(densityText(s))}</td></tr>`)
+	    .join("\n")}
+</table>`;
+}
+
+const METHOD = "Every fifteen minutes this asks root servers and ICANN's " +
+    "transfer servers for the root zone's serial. When a new one appears " +
+    "it fetches the zone, from the file IANA publishes or by zone " +
+    "transfer, checks its ZONEMD and the DNSSEC signatures over it, " +
+    "keeps it, byte for byte, for good, and works out what changed since " +
+    "the revision before. Older revisions come from archives others have " +
+    "kept.";
+
+const FILES = "Each file is gzipped. A zone file is as IANA served it; " +
+    "an AXFR is the DNS messages as the server sent them, each after its " +
+    "two-octet length, as on the wire.";
+
+export function archivePage(d: PageData, contact = CONTACT): string {
+	const revs = d.revisions.map((r) => `<tr>
+<td class="num"><a href="/${r.serial}">${r.serial}</a></td>
+<td>${when(r.fetchedAt)}</td>
+<td>${r.quarantined ? `<span class="bad">${checked(r)}</span>` :
+	    r.checks > 0 ? graded(r) : `<span class="dim">${graded(r)}</span>`}</td>
+<td>${r.quarantined ? "" : esc(changedText(d.changes.get(r.serial)))}</td>
+<td>${esc(r.source)}</td>
+<td class="num">${r.object === null ? size(r.size) :
+	    `<a href="/${esc(r.object)}">${size(r.size)}</a>`}</td>
+</tr>`).join("\n");
+	const problems = d.problems.length === 0 ? "<p>None.</p>" :
+	    "<table>\n" + d.problems.map((p) =>
+	    `<tr><td>${when(p.at)}</td><td>${esc(p.text)}</td></tr>`)
+	    .join("\n") + "\n</table>";
+	return themePage(ARCHIVE, `<p>${countText(d.count)}
+${esc(METHOD).replace("the file IANA publishes",
+	    `<a href="${ZONE_URL}">the file IANA publishes</a>`)}</p>
+<p>${CONFIDENCE}</p>
+
+<h2>Coverage</h2>
+<p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
+${strip(d.coverage)}
+
+<h2>Sources</h2>
+${sourcesHtml(d.sources)}
+<p class="dim"><a href="/sources">The sources</a> says what each is,
+and on what terms.</p>
+
+<h2>Newest revisions</h2>
+${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
+<tr><th>Serial</th><th>Fetched</th><th>Confidence</th><th>Changes</th><th>From</th><th>File</th></tr>
+${revs}
+</table>`}
+<p class="dim">Each serial links to what changed in it, and each size
+to its file. ${FILES}</p>
+
+<details class="section">
+<summary><h2>Servers</h2></summary>
+<p>Every address asked, most recently asked first.</p>
+${serversHtml(d)}
+<p class="dim">${EF}</p>
+</details>
+
+<details class="section">
+<summary><h2>Recent problems</h2></summary>
+${problems}
+</details>`, contact);
+}
+
+export function archiveText(d: PageData, contact = CONTACT): string {
+	const l: string[] = [`# ${ARCHIVE.name}`, "", ARCHIVE.about, "",
+	    `${countText(d.count)} ${METHOD.replace("the file IANA publishes",
+	    `the file IANA publishes (${ZONE_URL})`)}`, "", CONFIDENCE, "",
+	    `The same as HTML: ${SITE}${ARCHIVE.path}`, "",
+	    "## Coverage", "", coverageText(d.coverage), "",
+	    `Every gap, as text: ${SITE}/coverage.txt`, "",
+	    "## Sources", "", mdRow(["Source", "URL", "Held", "Days covered"]),
+	    mdRow(["---", "---", "---", "---"]),
+	    ...d.sources.map((s) => mdRow([s.title, s.url, heldText(s),
+	    densityText(s)])), "",
+	    `What each is, and on what terms: ${SITE}/sources.txt`, "",
 	    "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
@@ -283,20 +558,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 			    r.object === null ? NOT_OFFERED : `${SITE}/${r.object}`]));
 		l.push("");
 	}
-	l.push("Each file is gzipped; octets are counted before gzip. A " +
-	    "zone file is as IANA served it; an AXFR is the DNS messages as " +
-	    "the server sent them, each after its two-octet length, as on " +
-	    "the wire.", "", "## Size of the root", "", sizeSentence(d.size),
-	    "", `Day by day, as text: ${SITE}/size.txt`, "",
-	    "## DNSSEC", "", signSentence(d.signing), "",
-	    ...mixMarkdown(d.signing, "algorithms"),
-	    ...mixMarkdown(d.signing, "digests"),
-	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
-	    "## The root's keys", "", keySentence(d.keys), "",
-	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
-	    `Every key, as text: ${SITE}/keys.txt`, "",
-	    "## Coverage", "", coverageText(d.coverage), "",
-	    `Every gap, as text: ${SITE}/coverage.txt`, "", "## Servers", "",
+	l.push(`${FILES} Octets are counted before gzip.`, "", "## Servers", "",
 	    mdRow(["Name", "Address", "Last serial", "Last asked"]),
 	    mdRow(["---", "---", "---", "---"]));
 	for (const { server: s, h } of byRecent(d.servers)) {
@@ -312,73 +574,49 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	else
 		for (const p of d.problems)
 			l.push(`- ${when(p.at)}: ${p.text.replace(/[\r\n]/g, " ")}`);
-	l.push("", "## About", "",
-	    "The root zone is published by IANA; this is not an IANA or " +
-	    `ICANN service. Source and design: ${REPO}. Problems or ` +
-	    `suggestions: ${REPO}/issues` +
-	    (contact === "" ? "." : `, or e-mail ${contact}.`), "",
-	    TERMS_LINE, "");
+	l.push("", ...aboutText(contact));
 	return l.join("\n");
 }
 
-/*
- * The servers, most recently asked first, whether they answered or
- * not; those never asked last, in the list's own order.
- */
-export function byRecent(servers: PageData["servers"]):
-    PageData["servers"] {
-	const at = (h: History | undefined) =>
-	    Math.max(h?.lastOk ?? -1, h?.lastFail ?? -1);
-	return servers.slice().sort((a, b) => at(b.h) - at(a.h));
+export function todayPage(d: PageData, contact = CONTACT): string {
+	const p = d.size[d.size.length - 1];
+	return themePage(TODAY, `<h2>TLDs</h2>
+<p>${esc(sizeSentence(d.size))}</p>
+${typeBar(p)}
+<p class="dim">By the types in IANA's root zone database: country code,
+generic, special use (arpa) and test. IDNs, whose names start xn--,
+are of any type. <a href="/history">Over time</a>.</p>
+
+<h2>DNSSEC</h2>
+<p>${esc(signSentence(d.signing))}</p>
+<h3>Algorithms</h3>
+${mixTable(d.signing, "algorithms")}
+<h3>Digest types</h3>
+${mixTable(d.signing, "digests")}
+<p class="dim">A TLD with DS records of two algorithms or digest types,
+as while it rolls from one to another, counts under both, so the shares
+can add up to more than 100%.</p>
+
+<h2>The root's keys</h2>
+<p>${esc(keySentence(d.keys))}</p>
+${kskLegend(d.keys) === "" ? "" : `<p class="dim">${esc(kskLegend(d.keys))}
+<a href="/keys">Every key</a>.</p>`}`, contact);
 }
 
-export function frontPage(d: PageData, contact = CONTACT): string {
-	const revs = d.revisions.map((r) => `<tr>
-<td class="num"><a href="/${r.serial}">${r.serial}</a></td>
-<td>${when(r.fetchedAt)}</td>
-<td>${r.quarantined ? `<span class="bad">${checked(r)}</span>` :
-	    r.checks > 0 ? graded(r) : `<span class="dim">${graded(r)}</span>`}</td>
-<td>${r.quarantined ? "" : esc(changedText(d.changes.get(r.serial)))}</td>
-<td>${esc(r.source)}</td>
-<td class="num">${r.object === null ? size(r.size) :
-	    `<a href="/${esc(r.object)}">${size(r.size)}</a>`}</td>
-</tr>`).join("\n");
-	const row = ({ server: s, h }: PageData["servers"][number]) => {
-		const st = serverState(h);
-		const state = st === null ?
-		    '<span class="dim">not yet asked</span>' : st.ok ?
-		    `answered ${when(st.at)}` :
-		    `<span class="bad">failed ${when(st.at)}</span>: ` +
-		    esc(st.error);
-		return `<tr><td>${esc(s.name)}</td><td>${esc(s.address)}</td>` +
-		    `<td class="num">${h?.lastSerial ?? ""}</td><td>${state}</td></tr>`;
-	};
-	const head = "<tr><th>Name</th><th>Address</th><th>Last serial</th>" +
-	    "<th>Last asked</th></tr>";
-	const problems = d.problems.length === 0 ? "<p>None.</p>" :
-	    "<table>\n" + d.problems.map((p) =>
-	    `<tr><td>${when(p.at)}</td><td>${esc(p.text)}</td></tr>`)
-	    .join("\n") + "\n</table>";
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-${REFRESH}
-<title>rootchanges</title>
-<link rel="alternate" type="text/plain" href="/llms.txt">
-<link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
-<style>${STYLE}</style>
-</head>
-<body>
-<h1>rootchanges</h1>
-<p class="lede">Every revision of the DNS root zone, kept as it was
-published, and in time what changed in each.</p>
-<p>${d.count} revision${d.count === 1 ? "" : "s"} so far. Follow along
-with the <a href="/feed">Atom feed</a>, or one TLD's at
-<code>/tld/NAME/feed</code>.</p>
+export function todayText(d: PageData, contact = CONTACT): string {
+	return [`# ${TODAY.name}`, "", TODAY.about, "",
+	    `The same as HTML: ${SITE}${TODAY.path}`, "",
+	    "## TLDs", "", sizeSentence(d.size), "",
+	    "## DNSSEC", "", signSentence(d.signing), "",
+	    ...mixMarkdown(d.signing, "algorithms"),
+	    ...mixMarkdown(d.signing, "digests"),
+	    "## The root's keys", "", keySentence(d.keys), "",
+	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
+	    ...aboutText(contact)].join("\n");
+}
 
-<h2>Size of the root</h2>
+export function historyPage(d: PageData, contact = CONTACT): string {
+	return themePage(HISTORY, `<h2>Size of the root</h2>
 <p>${esc(sizeSentence(d.size))} <a href="/size">Day by day</a>.</p>
 ${sizeChart(d.size)}
 <p class="dim">By the types in IANA's root zone database: country code,
@@ -390,15 +628,12 @@ numbers.</p>
 day</a>.</p>
 ${shareChart(d.signing)}
 <p class="dim">Above, the share of TLDs with a DS. Below, how many have
-a DS of each algorithm, then of each digest type, in the newest revision
-and over time; a TLD rolling from one to another counts under both, so
-the shares can add up to more than 100%. The charts start on the first
-day the root was signed or had a DS; days with neither are gaps.</p>
+a DS of each algorithm, then of each digest type; a TLD rolling from
+one to another counts under both. The charts start on the first day the
+root was signed or had a DS; days with neither are gaps.</p>
 <h3>Algorithms</h3>
-${mixTable(d.signing, "algorithms")}
 ${mixChart(d.signing, "algorithms")}
 <h3>Digest types</h3>
-${mixTable(d.signing, "digests")}
 ${mixChart(d.signing, "digests")}
 
 <h2>The root's keys</h2>
@@ -410,57 +645,39 @@ signs nothing, outlined once revoked. Each bar runs from the first
 revision held with the key doing that to the next revision held.
 ${esc(kskLegend(d.keys))} ZSKs, rolled every quarter, are left out; the
 <a href="/keys">table</a> has every key. Hover over a bar for its
-dates.</p>
+dates.</p>`, contact);
+}
 
-<h2>Coverage</h2>
-<p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
-${strip(d.coverage)}
+export function historyText(d: PageData, contact = CONTACT): string {
+	return [`# ${HISTORY.name}`, "", HISTORY.about, "",
+	    `The same as HTML, with charts: ${SITE}${HISTORY.path}`, "",
+	    "## Size of the root", "", sizeSentence(d.size), "",
+	    `Day by day, as text: ${SITE}/size.txt`, "",
+	    "## DNSSEC", "", signSentence(d.signing), "",
+	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
+	    "## The root's keys", "", keySentence(d.keys), "",
+	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
+	    `Every key, as text: ${SITE}/keys.txt`, "",
+	    ...aboutText(contact)].join("\n");
+}
 
-<details class="section">
-<summary><h2>Methodology</h2></summary>
-<p>Every fifteen minutes this asks root servers and ICANN's transfer
-servers for the root zone's serial. When a new one appears it fetches
-the zone, from <a href="https://www.internic.net/domain/root.zone">the
-file IANA publishes</a> or by zone transfer, checks its ZONEMD and the
-DNSSEC signatures over it, keeps it, byte for byte, for good, and
-works out what changed since the revision before. Older revisions
-come from archives others have kept: <a href="/sources">the sources</a>
-lists them, with how much each holds. More pictures of how the root has
-changed are to come.</p>
-<p>${CONFIDENCE}</p>
-</details>
+export function eventsPage(d: PageData, contact = CONTACT): string {
+	const events = d.events.filter(notable);
+	return themePage(EVENTS, `<p>${esc(EVENTS_SO_FAR)}</p>
+${events.length === 0 ? "<p>None lately.</p>" :
+	    `<ul>\n${events.map(eventItem).join("\n")}\n</ul>`}
+<p>Follow along with the <a href="/feed">Atom feed</a>, or one TLD's at
+<code>/tld/NAME/feed</code>.</p>`, contact);
+}
 
-<details class="section">
-<summary><h2>Newest revisions</h2></summary>
-${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
-<tr><th>Serial</th><th>Fetched</th><th>Confidence</th><th>Changes</th><th>From</th><th>File</th></tr>
-${revs}
-</table>`}
-<p class="dim">Each serial links to what changed in it, and each size
-to its file. Each file is gzipped. A zone file is as IANA served it;
-an AXFR is the DNS messages as the server sent them, each after its
-two-octet length, as on the wire.</p>
-</details>
-
-<details class="section">
-<summary><h2>Servers</h2></summary>
-<p>Every address asked, most recently asked first.</p>
-<table>
-${head}
-${byRecent(d.servers).map(row).join("\n")}
-</table>
-<p class="dim">${EF}</p>
-</details>
-
-<details class="section">
-<summary><h2>Recent problems</h2></summary>
-${problems}
-</details>
-
-${footer(contact, "/llms.txt")}
-</body>
-</html>
-`;
+export function eventsText(d: PageData, contact = CONTACT): string {
+	const events = d.events.filter(notable);
+	return [`# ${EVENTS.name}`, "", EVENTS.about, "", EVENTS_SO_FAR, "",
+	    ...(events.length === 0 ? ["None lately."] : events.map((c) =>
+	    `- ${SITE}/${c.serial}.txt, ${when(c.fetched_at)}: ` +
+	    changedText(c))), "",
+	    `Atom feeds: ${SITE}/feed, and ${SITE}/tld/NAME/feed for one ` +
+	    "TLD's changes.", "", ...aboutText(contact)].join("\n");
 }
 
 /* TERMS, with the licence's name a link to it. */
@@ -517,7 +734,7 @@ function changesProse(d: RevisionData): string {
 
 export function revisionPage(d: RevisionData, contact = CONTACT): string {
 	const c = d.changes;
-	const nav = [d.older === null ? "" :
+	const near = [d.older === null ? "" :
 	    `<a href="/${d.older}">&larr; ${d.older}</a>`,
 	    d.newer === null ? "" : `<a href="/${d.newer}">${d.newer} &rarr;</a>`]
 	    .filter((x) => x !== "").join(" &middot; ");
@@ -556,7 +773,7 @@ added or removed, as text.</p>` : "";
 <style>${STYLE}</style>
 </head>
 <body>
-<p class="dim"><a href="/">rootchanges</a>${nav === "" ? "" : ` &middot; ${nav}`}</p>
+${nav(ARCHIVE, near)}
 <h1>${esc(heading)}</h1>
 
 <h2>${c !== null && c.previous !== null && c.error === null ?
@@ -694,7 +911,7 @@ ${REFRESH}
 <style>${STYLE}</style>
 </head>
 <body>
-<p class="dim"><a href="/">rootchanges</a></p>
+${nav(ARCHIVE)}
 <h1>Coverage</h1>
 <p class="lede">Which days the archive holds a revision of the root
 zone for, by the date in each serial, from the earliest held to
@@ -740,7 +957,7 @@ ${REFRESH}
 <style>${STYLE}</style>
 </head>
 <body>
-<p class="dim"><a href="/">rootchanges</a></p>
+${nav(ARCHIVE)}
 <h1>Sources</h1>
 <p class="lede">Where the revisions in the archive come from, with
 thanks to those who kept them.</p>
@@ -832,7 +1049,7 @@ ${REFRESH}
 <style>${STYLE}</style>
 </head>
 <body>
-<p class="dim"><a href="/">rootchanges</a></p>
+${nav(HISTORY)}
 <h1>${esc(t.title)}</h1>
 <p class="lede">${esc(t.about)}${t.newestFirst && rows.length > 1 ?
 	    " Newest first." : ""}</p>
