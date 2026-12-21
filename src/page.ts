@@ -294,13 +294,38 @@ export function notable(c: ChangeRow): boolean {
 }
 
 /* The links along the top of every page; here is the theme it is in. */
-function nav(here: Theme | null, extra = ""): string {
+function nav(here: Theme | null): string {
 	return `<nav class="dim"><a href="/">rootchanges</a>` +
 	    THEMES.map((t) => ` &middot; ${t === here ?
 	    `<a href="${t.path}" aria-current="page"><b>${esc(t.name)}</b></a>` :
-	    `<a href="${t.path}">${esc(t.name)}</a>`}`).join("") +
-	    `${extra === "" ? "" : ` &middot; ${extra}`}</nav>`;
+	    `<a href="${t.path}">${esc(t.name)}</a>`}`).join("") + "</nav>";
 }
+
+/*
+ * Which page an address is: "" for the front page, or a theme's name,
+ * and whether it is the text twin; null for any other address.
+ * /llms.txt is the front page's text.
+ */
+const THEME = /^\/(?:(archive|today|history|events)(\.txt)?|(llms)\.txt)?$/;
+
+export function themeOf(path: string):
+    { which: "" | "archive" | "today" | "history" | "events";
+    text: boolean } | null {
+	const m = THEME.exec(path);
+	if (m === null)
+		return null;
+	return { which: (m[1] ?? "") as "" | "archive" | "today" |
+	    "history" | "events", text: m[2] !== undefined || m[3] !== undefined };
+}
+
+/* The page and its text for each. */
+export const THEME_PAGES = {
+	"": [frontPage, textPage],
+	archive: [archivePage, archiveText],
+	today: [todayPage, todayText],
+	history: [historyPage, historyText],
+	events: [eventsPage, eventsText],
+} as const;
 
 function htmlHead(name: string, text: string, refresh: boolean): string {
 	return `<!DOCTYPE html>
@@ -498,7 +523,7 @@ export function archivePage(d: PageData, contact = CONTACT): string {
 	    .join("\n") + "\n</table>";
 	return themePage(ARCHIVE, `<p>${countText(d.count)}
 ${esc(METHOD).replace("the file IANA publishes",
-	    `<a href="${ZONE_URL}">the file IANA publishes</a>`)}</p>
+	    `<a href="${esc(ZONE_URL)}">the file IANA publishes</a>`)}</p>
 <p>${CONFIDENCE}</p>
 
 <h2>Coverage</h2>
@@ -773,7 +798,7 @@ added or removed, as text.</p>` : "";
 <style>${STYLE}</style>
 </head>
 <body>
-${nav(ARCHIVE, near)}
+${nav(ARCHIVE)}${near === "" ? "" : `\n<p class="dim">${near}</p>`}
 <h1>${esc(heading)}</h1>
 
 <h2>${c !== null && c.previous !== null && c.error === null ?

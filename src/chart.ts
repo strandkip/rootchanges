@@ -315,7 +315,8 @@ export const MAX_STEPS = 620;
 
 /*
  * And on the front page, where a chart is a small picture leading to
- * its theme's page: fewer steps, and no titles to hover over.
+ * its theme's page: fewer steps, and no columns to hover over for a
+ * day's numbers.
  */
 export const SMALL_STEPS = 160;
 

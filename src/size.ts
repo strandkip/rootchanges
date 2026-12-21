@@ -133,26 +133,35 @@ export function sizeChart(all: SizePoint[], small = false): string {
 export function typeBar(p: SizePoint | undefined): string {
 	if (p === undefined || p.total === 0)
 		return "";
-	const W = 816, H = 18, out: string[] = [];
-	let x = 0, lx = 0;
+	const W = 816, H = 18, ROW = 16, out: string[] = [];
+	let x = 0, lx = 0, ly = H + 18;
 	KINDS.forEach((k, ki) => {
 		const n = p.kinds[k];
 		if (n === 0)
 			return;
 		const w = n / p.total * W;
 		const text = `${thousands(n)} ${KIND_NAMES[k]}`;
+		/*
+		 * About 7px a character at 10px; a name that would run past
+		 * the edge starts a row of its own.
+		 */
+		const lw = 12 + 7 * text.length + 18;
+		if (lx > 0 && lx + lw > W) {
+			lx = 0;
+			ly += ROW;
+		}
 		/* A 2px gap of the page's background between the types. */
 		out.push(`<rect x="${+x.toFixed(1)}" y="0" width="${+Math.max(w -
 		    2, 1).toFixed(1)}" height="${H}" rx="2" class="s${ki + 1}">` +
 		    `<title>${esc(text)}</title></rect>`,
-		    `<rect x="${lx}" y="${H + 10}" width="8" height="8" rx="2" ` +
-		    `class="s${ki + 1}"/><text x="${lx + 12}" y="${H + 18}" ` +
+		    `<rect x="${lx}" y="${ly - 8}" width="8" height="8" rx="2" ` +
+		    `class="s${ki + 1}"/><text x="${lx + 12}" y="${ly}" ` +
 		    `class="name">${esc(text)}</text>`);
 		x += w;
-		lx += 12 + 7 * text.length + 18;
+		lx += lw;
 	});
-	return `<svg class="chart types" viewBox="0 0 ${W} ${H + 24}" ` +
-	    `width="${W}" height="${H + 24}" role="img" aria-label="` +
+	return `<svg class="chart types" viewBox="0 0 ${W} ${ly + 6}" ` +
+	    `width="${W}" height="${ly + 6}" role="img" aria-label="` +
 	    `${esc(`TLDs in ${p.serial} by type: ${sizeText(p)}`)}" ` +
 	    `xmlns="http://www.w3.org/2000/svg">\n${out.join("\n")}\n</svg>`;
 }

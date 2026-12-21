@@ -26,8 +26,9 @@ import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
 import { archivePage, archiveText, byRecent, coveragePage, coverageTextPage,
     CSP, eventsPage, eventsText, frontPage, historyPage, historyText,
-    notable, revisionPage, sourcesPage, sourcesTextPage, textPage, todayPage,
-    todayText } from "../src/page.ts";
+    notable, revisionPage, sourcesPage, sourcesTextPage, textPage,
+    THEME_PAGES, themeOf, todayPage, todayText } from "../src/page.ts";
+import { typeBar } from "../src/size.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -169,7 +170,7 @@ test("The archive and its text say how much is held", () => {
 	assert.match(archivePage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });
 
-test("The front page introduces the three themes, and holds no tables", () => {
+test("The front page introduces the three themes, on four pages, and holds no tables", () => {
 	const front = frontPage(data);
 	const order = [...front.matchAll(/<h2><a href="([^"]*)">([^<]*)<\/a><\/h2>/g)]
 	    .map((m) => m[1]);
@@ -205,7 +206,9 @@ test("Every page links to the themes, marking the one it is in", () => {
 	assert.match(nav(sourcesPage([])), /<a href="\/archive" aria-current="page">/);
 	const rev = revisionPage({ serial: 2026121901, copies: [], records: null,
 	    changes: null, lines: [], older: 2026121900, newer: null });
-	assert.match(nav(rev), /<a href="\/archive" aria-current="page">[^]*<a href="\/2026121900">&larr; 2026121900<\/a><\/nav>/);
+	assert.match(nav(rev), /<a href="\/archive" aria-current="page">/);
+	assert.doesNotMatch(nav(rev), /2026121900/, "neighbours are not the site's menu");
+	assert.match(rev, /<\/nav>\n<p class="dim"><a href="\/2026121900">&larr; 2026121900<\/a><\/p>/);
 	for (const html of [page, todayPage(data), historyPage(data),
 	    eventsPage(data), frontPage(data)])
 		for (const t of ["/", "/archive", "/today", "/history", "/events"])
@@ -276,4 +279,37 @@ test("The history page links the tables' pages, not their text", () => {
 		assert.match(h, new RegExp(`<a href="${p}">`));
 		assert.doesNotMatch(h, new RegExp(`<a href="${p}\\.txt">`));
 	}
+});
+
+test("Each address reaches its theme's page, or its text", () => {
+	assert.deepEqual(themeOf("/"), { which: "", text: false });
+	assert.deepEqual(themeOf("/llms.txt"), { which: "", text: true });
+	for (const t of ["archive", "today", "history", "events"] as const) {
+		assert.deepEqual(themeOf(`/${t}`), { which: t, text: false });
+		assert.deepEqual(themeOf(`/${t}.txt`), { which: t, text: true });
+		assert.match(THEME_PAGES[t][0](data), /^<!DOCTYPE html>/);
+		assert.match(THEME_PAGES[t][1](data), /^# /);
+	}
+	assert.equal(THEME_PAGES[""][0], frontPage);
+	assert.equal(THEME_PAGES[""][1], textPage);
+	assert.equal(THEME_PAGES.archive[0], archivePage);
+	assert.equal(THEME_PAGES.history[1], historyText);
+	for (const p of ["/llms", "/archive/", "/archivex", "/Archive",
+	    "/coverage", "/index.txt", "//"])
+		assert.equal(themeOf(p), null, p);
+});
+
+test("The type bar's names wrap rather than run off its edge", () => {
+	const n = 1e20;
+	const p = { day: 0, serial: 1, kinds: { cc: n, generic: n, special: n,
+	    test: n }, idn: 0, total: 4 * n };
+	const svg = typeBar(p);
+	const xs = [...svg.matchAll(/<text x="([0-9.]+)"[^>]*>([^<]*)</g)]
+	    .map((m) => Number(m[1]) + 7 * m[2].length);
+	assert.ok(xs.every((x) => x <= 816), String(xs));
+	const h = Number(/viewBox="0 0 816 ([0-9]+)"/.exec(svg)?.[1]);
+	const ys = [...svg.matchAll(/<text x="[0-9.]+" y="([0-9]+)"/g)]
+	    .map((m) => Number(m[1]));
+	assert.ok(new Set(ys).size > 1, "more than one row");
+	assert.ok(ys.every((y) => y < h));
 });
