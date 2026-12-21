@@ -526,13 +526,15 @@ years where another source would help most.</p>
 have kept. <a href="/sources">The sources</a> lists each, with thanks
 to those who kept it, how much it holds, and on what terms.</p>
 
-<h2>Newest revisions</h2>
+<details class="section">
+<summary><h2>Newest revisions</h2></summary>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
 <tr><th>Serial</th><th>Fetched</th><th>Confidence</th><th>Changes</th><th>From</th><th>File</th></tr>
 ${revs}
 </table>`}
 <p class="dim">Each serial links to what changed in it, and each size
 to its file. ${FILES}</p>
+</details>
 
 <details class="section">
 <summary><h2>Servers</h2></summary>

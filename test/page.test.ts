@@ -185,13 +185,15 @@ test("The front page introduces the three themes, on four pages, and holds no ta
 	assert.match(l, /\/sources\.txt and https:\/\/rootchanges\.strandkip\.nl\/coverage\.txt/);
 });
 
-test("The archive's methodology comes first; servers and problems are folded", () => {
+test("The archive's methodology comes first; revisions, servers and problems are folded", () => {
 	const order = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 	assert.deepEqual(order, ["Coverage", "Sources", "Newest revisions",
 	    "Servers", "Recent problems"]);
 	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
 	    .map((m) => m[1]);
-	assert.deepEqual(folded, ["Servers", "Recent problems"]);
+	assert.deepEqual(folded, ["Newest revisions", "Servers",
+	    "Recent problems"]);
+	assert.doesNotMatch(page, /<details class="section"[^>]*\bopen\b/);
 	assert.ok(page.indexOf("Every fifteen minutes") <
 	    page.indexOf("<h2>Coverage</h2>"));
 });
