@@ -91,7 +91,7 @@ test("A TLD's feed has its own lines", () => {
 
 const copy = { serial: 2026121901, kind: "axfr", source: "AXFR from " +
     "lax.xfr.dns.icann.org (192.0.32.132)", fetchedAt: 0, size: 1,
-    verified: true, checks: 2, confidence: 5, content: null, detail: "",
+    verified: true, checks: 2, confidence: 5, agreeing: 1, content: null, detail: "",
     object: "zones/2026/2026121901.axfr.gz",
     quarantined: false, sha256: "ab".repeat(32) };
 const data: RevisionData = { serial: 2026121901, copies: [copy],
@@ -139,15 +139,15 @@ test("A revision's page says when there is nothing to show yet", () => {
 test("A revision's files say how each was checked and what it holds", () => {
 	const c = "0123456789ab".repeat(5) + "cdef";
 	const p = revisionPage({ ...data, copies: [copy,
-	    { ...copy, checks: 1, confidence: 4, content: c },
+	    { ...copy, checks: 1, confidence: 4, agreeing: 2, content: c },
 	    { ...copy, checks: 0, confidence: 1, content: "" }] });
 	assert.match(p, /<td>5 \(ZONEMD and DNSSEC\)<\/td>\n<td><code>not worked out yet<\/code><\/td>/);
-	assert.match(p, /<td>4 \(DNSSEC\)<\/td>\n<td><code>0123456789ab<\/code><\/td>/);
-	assert.match(p, /<span class="dim">1 \(unchecked\)<\/span><\/td>\n<td><code>unreadable<\/code><\/td>/);
+	assert.match(p, /<td>4 \(DNSSEC, and 2 independent copies agree\)<\/td>\n<td><code>0123456789ab<\/code><\/td>/);
+	assert.match(p, /<span class="dim">1 \(one copy, unchecked\)<\/span><\/td>\n<td><code>unreadable<\/code><\/td>/);
 	assert.match(p, /<th>Confidence<\/th><th>Content<\/th>/);
 	const t = revisionText({ ...data, copies: [{ ...copy, checks: 1,
-	    confidence: 4, content: c }] });
-	assert.match(t, /\(axfr, from AXFR from [^)]*\), confidence 4 \(DNSSEC\), content 0123456789ab\)/);
+	    confidence: 3, content: c }] });
+	assert.match(t, /\(axfr, from AXFR from [^)]*\), confidence 3 \(DNSSEC\), content 0123456789ab\)/);
 });
 
 test("A copy from another source is named, not linked", () => {
@@ -169,12 +169,16 @@ test("A revision's page offers the records served, or says why not", () => {
 	    /<a href="\/2026121901\.zone\.gz">The records<\/a>, gzipped: those held with most confidence.*content <code>cdcdcdcdcdcd<\/code>/s);
 	assert.match(revisionText(some),
 	    /The records, https:\/\/rootchanges\.strandkip\.nl\/2026121901\.zone\.gz, gzipped/);
+	assert.match(revisionPage(some),
+	    /<a href="\/2026121901\.zone\.gz\.json">How they were made/);
+	assert.match(revisionText(some), /confidence, https:\/\/rootchanges\.strandkip\.nl\/2026121901\.zone\.gz\.json, as JSON/);
 	assert.match(revisionText(data), /The records are not offered/);
 });
 
 test("The records served begin with what they are and who holds them", () => {
 	const records = "cd".repeat(32);
 	const held = { ...copy, content: records, confidence: 4, checks: 1,
+	    agreeing: 2,
 	    source: "AXFR from k.root-servers.net,\nin a collection" };
 	const h = recordsHeader(2026121901, records, [held,
 	    { ...copy, content: "ef".repeat(32) },
@@ -183,7 +187,8 @@ test("The records served begin with what they are and who holds them", () => {
 	assert.match(h, /^; Root zone 2026121901: /);
 	assert.match(h, /\n; https:\/\/rootchanges\.strandkip\.nl\/2026121901\n/);
 	assert.match(h, new RegExp(`\\n; Content digest, the SHA-256 of the lines after these: ${records}\\n`));
-	assert.match(h, /\n; Confidence: 4 \(DNSSEC\)\n/);
+	assert.match(h, /\n; Confidence: 4 \(DNSSEC, and 2 independent copies agree\)\n/);
+	assert.match(h, /\n; How it was made, from which copies, and why it has that confidence, as JSON: https:\/\/rootchanges\.strandkip\.nl\/2026121901\.zone\.gz\.json\n/);
 	/* Only the copies holding these records, and none quarantined. */
-	assert.match(h, /; Held in this form by:\n;   AXFR from k\.root-servers\.net, in a collection, confidence 4 \(DNSSEC\)\n$/);
+	assert.match(h, /; Held in this form by:\n;   AXFR from k\.root-servers\.net, in a collection, confidence 4 \(DNSSEC, and 2 independent copies agree\)\n$/);
 });

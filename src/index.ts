@@ -31,6 +31,8 @@ import { inboxStep } from "./inbox.ts";
 import { canonicalKey, canonicalStep, servedContent } from "./canonical.ts";
 import { workersNet } from "./net.ts";
 import { deriveStep } from "./derive.ts";
+import { gradeStep } from "./confidence.ts";
+import { recordsSidecar, type SidecarCopy } from "./sidecar.ts";
 import { quiet, share } from "./work.ts";
 import { ianaDbStep } from "./ianadb.ts";
 import { cymruStep, dnsStep, glueStep, httpLookup, radarStep } from
@@ -47,7 +49,7 @@ import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     revisionText, signPage, signTextPage, sizePage, sizeTextPage,
     notable, sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from
     "./page.ts";
-import { poll, pollDue } from "./poll.ts";
+import { poll, pollDue, sha256 } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
 import { CloudStore, diffKey, gunzip, recordsFile, type Row } from "./store.ts";
 
@@ -74,7 +76,8 @@ const FRESH = "max-age=60";
 
 /* How long into its minute a scheduled run takes new work. */
 const RUN_MS = 45_000;
-const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff|\.zone\.gz)?$/;
+const REVISION =
+    /^\/([1-9][0-9]{0,9})(\.txt|\.diff|\.zone\.gz|\.zone\.gz\.json)?$/;
 
 /* What a theme's page shows, read for that page alone. */
 async function themeData(store: CloudStore,
@@ -132,10 +135,20 @@ const TLD_FEED = /^\/tld\/([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)\/feed$/;
 function page(r: Row) {
 	return { serial: r.serial, kind: r.kind, source: r.source,
 	    fetchedAt: r.fetched_at, size: r.size, verified: r.verified === 1,
-	    checks: r.checks, confidence: r.confidence, content: r.content,
+	    checks: r.checks, confidence: r.confidence, agreeing: r.agreeing,
+	    content: r.content,
 	    detail: r.detail,
 	    object: r.origin === "rootchanges" ? r.object : null, quarantined: r.quarantined === 1,
 	    sha256: r.sha256 };
+}
+
+function sidecarCopy(r: Row): SidecarCopy {
+	return { origin: r.origin, dataSource: r.data_source, source: r.source,
+	    kind: r.kind, fetchedAt: r.fetched_at, sha256: r.sha256,
+	    size: r.size, checks: r.checks, detail: r.detail, zonemd: r.zonemd,
+	    anchor: r.anchor, quarantined: r.quarantined === 1,
+	    content: r.content, confidence: r.confidence, agreeing: r.agreeing,
+	    object: r.origin === "rootchanges" ? r.object : null };
 }
 
 function notFound(): Response {
@@ -202,13 +215,24 @@ export default {
 			    content: r.content, confidence: r.confidence,
 			    quarantined: r.quarantined === 1,
 			    offered: r.derived === 1 })));
-			if (rv[2] === ".zone.gz") {
+			if (rv[2] === ".zone.gz" || rv[2] === ".zone.gz.json") {
 				const o = records === null ? null :
 				    await store.object(canonicalKey(records));
 				if (records === null || o === null)
 					return notFound();
 				const out = await recordsFile(recordsHeader(serial, records,
 				    copies.map(page)), new Uint8Array(await o.arrayBuffer()));
+				if (rv[2] === ".zone.gz.json") {
+					const [sources, results] = await Promise.all([
+					    store.sources(), store.complianceOf(serial)]);
+					const h = headers("application/json; charset=utf-8");
+					h.set("cache-control", FRESH);
+					return new Response(req.method === "HEAD" ? null :
+					    recordsSidecar({ serial, records,
+					    file: { sha256: await sha256(out), size: out.length },
+					    copies: copies.map(sidecarCopy), sources,
+					    compliance: results }), { headers: h });
+				}
 				const h = headers("application/gzip");
 				h.set("content-disposition",
 				    `attachment; filename="root.${serial}.zone.gz"`);
@@ -330,8 +354,8 @@ export default {
 			const at = Date.now();
 			const net = httpLookup(env.RADAR_TOKEN);
 			await share([inboxStep(store, at), deriveStep(store, at),
-			    canonicalStep(store, at), glueStep(store, at),
-			    dnsStep(store, net, at), cymruStep(store, net, at),
+			    canonicalStep(store, at), gradeStep(store),
+			    glueStep(store, at), dnsStep(store, net, at), cymruStep(store, net, at),
 			    radarStep(store, net, at), ianaDbStep(store, (u) => fetch(u,
 			    { headers: { "user-agent": "rootchanges",
 			    accept: "application/json" } }), at)]

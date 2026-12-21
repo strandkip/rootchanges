@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CloudStore, gunzip, gzip, recordsFile } from "../src/store.ts";
-import { database } from "./helpers.ts";
+import { database, MemoryBucket } from "./helpers.ts";
 
 
 test("held counts the distinct unquarantined serials of each day",
@@ -565,7 +565,8 @@ test("Revisions held before confidence get it from their checks",
 	assert.deepEqual(d.db.prepare("SELECT serial, confidence FROM " +
 	    "revisions ORDER BY serial").all().map((r: any) =>
 	    `${r.serial} ${r.confidence}`),
-	    ["2005010100 1", "2015010100 4", "2026121900 5"]);
+	    ["2005010100 1", "2015010100 3", "2026121900 5"],
+	    "0009 gave 4 for DNSSEC alone; 0025 gives a lone copy 3");
 });
 
 test("Every copy, held or not, is put in canonical form once",
@@ -678,4 +679,101 @@ test("The records served unpack as the header, then the records", async () => {
 	const f = await recordsFile("; Root zone 1\n", kept);
 	assert.equal(new TextDecoder().decode(await gunzip(f)),
 	    "; Root zone 1\n. 86400 IN SOA a. b. 1 2 3 4 5\n");
+});
+
+test("Each serial's copies are graded together once their records are " +
+    "known, from usable sources alone", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	d.db.exec("UPDATE sources SET usable = 1 WHERE name = 'tldr'");
+	d.db.exec("UPDATE sources SET usable = 0 WHERE name = 'saveroot'");
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin, data_source, checks, " +
+	    "graded) VALUES (2005010100, ?, 'zone', 's', 0, 1, 0, '', NULL, " +
+	    "NULL, 'p', 'o', ?, ?, ?, 0, 2)");
+	add.run("a", 0, "root-zone-history", "unknown");
+	add.run("b", 0, "tldr", "b.root-servers.net");
+	add.run("c", 0, "tldr", "k.root-servers.net");
+	add.run("d", 0, "saveroot", "unknown");	/* not usable */
+	add.run("e", 1, "tldr", "f.root-servers.net");	/* quarantined */
+	const store = new CloudStore(d.d1, {} as any);
+	const grades = () => d.db.prepare("SELECT sha256, confidence, " +
+	    "agreeing, graded FROM revisions ORDER BY sha256").all()
+	    .map((r: any) => `${r.sha256} ${r.confidence} ${r.agreeing} ` +
+	    `${r.graded}`);
+	for (const h of ["a", "b", "d", "e"])
+		await store.setContent(2005010100, h, "x");
+	assert.deepEqual(grades(), ["a 2 2 2", "b 2 2 2", "c 1 1 2",
+	    "d 3 3 2", "e 1 0 2"]);
+	/* A third independent copy agrees. */
+	await store.setContent(2005010100, "c", "x");
+	assert.deepEqual(grades(), ["a 3 3 2", "b 3 3 2", "c 3 3 2",
+	    "d 3 4 2", "e 1 0 2"]);
+	assert.deepEqual(await store.ungraded(10), []);
+	/* saveroot becomes usable: its serials are graded again. */
+	d.db.exec("UPDATE sources SET usable = 1 WHERE name = 'saveroot'");
+	assert.deepEqual(await store.ungraded(10), [2005010100]);
+	await store.regrade(2005010100);
+	assert.deepEqual(grades(), ["a 3 4 2", "b 3 4 2", "c 3 4 2",
+	    "d 3 4 2", "e 1 0 2"]);
+	assert.deepEqual(await store.ungraded(10), []);
+});
+
+test("Migration 0025 grades each copy as if alone, to be graded again",
+    async (t) => {
+	let d;
+	try {
+		d = await database(24);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, checks, confidence) VALUES (?, ?, " +
+	    "'zone', 's', 1, 1, 0, '', NULL, NULL, 'p', 'o', ?, ?, ?)");
+	add.run(2026121900, "a", 0, 2, 5);
+	add.run(2015010100, "b", 0, 1, 4);
+	add.run(2005010100, "c", 0, 0, 1);
+	add.run(2015010200, "d", 1, 0, 1);
+	d.migrate(24);
+	assert.deepEqual(d.db.prepare("SELECT serial, confidence, agreeing, " +
+	    "graded FROM revisions ORDER BY serial").all().map((r: any) =>
+	    `${r.serial} ${r.confidence} ${r.agreeing} ${r.graded}`),
+	    ["2005010100 1 1 0", "2015010100 3 1 0", "2015010200 1 0 0",
+	    "2026121900 5 1 0"]);
+	const store = new CloudStore(d.d1, {} as any);
+	assert.deepEqual(await store.ungraded(2),
+	    [2026121900, 2015010200]);
+	/* The views carry the new columns. */
+	assert.equal((await store.copies(2026121900))[0].agreeing, 1);
+});
+
+test("A copy filed is graded with its serial's others, even if its " +
+    "records are never worked out", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const store = new CloudStore(d.d1, new MemoryBucket() as any);
+	await store.save({ serial: 2026122100, sha256: "a", kind: "zone",
+	    source: "s", fetchedAt: 0, size: 1, verified: false, checks: 1,
+	    detail: "", zonemd: null, anchor: 19036, provenance: "p",
+	    origin: "rootchanges", dataSource: "www.internic.net" },
+	    new Uint8Array(1));
+	assert.deepEqual(d.db.prepare("SELECT confidence, agreeing, graded " +
+	    "FROM revisions").all().map((r: any) => ({ ...r })),
+	    [{ confidence: 3, agreeing: 1, graded: 0 }]);
+	assert.deepEqual(await store.ungraded(10), [2026122100]);
+	await store.setContent(2026122100, "a", "x");
+	assert.deepEqual(await store.ungraded(10), []);
 });

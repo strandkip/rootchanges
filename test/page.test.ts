@@ -62,7 +62,7 @@ test("gzip round trips", async () => {
 const data = {
 	revisions: [{ serial: 2026121900, kind: "zone",
 	    source: "<script>alert(1)</script>", fetchedAt: Date.UTC(2026, 11,
-	    19, 12), size: 2_300_000, verified: true, checks: 2, confidence: 5,
+	    19, 12), size: 2_300_000, verified: true, checks: 2, confidence: 5, agreeing: 1,
 	    content: null,
 	    detail: "",
 	    object: "zones/2026/2026121900.zone.gz", quarantined: false }],
@@ -282,7 +282,7 @@ test("The archive names a file it may not offer, without a link", () => {
 
 test("Both pages say what confidence means", () => {
 	for (const p of [page, text])
-		assert.match(p, /Confidence runs from 1 to 5: 5 when a revision's ZONEMD and DNSSEC check, 4 when every signature checks but there is no ZONEMD/);
+		assert.match(p, /Confidence runs from 1 to 5: 5 when a revision's ZONEMD and DNSSEC check; 4 when every signature checks, with no ZONEMD, and two or more independent copies agree; 3 when/);
 });
 
 test("The front page, the archive, coverage and sources reload each minute", () => {
