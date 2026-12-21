@@ -156,8 +156,21 @@ for each TLD that changed, and in R2, the full diff under
 under `canonical/`, so that copies of one serial can be compared
 ([decision 0006](docs/decisions/0006-copies-compared-by-content.md)).
 All of that is worked out from the archive and can
-be deleted and worked out again. Nothing about visitors is kept: Workers Logs
-are off in `wrangler.jsonc`.
+be deleted and worked out again.
+
+Some things cannot be worked out again, because they were seen at the
+time, and they are kept for ever like the archive. These are the name
+servers' addresses and origins, each with when it was first and last
+seen
+([decision 0011](docs/decisions/0011-name-servers-and-their-origins.md)),
+and each lookup of a name server in the DNS with what it answered. At
+about 5,900 names a day, the lookups grow by about 2 million rows and
+150 MB a year. Each version of IANA's root zone database is kept as
+received in R2 under `references/`, with the newest version's TLDs in
+D1 ([decision 0013](docs/decisions/0013-compliance-checks.md)).
+
+Nothing about visitors is kept: Workers Logs are off in
+`wrangler.jsonc`.
 
 ## Building and testing
 
