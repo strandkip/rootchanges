@@ -51,7 +51,10 @@ export const DERIVE_BATCH = 50;
  * it (Joe, 21 December 2026). Further apart, while an archive is still
  * being filed, the diff would describe years of changes as one
  * revision's, and cost a great deal of time to work out; once the gap
- * is filled, rederiveAfter has it worked out again.
+ * is filled, rederiveAfter has it worked out again. Days go by the
+ * dates in the serials, or, for a serial that is not a date (none in
+ * the archive so far), by when the copy was fetched. A revision not
+ * compared has no events, from its checks or otherwise, until then.
  */
 export const MAX_GAP_DAYS = 7;
 

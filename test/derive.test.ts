@@ -155,6 +155,16 @@ test("Revisions more than a week apart are not compared", async () => {
 	const k = (serial: number, fetchedAt: number) => ({ serial, kind: "zone",
 	    object: "o", fetchedAt, origin: "x", checks: 0 });
 	assert.equal(daysApart(k(1, 0), k(2, 8 * 86400000 + 5)), 8);
+	/* And through derive: serials that are not dates, by fetch time. */
+	const b = new Archive();
+	b.add(1, "zone", enc(baseZone(1)));
+	b.add(2, "zone", enc(baseZone(2)));
+	b.add(3, "zone", enc(baseZone(3)));
+	b.kept[1].fetchedAt = b.kept[0].fetchedAt + 8 * 86400000;
+	b.kept[2].fetchedAt = b.kept[1].fetchedAt + 7 * 86400000;
+	assert.equal(await derive(b, NOW), 3);
+	assert.equal(b.derived.get(2)!.changes.nearest, 1, "eight days");
+	assert.equal(b.derived.get(3)!.changes.previous, 2, "seven days");
 	assert.equal(daysApart(k(2026121200, 0), k(2026121900, 0)), 7);
 });
 
