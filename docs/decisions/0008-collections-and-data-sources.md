@@ -47,6 +47,9 @@ these, once copies are compared:
 `unknown` never counts as a data source distinct from another. That
 work is still to do; this decision only keeps what it needs.
 
+Decision 0014 replaced these two levels with a rule that counts both
+kinds of agreement alike.
+
 ## Reason
 
 Keeping one copy a content threw away the other servers' bytes, which

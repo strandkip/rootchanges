@@ -36,7 +36,9 @@ reference: never work in it). Get the DNS exactly right.
   events log (decision 0012). `src/compliance.ts`: each revision's
   checks against what governs the root zone, each with its
   reference and the date it took effect (decision 0013).
-  `src/summary.ts`: the text of a
+  `src/confidence.ts`: each copy's confidence, from its evidence, by
+  a written rule; `src/sidecar.ts`: the JSON beside each download
+  (decision 0014). `src/summary.ts`: the text of a
   revision's summary. `src/derive.ts`: reading revisions back from R2
   and working out what changed, after each poll. `src/feed.ts`: the
   Atom feeds. `src/coverage.ts`: which days the archive holds, from
@@ -108,13 +110,17 @@ reference: never work in it). Get the DNS exactly right.
   are known to (Joe, 20 December 2026, decision 0010, replacing the
   `downloads` flag of 19 December). Each source's `terms` says what is
   known of them.
-- Each revision has a `confidence` from 1, the lowest, to 5: 5 when
-  its ZONEMD and DNSSEC check, 4 when every signature does but there
-  is no ZONEMD (delegations and glue are unsigned, so signatures and
-  an NSEC walk cannot vouch for them), 1 otherwise (Joe, 19 December
-  2026). It is a column, not worked out from `checks`, so that other
-  evidence, such as agreeing copies from independent sources, can
-  fill in the steps between later.
+- Each copy has a `confidence` from 1, the lowest, to 5, worked out
+  by the rule in `src/confidence.ts` from evidence kept with it: its
+  checks, and how many independent copies hold its records
+  (`agreeing`). 5 ZONEMD and DNSSEC; 4 DNSSEC and two or more copies
+  agree; 3 DNSSEC alone, or three or more agree with nothing to check;
+  2 two agree; 1 one copy, or failed (Joe, 21 December 2026, decision
+  0014). Copies are independent across collections, or across known
+  data sources in one. Changing the rule means raising
+  `CONFIDENCE_RULE`: the scheduled runs grade everything again. Each
+  download has a sidecar, `/SERIAL.zone.gz.json`, saying how it was
+  made and why it is trusted.
 - Master files from archives omit TTLs in the ways BIND allows, and
   `zone.ts` reads them as BIND's `master.c` does: `$TTL` before the
   last TTL given, and an SOA with neither takes its MINIMUM.

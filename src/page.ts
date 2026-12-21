@@ -37,6 +37,7 @@ import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
 import { and } from "./events.ts";
+import { basisText } from "./confidence.ts";
 import { type CheckSummary, type Compliance, type Day, type Reference,
     type Verdict } from "./compliance.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
@@ -54,7 +55,8 @@ export interface PageRevision {
 	size: number;
 	verified: boolean;
 	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
-	confidence: number;	/* 1, the lowest, to 5 */
+	confidence: number;	/* 1, the lowest, to 5 (decision 0014) */
+	agreeing: number;	/* independent copies holding its records */
 	content: string | null;	/* its canonical form's digest */
 	detail: string;
 	/* Its file, or null if its source's terms keep it from download. */
@@ -182,11 +184,10 @@ export function changedText(c: ChangeRow | null | undefined): string {
 }
 
 function checked(r: PageRevision): string {
-	return r.quarantined ? "failed its checks" : r.checks === 2 ?
-	    "ZONEMD and DNSSEC" : r.checks === 1 ? "DNSSEC" : "unchecked";
+	return basisText(r.checks, r.agreeing, r.quarantined);
 }
 
-/* How far it can be trusted, from 1 to 5, and how it was checked. */
+/* How far it can be trusted, from 1 to 5, and why (decision 0014). */
 function graded(r: PageRevision): string {
 	return r.quarantined ? checked(r) :
 	    `${r.confidence} (${checked(r)})`;
@@ -256,10 +257,16 @@ const REFRESH = '<meta http-equiv="refresh" content="60">';
 
 /* What the confidence column means. */
 const CONFIDENCE = "Confidence runs from 1 to 5: 5 when a revision's " +
-    "ZONEMD and DNSSEC check, 4 when every signature checks but there " +
-    "is no ZONEMD, since delegations and glue are not signed, and 1 " +
-    "for one that cannot be checked, such as any from before the root " +
-    "zone was signed in 2010.";
+    "ZONEMD and DNSSEC check; 4 when every signature checks, with no " +
+    "ZONEMD, and two or more independent copies agree; 3 when every " +
+    "signature checks in one copy, or when three or more independent " +
+    "copies agree with nothing to check, such as any from before the " +
+    "root zone was signed in 2010; 2 when two such copies agree; and 1 " +
+    "for one copy with nothing to check, or one that failed its checks. " +
+    "Signatures do not cover delegations and glue, most of the root " +
+    "zone, so copies that agree are what vouch for those. Copies are " +
+    "independent when they are in different collections, or in one but " +
+    "taken from different places, such as two root servers.";
 
 /*
  * The site's three themes (decision 0012), each with a page and a text
@@ -877,8 +884,11 @@ function recordsProse(d: RevisionData, html: boolean): string {
 	    `The records, ${SITE}${url}`}, gzipped: those held with most ` +
 	    "confidence, each once, in canonical order, one per line, " +
 	    `content ${html ? `<code>${esc(d.records.slice(0, 12))}</code>` :
-	    d.records.slice(0, 12)}. Each copy held is listed after, as ` +
-	    "it was received.";
+	    d.records.slice(0, 12)}. ${html ? `<a href="${url}.json">How ` +
+	    "they were made, and why they have that confidence</a>" :
+	    `How they were made, and why they have that confidence, ${SITE}` +
+	    `${url}.json`}, as JSON. Each copy held is listed after, as it ` +
+	    "was received.";
 }
 
 /*
@@ -902,6 +912,8 @@ export function recordsHeader(serial: number, records: string,
 		    "section 6.2).",
 		`Content digest, the SHA-256 of the lines after these: ${records}`,
 		`Confidence: ${best === undefined ? "unknown" : graded(best)}`,
+		"How it was made, from which copies, and why it has that " +
+		    `confidence, as JSON: ${SITE}/${serial}.zone.gz.json`,
 		"Held in this form by:",
 		...same.map((r) => `  ${plain(r.source)}, confidence ${graded(r)}`),
 	].map((l) => `; ${l}\n`).join("");
@@ -937,7 +949,7 @@ export const GAPS_LISTED = 1000;
 const KEY = `<p class="dim">Each row is a year, each column a day.
 Blue is a day held, and the more it stands out from the page, the more
 confidence its least certain revision has: 5 (ZONEMD and DNSSEC), 4
-(DNSSEC only), or less; red is a day not held. Hover over a stretch for
+(DNSSEC, and copies that agree), or less; red is a day not held. Hover over a stretch for
 its dates, revisions a day and confidence.</p>`;
 
 const NEED_HEAD = ["Year", "Days", "Not held", "One source",

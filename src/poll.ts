@@ -138,17 +138,6 @@ export async function checkZone(rrs: RR[], nowMs: number | null,
 	};
 }
 
-/*
- * How far a revision can be trusted, from 1, the lowest, to 5: 5 when
- * its ZONEMD and DNSSEC check, 4 when every signature checks but there
- * is no ZONEMD, since delegations and glue are not signed, and 1
- * otherwise, for now (Joe, 19 December 2026). Other evidence, such as
- * copies from other sources that agree, may fill in the steps between.
- */
-export function confidenceOf(checks: number): number {
-	return checks === 2 ? 5 : checks === 1 ? 4 : 1;
-}
-
 export function message(e: unknown): string {
 	return e instanceof Error ? e.message : String(e);
 }

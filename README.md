@@ -111,8 +111,11 @@ with credit to those who kept them, how much of the root zone's history each
 holds, and what its terms allow. Each revision's records can be
 downloaded, those held with most confidence, headed by what they are
 and which copies hold them, once a source whose terms allow derived
-datasets holds them; only our own fetches can be downloaded as
-received.
+datasets holds them, with a sidecar in JSON saying how they were made
+and why they are trusted; only our own fetches can be downloaded as
+received. Confidence runs from 1 to 5, worked out by a written rule
+from each copy's checks and the independent copies that agree with it
+(decision 0014).
 
 Older revisions come from archives others have kept, through an inbox:
 `tools/import`, run by the Import workflow, puts a source's zones in

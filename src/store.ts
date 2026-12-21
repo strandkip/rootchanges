@@ -37,7 +37,9 @@ import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
 import { headlineText } from "./events.ts";
 import { type Headline } from "./summary.ts";
-import { type Revision, type Store, confidenceOf } from "./poll.ts";
+import { type Revision, type Store } from "./poll.ts";
+import { CONFIDENCE_RULE, confidenceOf, grade, type GradeStore } from
+    "./confidence.ts";
 import { type CanonicalStore, canonicalKey, type Uncanonical } from
     "./canonical.ts";
 import { type InboxStore } from "./inbox.ts";
@@ -97,8 +99,10 @@ export interface Row {
 	object: string;
 	quarantined: number;
 	origin: string;		/* its source's name, in sources */
+	data_source: string;	/* where its collection had it (decision 0008) */
 	checks: number;		/* 2 ZONEMD and DNSSEC, 1 DNSSEC alone, 0 none */
-	confidence: number;	/* 1, the lowest, to 5 (poll.ts) */
+	confidence: number;	/* 1, the lowest, to 5 (confidence.ts) */
+	agreeing: number;	/* independent copies holding its records */
 	content: string | null;	/* its canonical form's digest (decision 0006) */
 	derived?: number;	/* from shown: 1 if its terms allow derived data */
 }
@@ -182,7 +186,7 @@ export function headlineOf(r: ChangeRow): Headline {
 const BATCH = 50;
 
 export class CloudStore implements Store, DeriveStore, CanonicalStore,
-    InboxStore, NsStore, IanaStore {
+    InboxStore, NsStore, IanaStore, GradeStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
 	private now: () => number;
@@ -253,14 +257,16 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
 		    "anchor, provenance, object, quarantined, origin, checks, " +
-		    "confidence, filed_at, data_source) VALUES (?1, ?2, ?3, ?4, " +
-		    "?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, " +
-		    "?18)")
+		    "confidence, filed_at, data_source, agreeing, graded) VALUES " +
+		    "(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, " +
+		    "?15, ?16, ?17, ?18, ?19, ?20)")
 		    .bind(rev.serial, rev.sha256, rev.kind, rev.source,
 		    rev.fetchedAt, rev.size, rev.verified ? 1 : 0, rev.detail,
 		    rev.zonemd, rev.anchor, rev.provenance, key,
 		    quarantined ? 1 : 0, rev.origin, rev.checks,
-		    confidenceOf(rev.checks), this.now(), rev.dataSource).run();
+		    confidenceOf(rev.checks, quarantined ? 0 : 1, quarantined),
+		    this.now(), rev.dataSource, quarantined ? 0 : 1, CONFIDENCE_RULE)
+		    .run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {
@@ -380,11 +386,50 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		});
 	}
 
+	/*
+	 * A copy's records are known now, so every copy of its serial is
+	 * graded again: they may agree with it (decision 0014).
+	 */
 	async setContent(serial: number, sha256: string, content: string):
 	    Promise<void> {
 		await this.db.prepare("UPDATE revisions SET content = ?3 WHERE " +
 		    "serial = ?1 AND sha256 = ?2").bind(serial, sha256, content)
 		    .run();
+		await this.regrade(serial);
+	}
+
+	/*
+	 * Grades every copy of a serial by the rule in confidence.ts, from
+	 * the evidence kept with each: its checks, its records, and where
+	 * it came from. Only copies from usable sources vouch for others
+	 * (decision 0005).
+	 */
+	async regrade(serial: number): Promise<void> {
+		const { results } = await this.db.prepare("SELECT r.sha256, " +
+		    "r.origin, r.data_source, r.checks, r.quarantined, r.content, " +
+		    "coalesce(s.usable, 0) AS usable FROM revisions r LEFT JOIN " +
+		    "sources s ON s.name = r.origin WHERE r.serial = ?1")
+		    .bind(serial).all<{ sha256: string; origin: string;
+		    data_source: string; checks: number; quarantined: number;
+		    content: string | null; usable: number }>();
+		const g = grade(results.map((r) => ({ origin: r.origin,
+		    dataSource: r.data_source, checks: r.checks,
+		    quarantined: r.quarantined === 1, content: r.content,
+		    counts: r.usable === 1 })));
+		if (results.length === 0)
+			return;
+		await this.db.batch(results.map((r, i) => this.db.prepare(
+		    "UPDATE revisions SET confidence = ?3, agreeing = ?4, " +
+		    "graded = ?5 WHERE serial = ?1 AND sha256 = ?2").bind(serial,
+		    r.sha256, g[i].confidence, g[i].agreeing, CONFIDENCE_RULE)));
+	}
+
+	/* Serials with a copy graded by an older rule, newest first. */
+	async ungraded(limit: number): Promise<number[]> {
+		const { results } = await this.db.prepare("SELECT DISTINCT serial " +
+		    "FROM revisions WHERE graded < ?1 ORDER BY serial DESC LIMIT ?2")
+		    .bind(CONFIDENCE_RULE, limit).all<{ serial: number }>();
+		return results.map((r) => r.serial);
 	}
 
 	/*
@@ -729,6 +774,16 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 			    last: pr?.last ?? null,
 			    held: (q as { held: number } | null)?.held ?? 0 },
 		};
+	}
+
+	/* One revision's compliance results, in no order. */
+	async complianceOf(serial: number):
+	    Promise<{ check: string; verdict: string; detail: string }[]> {
+		const { results } = await this.db.prepare(`SELECT "check", ` +
+		    "verdict, detail FROM compliance WHERE serial = ?1")
+		    .bind(serial).all<{ check: string; verdict: string;
+		    detail: string }>();
+		return results;
 	}
 
 	/* A revision's events, as sentences, in order. */
