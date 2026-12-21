@@ -101,6 +101,8 @@ export interface ZonemdResult {
 	zonemd?: Zonemd;
 	/* There is a ZONEMD, but none that could be checked. */
 	unsupported?: boolean;
+	/* There is no ZONEMD at all. */
+	none?: boolean;
 }
 
 /*
@@ -119,7 +121,7 @@ export async function checkZonemd(rrs: RR[], origin: Name):
 	    .map((rr) => parseZonemd(rr.rdata))
 	    .filter((z): z is Zonemd => z !== null);
 	if (mds.length === 0)
-		return { ok: false, detail: "no ZONEMD" };
+		return { ok: false, none: true, detail: "no ZONEMD" };
 	const known = mds.filter((z) => z.scheme === 1 &&
 	    HASHES[z.hash] !== undefined &&
 	    z.digest.length === HASHES[z.hash].length);
