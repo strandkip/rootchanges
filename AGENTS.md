@@ -91,6 +91,16 @@ reference: never work in it). Get the DNS exactly right.
   Pending revisions are worked out newest first, so that a back-fill
   never holds up today's; a revision's `stats` row depends on it
   alone, so filing an older one never deletes it.
+- A revision is compared only with the one before it if that is at
+  most a week earlier (`MAX_GAP_DAYS` in `src/derive.ts`), by the
+  dates in their serials (when the copies were fetched, for a serial
+  that is not a date). Further back, while an archive is being
+  filed, it is worked out as a baseline with `nearest` naming the
+  revision too far back: a diff across years is no one revision's
+  changes, and costs minutes of CPU (Joe, 21 December 2026). Its
+  numbers and its own checks are still worked out, but it has no
+  events, from its checks or otherwise; filing a revision between
+  them works it out again (`rederiveAfter`).
 - Summaries say what changed in an operator's terms, one line per
   delegation, and never list RRSIG, NSEC or the SOA serial, which
   change every time. A test zone's TLDs include an IDN (`xn--`),

@@ -43,6 +43,12 @@ export const FEED_IDS = `https://${OLD_HOST}`;
 export interface Changes {
 	serial: number;
 	previous: number | null;	/* null for a baseline */
+	/*
+	 * For a baseline that is not the first in the archive, the
+	 * revision before it, held but too far back to compare (derive.ts,
+	 * MAX_GAP_DAYS); null or absent otherwise.
+	 */
+	nearest?: number | null;
 	fetchedAt: number;
 	/* Where the copy worked from came from, and how well it was
 	   checked (decision 0006). */
@@ -86,6 +92,7 @@ export function delegationsChanged(c: Changes): number {
 export interface Headline {
 	serial: number;
 	previous: number | null;
+	nearest?: number | null;	/* as in Changes */
 	changed: number;	/* delegations changed */
 	own: boolean;		/* the root zone's own records changed */
 	signed: boolean;	/* any RRSIG added or removed */
@@ -95,13 +102,16 @@ export interface Headline {
 
 export function headline(c: Changes): Headline {
 	return { serial: c.serial, previous: c.previous,
-	    changed: delegationsChanged(c), own: c.lines.some((l) =>
+	    nearest: c.nearest ?? null, changed: delegationsChanged(c),
+	    own: c.lines.some((l) =>
 	    l.tld === "."), signed: signaturesChanged(c),
 	    said: headlineText(c.events) };
 }
 
 /* A one-line title, for a feed entry or a page. */
 export function title(h: Headline): string {
+	if (h.previous === null && typeof h.nearest === "number")
+		return `Root zone ${h.serial}: too far from ${h.nearest} to compare`;
 	if (h.previous === null)
 		return `Root zone ${h.serial}: the first in the archive`;
 	if (h.changed === 0 && !h.own)
@@ -126,6 +136,16 @@ function smallText(h: Headline): string {
 	return parts.join(", ");
 }
 
+/*
+ * Why a revision is not compared with the one before it: that one is
+ * more than a week earlier (derive.ts, MAX_GAP_DAYS).
+ */
+export function farText(nearest: number): string {
+	return `the revision before it in the archive, ${nearest}, is more ` +
+	    "than a week earlier, too far back to compare, so no changes " +
+	    "are worked out until the revisions between are filed";
+}
+
 /* How a revision was checked, by its checks (decision 0006). */
 const CHECKED = ["not checked", "every signature checked",
     "ZONEMD and DNSSEC checked"];
@@ -140,6 +160,9 @@ export function summaryText(c: Changes): string {
 	const head = `Root zone ${c.serial} (` + (c.origin === "rootchanges" ?
 	    `fetched ${when(c.fetchedAt)}` : `from ${c.origin}, dated ` +
 	    when(c.fetchedAt)) + `, ${CHECKED[c.checks] ?? `checks ${c.checks}`})`;
+	if (c.previous === null && typeof c.nearest === "number")
+		return `${head}: ${farText(c.nearest)}, with ` +
+		    `${thousands(c.tlds)} TLDs. ${link}\n`;
 	if (c.previous === null)
 		return `${head}: the first in the archive, with ` +
 		    `${thousands(c.tlds)} TLDs. ${link}\n`;

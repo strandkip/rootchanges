@@ -25,7 +25,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { LOOKUP_WINDOW } from "../src/compliance.ts";
 import { type TldDb } from "../src/ianadb.ts";
-import { derive, type Derived, type DeriveStore, type Kept, loadZone }
+import { daysApart, derive, type Derived, type DeriveStore, type Kept,
+    loadZone, MAX_GAP_DAYS }
     from "../src/derive.ts";
 import { lineText, summaryText, thousands, title } from "../src/summary.ts";
 import { type Event } from "../src/events.ts";
@@ -123,6 +124,48 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	/* Nothing left: the unchecked revision is never worked out. */
 	assert.equal(await derive(a, NOW), 0);
 	assert.deepEqual(a.problems, []);
+});
+
+test("Revisions more than a week apart are not compared", async () => {
+	const a = new Archive();
+	a.add(2026120400, "zone", enc(baseZone(2026120400)));
+	a.add(2026121200, "zone", enc(baseZone(2026121200,
+	    "new.\t172800\tIN\tNS\tns1.example.")));
+	a.add(2026121900, "zone", enc(baseZone(2026121900)));
+	assert.equal(await derive(a, NOW), 3);
+	const far = a.derived.get(2026121200)!;
+	assert.equal(far.changes.previous, null, "eight days back");
+	assert.equal(far.changes.nearest, 2026120400);
+	assert.deepEqual(far.changes.lines, []);
+	assert.deepEqual(far.changes.events, []);
+	assert.equal(far.full, null);
+	assert.equal(far.added, 0);
+	assert.equal(far.stats!.tlds, 3, "its numbers are still worked out");
+	assert.ok(far.compliance.some((r) => r.check === "serial" &&
+	    r.verdict === "consistent"), "its serial is still checked");
+	assert.match(far.summary, /: the revision before it in the archive, 2026120400, is more than a week earlier, too far back to compare, so no changes are worked out until the revisions between are filed, with 3 TLDs\. /);
+	const near = a.derived.get(2026121900)!;
+	assert.equal(near.changes.previous, 2026121200, "a week to the day");
+	assert.equal(near.changes.nearest ?? null, null);
+	assert.deepEqual(near.changes.lines.map((l) => l.tld), ["new"]);
+	const first = a.derived.get(2026120400)!;
+	assert.equal(first.changes.nearest ?? null, null, "the first is first");
+	assert.equal(MAX_GAP_DAYS, 7);
+	/* A serial that is not a date goes by when the copy was fetched. */
+	const k = (serial: number, fetchedAt: number) => ({ serial, kind: "zone",
+	    object: "o", fetchedAt, origin: "x", checks: 0 });
+	assert.equal(daysApart(k(1, 0), k(2, 8 * 86400000 + 5)), 8);
+	/* And through derive: serials that are not dates, by fetch time. */
+	const b = new Archive();
+	b.add(1, "zone", enc(baseZone(1)));
+	b.add(2, "zone", enc(baseZone(2)));
+	b.add(3, "zone", enc(baseZone(3)));
+	b.kept[1].fetchedAt = b.kept[0].fetchedAt + 8 * 86400000;
+	b.kept[2].fetchedAt = b.kept[1].fetchedAt + 7 * 86400000;
+	assert.equal(await derive(b, NOW), 3);
+	assert.equal(b.derived.get(2)!.changes.nearest, 1, "eight days");
+	assert.equal(b.derived.get(3)!.changes.previous, 2, "seven days");
+	assert.equal(daysApart(k(2026121200, 0), k(2026121900, 0)), 7);
 });
 
 test("A check that starts or stops failing is an event", async () => {
@@ -226,6 +269,8 @@ test("Titles", () => {
 	    "Root zone 5: the serial only", "before the root was signed");
 	assert.equal(title({ ...h, previous: null }),
 	    "Root zone 5: the first in the archive");
+	assert.equal(title({ ...h, previous: null, nearest: 3 }),
+	    "Root zone 5: too far from 3 to compare");
 	assert.equal(title({ ...h, changed: 1 }),
 	    "Root zone 5: 1 delegation changed");
 	assert.equal(title({ ...h, changed: 1500, own: true }),
