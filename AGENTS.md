@@ -32,7 +32,7 @@ reference: never work in it). Get the DNS exactly right.
   korimako's snapshot of the IANA registries.
 - `src/diff.ts`: what changed between two revisions, record by record
   and as one line per delegation. `src/events.ts`: what happened in a
-  revision, in sentences, from what `src/diff.ts` gathers: the
+  revision, in sentences (keys described by `src/strength.ts`), from what `src/diff.ts` gathers: the
   events log (decision 0012). `src/summary.ts`: the text of a
   revision's summary. `src/derive.ts`: reading revisions back from R2
   and working out what changed, after each poll. `src/feed.ts`: the
@@ -152,6 +152,11 @@ reference: never work in it). Get the DNS exactly right.
   address, `Team Cymru` or `Cloudflare Radar` for an origin, each with
   when it was first and last seen (Joe, 20 December 2026, decision
   0011). Keep every source's answer; never merge them into one.
+- Text that names a key by its tag describes it too: its algorithm,
+  an RSA key's modulus, the symmetric key it is comparable to (NIST SP
+  800-57 Part 1, table 2) and whether its algorithm is traditional or
+  post-quantum (RFC 9794), from `src/strength.ts`. Chart legends are
+  left short (Joe, 21 December 2026).
 - The tests run under plain Node.js with type stripping: erasable
   TypeScript only (no enums, namespaces or parameter properties), and
   imports name the `.ts` file.

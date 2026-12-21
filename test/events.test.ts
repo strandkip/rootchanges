@@ -96,18 +96,30 @@ test("A TLD's name servers, glue and DS", () => {
 	    "having been for ECDSAP256SHA256."]);
 	assert.deepEqual(said(zone(1), zone(2, ["example.\t86400\tIN\tDS\t999 13 2 " +
 	    "04".repeat(32)], [/^example\.\t86400\tIN\tDS/])),
-	    ["example ds: .example's DS records changed: key 999 added and key 12345 removed."]);
+	    ["example ds: .example's DS records changed: key 999 added and key 12345 removed; the keys are ECDSAP256SHA256, comparable to a 128-bit symmetric key, a traditional algorithm."]);
+	assert.deepEqual(said(zone(1), zone(2, ["example.\t86400\tIN\tDS\t12345 13 2 " +
+	    "02".repeat(32)], [/^example\.\t86400\tIN\tDS/])),
+	    ["example ds: .example's DS records changed."],
+	    "the same tag with a new digest: no keys to describe");
 });
 
 test("The root zone's own keys are named, never 'the apex'", () => {
-	const e = said(zone(1), zone(2, [".\t172800\tIN\tDNSKEY\t256 3 8 AwEAAw=="]));
+	/* An RSA key with exponent 65537 and a 2,048-bit modulus. */
+	const rsa2048 = btoa(String.fromCharCode(3, 1, 0, 1,
+	    ...new Array(256).fill(0xc5)));
+	const e = said(zone(1), zone(2, [`.\t172800\tIN\tDNSKEY\t256 3 8 ${rsa2048}`]));
 	assert.equal(e.length, 1);
-	assert.match(e[0], /^\. key-added: A new ZSK, key tag \d+ \(RSASHA256\), was published in the root zone\.$/);
+	assert.match(e[0], /^\. key-added: A new ZSK, key tag \d+, was published in the root zone: RSASHA256 with a 2,048-bit modulus, comparable to a 112-bit symmetric key, a traditional algorithm\.$/);
 	const r = said(zone(1), zone(2, [], [/DNSKEY\t256/]));
-	assert.match(r[0], /^\. key-removed: ZSK \d+ was taken out of the root zone\.$/);
+	assert.match(r[0], /^\. key-removed: ZSK \d+ was taken out of the root zone: RSASHA256, a traditional algorithm\.$/,
+	    "a key too short to measure is not given a size");
 	const v = said(zone(1), zone(2, [".\t172800\tIN\tDNSKEY\t385 3 8 AwEAAg=="],
 	    [/DNSKEY\t257/]));
-	assert.match(v[0], /^\. key-revoked: KSK \d+ was revoked\.$/);
+	assert.match(v[0], /^\. key-revoked: KSK \d+ was revoked: RSASHA256, a traditional algorithm\.$/);
+	const ml = said(zone(1), zone(2, [".\t172800\tIN\tDNSKEY\t256 3 18 AAAA"]));
+	assert.match(ml[0], /published in the root zone: MLDSA44, in NIST's security category 2, a post-quantum algorithm\.$/);
+	assert.deepEqual(said(zone(1), zone(2, ["plain.\t86400\tIN\tDS\t7 18 2 " +
+	    "03".repeat(32)])), ["plain signed: .plain is now signed, with MLDSA44 (post-quantum)."]);
 	for (const x of [e, r, v])
 		assert.doesNotMatch(x.join(), /apex/);
 });
