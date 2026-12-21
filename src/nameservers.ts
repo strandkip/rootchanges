@@ -258,6 +258,8 @@ export async function revisionLookups(store: NsStore, net: Lookup,
     until: number, { limit = REVISION_LOOKUPS, atOnce = LOOKUPS_AT_ONCE,
     now = () => Date.now() }: { limit?: number; atOnce?: number;
     now?: () => number } = {}): Promise<number> {
+	if (now() >= until)
+		return 0;
 	const due = await store.revisionNamesDue(limit);
 	let done = 0;
 	for (let i = 0; i < due.length && now() < until; i += atOnce) {

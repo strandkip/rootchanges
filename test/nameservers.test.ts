@@ -25,6 +25,7 @@ import { type Answer, addressText, BODY_MAX, dohAnswer, jsonMax,
     LookupError, radarMappings, RECORDS_MAX, cymruMappings, cymruName, cymruStep,
     dnsStep, glueStep, type Lookup, nameServers, parseAddress, radarStep,
     revisionLookups } from "../src/nameservers.ts";
+import { derive } from "../src/derive.ts";
 import { CloudStore } from "../src/store.ts";
 import { quiet, share } from "../src/work.ts";
 import { baseZone, database, MemoryBucket } from "./helpers.ts";
@@ -224,10 +225,22 @@ test("A revision we fetch has its name servers looked up for it",
 	    true);
 	assert.deepEqual([...await store.lookupsFor(2026122000, NOW)],
 	    [["ns1.example", ["192.0.2.7"]]], "the window, until its own");
+	/* Worked out at once, against the window: the daily lookup. */
+	const glue = () => (d.db.prepare("SELECT detail FROM compliance WHERE " +
+	    "serial = 2026122000 AND \"check\" = 'glue-dns'").get() as
+	    { detail: string } | undefined)?.detail;
+	assert.equal(await derive(store, NOW + 2000), 2);
+	assert.match(glue()!, /DNS gives with no glue for them: ns1\.example\. 192\.0\.2\.7/);
+	const pending = async () => (await store.pending(10)).map((k) =>
+	    k.serial);
+	now = NOW + 3000;
+	assert.deepEqual(await pending(), []);
 	assert.equal(await revisionLookups(store, net, 0), 0, "out of time");
 	assert.equal(await revisionLookups(store, net, Infinity,
 	    { limit: 2, atOnce: 2, now: () => NOW + 5000 }), 2);
 	assert.equal(count("SELECT count(*) AS n FROM ns_due"), 1);
+	now = NOW + 5500;
+	assert.deepEqual(await pending(), [], "not while any is still due");
 	assert.equal(await revisionLookups(store, net, Infinity,
 	    { now: () => NOW + 6000 }), 1);
 	assert.equal(count("SELECT count(*) AS n FROM ns_due"), 0);
@@ -239,24 +252,12 @@ test("A revision we fetch has its name servers looked up for it",
 	assert.deepEqual([...await store.lookupsFor(2026121900, NOW)].sort(),
 	    [["a.root-servers.net", []], ["ns1.example", ["192.0.2.7"]]],
 	    "a revision with none: each name's first in the window, any kind");
-	/* Worked out before its lookups: once more after the last of them. */
-	d.db.prepare("INSERT INTO changes (serial, previous, fetched_at, " +
-	    "computed_at, tlds, changed, apex, added, removed, rrsig_added, " +
-	    "rrsig_removed, nsec_added, nsec_removed, summary, error, events, " +
-	    "compliance) VALUES (?1, NULL, ?2, ?3, 0, 0, 0, 0, 0, 0, 0, 0, 0, " +
-	    "'', NULL, 0, 15)").run(2026122000, NOW, NOW + 2000);
-	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +
-	    "test, idn, signed, algorithms, digests, keys) VALUES (2026122000, " +
-	    "0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')").run();
-	const pending = async () => (await store.pending(10)).map((k) =>
-	    k.serial).filter((s) => s === 2026122000);
+	/* Once its last lookup is made, worked out again, once, by its own. */
 	now = NOW + 7000;
 	assert.deepEqual(await pending(), [2026122000]);
-	d.db.prepare("INSERT INTO ns_due (serial, name) VALUES (2026122000, " +
-	    "'x.example')").run();
-	assert.deepEqual(await pending(), [], "not while any is still due");
-	d.db.prepare("DELETE FROM ns_due").run();
-	d.db.prepare("UPDATE changes SET computed_at = ?1").run(NOW + 7000);
+	assert.equal(await derive(store, now), 1);
+	assert.doesNotMatch(glue()!, /192\.0\.2\.7/);
+	assert.match(glue()!, /^glue the DNS does not give: ns1\.example\. 2001:db8::1$/);
 	assert.deepEqual(await pending(), [], "and only once");
 });
 

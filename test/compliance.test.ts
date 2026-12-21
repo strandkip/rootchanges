@@ -336,8 +336,8 @@ test("Glue is held to the DNS's first answer after the revision",
 	    .find((r) => r.check === "glue-dns");
 	/* The test zone's glue: ns1.example, both kinds; a.root-servers.net. */
 	assert.deepEqual(await glue(null), { check: "glue-dns",
-	    verdict: "not checked", detail: "no lookup of its name servers " +
-	    "within two days after it" });
+	    verdict: "not checked", detail: "no answered lookup of its name " +
+	    "servers, made for it or within two days after it" });
 	assert.deepEqual(await glue(new Map([["ns1.example", ["192.0.2.1",
 	    "2001:db8::1"]], ["a.root-servers.net", ["198.41.0.4"]]])),
 	    { check: "glue-dns", verdict: "consistent", detail: "the glue for " +

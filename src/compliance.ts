@@ -542,8 +542,9 @@ function glueDns(rrs: RR[], lookups: Map<string, string[]> | null):
 		return { check: id, verdict: "not checked", detail: "no glue" };
 	const asked = [...glue].filter(([n]) => lookups?.has(n));
 	if (asked.length === 0)
-		return { check: id, verdict: "not checked", detail: "no lookup " +
-		    "of its name servers within two days after it" };
+		return { check: id, verdict: "not checked", detail: "no answered " +
+		    "lookup of its name servers, made for it or within two days " +
+		    "after it" };
 	const wrong: string[] = [], extra: string[] = [];
 	for (const [n, addresses] of asked) {
 		const dns = new Set(lookups!.get(n));
