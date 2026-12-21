@@ -76,7 +76,14 @@ export const CHECKS: Check[] = [
 	    "delegation-only: beside its apex's own records (SOA, NS, DNSKEY, " +
 	    "ZONEMD, NSEC and RRSIG) it holds only delegations (NS, DS, NSEC " +
 	    "and RRSIG at each TLD) and the glue their name servers need",
-	    references: [{ text: "observed practice", url: "" }] },
+	    references: [{ text: "observed practice: no published list of " +
+	    "the types allowed in the root zone was found", url: "" },
+	    { text: "IANA, Technical requirements for authoritative name " +
+	    "servers (delegations: NS, DS and glue)",
+	    url: "https://www.iana.org/help/nameserver-requirements" },
+	    { text: "RZERC003, Adding Zone Data Protections to the Root " +
+	    "Zone (ZONEMD at the apex)",
+	    url: "https://community.icann.org/x/wwDyF" }] },
 	{ id: "ds-algorithm", group: 2, title: "No TLD's DS records are for " +
 	    "an algorithm that must not be used for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
