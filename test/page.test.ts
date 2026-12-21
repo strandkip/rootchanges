@@ -380,8 +380,9 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	assert.match(p, /<a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3">RFC 8624, section 3\.3<\/a>/);
 	assert.match(p, /Reference: observed practice: no published list[^<]*; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9499#section-7">RFC 9499, section 7 \(glue, zone cut, delegation\)<\/a>; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9471">RFC 9471<\/a>; <a href="[^"]*sac-048-en\.pdf">SSAC, SAC048, section 4\.2 \(orphan glue\)<\/a>; <a href="https:\/\/www\.iana\.org\/help\/nameserver-requirements">/);
 	assert.match(p, /Newest, <a href="\/2026122100">2026122100<\/a>: inconsistent, SHA-1 .*\.a &amp; \.b\./);
-	assert.match(p, /In the last 30 days, 54 revisions checked: 54 inconsistent\. Inconsistent in revisions from 2019061100 to 2026122100/);
-	assert.match(p, /Nothing checked in the last 30 days yet\./);
+	assert.match(p, /<h2>Since 1 Nov 2026<\/h2>/);
+	assert.match(p, /Since 1 Nov 2026, 54 revisions checked: 54 inconsistent\. Inconsistent in revisions from 2019061100 to 2026122100/);
+	assert.match(p, /Nothing checked since 1 Nov 2026 yet\./);
 	assert.match(p, /Checked so far: 1,200 of the 17,000 revisions held, from 2022010100 to 2026122100\./);
 	assert.match(p, /<a href="\/compliance" aria-current="page">/);
 	assert.doesNotMatch(p, /<script/);
@@ -392,11 +393,12 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	assert.equal(strip.match(/class="wait"/g)?.length, 4 * 28 + 1);
 	assert.match(strip, /<title>21 Dec 2026, serial: held, not checked yet \(2 revisions held\)<\/title>/);
 	assert.match(strip, /<title>20 Dec 2026, serial: consistent<\/title>/);
-	assert.match(strip, />22 Nov 2026<\/text>[^]*>21 Dec 2026<\/text>/);
+	assert.match(strip, />Nov 2026<\/text>[^]*>Dec 2026<\/text>/);
+	assert.equal(strip.match(/class="month"/g)?.length, 1, "a line before 1 December");
 	const t = complianceText(d);
 	assert.match(t, /^# Compliance\n/);
-	assert.match(t, /\nDS digests +✗{27}  ·\n/);
-	assert.match(t, /\nSerial +·{27}–✓·\n/);
+	assert.match(t, /\nDS digests +✗{27} {3}\| {20}·\n/);
+	assert.match(t, /\nSerial +·{27} {3}\| {18}–✓·\n/);
 	assert.match(t, /Reference: RFC 8624, section 3\.3 \(https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3\); IANA, Digest Algorithms/);
 	assert.match(t, /Newest, 2026122100: inconsistent, SHA-1/);
 	assert.match(t, /\.a & \.b/);
