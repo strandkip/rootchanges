@@ -70,30 +70,37 @@ test("Revisions worked out before there were numbers are done again",
 	const done = d.db.prepare("INSERT INTO changes (serial, previous, " +
 	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
 	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
-	    "error) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', ?)");
+	    "error, events) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, " +
+	    "'', ?, ?)");
 	add.run(2026121900, "a", 1);
 	add.run(2026121901, "b", 2);
 	add.run(2026121902, "c", 3);
 	add.run(2026121903, "d", 4);
 	add.run(2026121904, "e", 5);
 	add.run(2026121905, "f", 6);
-	done.run(2026121900, null);	/* before the stats table */
-	done.run(2026121901, "broken");	/* could not be read: left alone */
-	done.run(2026121904, null);	/* before the keys */
-	done.run(2026121905, null);	/* all done */
+	add.run(2026121906, "g", 7);
+	done.run(2026121900, null, 0);	/* before the stats table */
+	done.run(2026121901, "broken", null);	/* could not be read: left alone */
+	done.run(2026121904, null, 0);	/* before the keys */
+	done.run(2026121905, null, 0);	/* all done */
+	done.run(2026121906, null, null);	/* before events */
 	const stat = d.db.prepare("INSERT INTO stats (serial, tlds, cc, " +
 	    "generic, special, test, idn, signed, algorithms, digests, keys) " +
 	    "VALUES (?, 0, 0, 0, 0, 0, 0, 0, '{}', '{}', ?)");
 	stat.run(2026121904, null);
 	stat.run(2026121905, "[]");
+	stat.run(2026121906, "[]");
 	const store = new CloudStore(d.d1, { put: async () => {} } as any);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
-	    [2026121904, 2026121903, 2026121902, 2026121900], "newest first");
+	    [2026121906, 2026121904, 2026121903, 2026121902, 2026121900],
+	    "newest first");
+	assert.equal((await store.pending(1))[0].found, 7,
+	    "our own fetch, filed before filed_at: found when fetched");
 	await store.saveDerived({
 		changes: { serial: 2026121900, previous: null, fetchedAt: 1,
 		    origin: "rootchanges", checks: 2, tlds: 2, lines: [],
 		    rrsig: { added: 0, removed: 0 },
-		    nsec: { added: 0, removed: 0 } },
+		    nsec: { added: 0, removed: 0 }, events: [] },
 		added: 0, removed: 0, summary: "s", full: null, error: null,
 		stats: { serial: 2026121900, tlds: 2,
 		    kinds: { cc: 1, generic: 1, special: 0, test: 0 }, idn: 1,
@@ -101,13 +108,38 @@ test("Revisions worked out before there were numbers are done again",
 		    algorithms: { 8: 1 }, digests: { 2: 1 }, keys: [] },
 	}, 5);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
-	    [2026121904, 2026121903, 2026121902]);
+	    [2026121906, 2026121904, 2026121903, 2026121902]);
 	assert.deepEqual((await store.statRows()).map((r) => ({ ...r }))
 	    .slice(0, 1), [
 		{ serial: 2026121900, tlds: 2, cc: 1, generic: 1, special: 0,
 		    test: 0, idn: 1, signed: 1, algorithms: '{"8":1}',
 		    digests: '{"2":1}', keys: "[]" },
 	]);
+	/* Events go into the log at the revision's time, and are replaced
+	   when it is worked out again. */
+	const ev = (text: string) => ({ tld: "nl", kind: "ns" as const, text,
+	    short: "x" });
+	const again = (events: ReturnType<typeof ev>[]) => store.saveDerived({
+		changes: { serial: 2026121906, previous: 2026121905,
+		    fetchedAt: 7, found: 9, origin: "rootchanges", checks: 2,
+		    tlds: 2,
+		    lines: [{ tld: "nl", text: "NS added." }],
+		    rrsig: { added: 0, removed: 0 },
+		    nsec: { added: 0, removed: 0 }, events },
+		added: 1, removed: 0, summary: "s", full: null, error: null,
+		stats: null }, 8);
+	await again([ev("One."), ev("Two.")]);
+	await again([ev("Three.")]);
+	assert.deepEqual([...(await store.eventTexts([2026121906, 1]))],
+	    [[2026121906, ["Three."]]]);
+	assert.deepEqual(d.db.prepare("SELECT at, found, source, serial, ord " +
+	    "FROM events").all().map((r: object) => ({ ...r })), [{ at: 7, found: 9,
+	    source: "root zone", serial: 2026121906, ord: 0 }]);
+	const row = await store.changes(2026121906);
+	assert.equal(row?.events, 1);
+	assert.equal(row?.headline, "x");
+	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
+	    [2026121904, 2026121903, 2026121902], "classified");
 });
 
 test("Revisions from a source not yet usable are held but never shown",
@@ -140,8 +172,9 @@ test("Revisions from a source not yet usable are held but never shown",
 	 */
 	d.db.prepare("INSERT INTO changes (serial, previous, fetched_at, " +
 	    "computed_at, tlds, changed, apex, added, removed, rrsig_added, " +
-	    "rrsig_removed, nsec_added, nsec_removed, summary, error) VALUES " +
-	    "(2015010100, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', NULL)").run();
+	    "rrsig_removed, nsec_added, nsec_removed, summary, error, events) " +
+	    "VALUES (2015010100, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', " +
+	    "NULL, 0)").run();
 	d.db.prepare("INSERT INTO tld_changes (tld, serial, ord, text) " +
 	    "VALUES ('nl', 2015010100, 0, 'nl: x')").run();
 	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +

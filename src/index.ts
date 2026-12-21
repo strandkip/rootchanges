@@ -43,7 +43,8 @@ import { sourceStats } from "./sources.ts";
 import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     type PageData, recordsHeader, type RevisionData, revisionPage,
     revisionText, signPage, signTextPage, sizePage, sizeTextPage,
-    sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from "./page.ts";
+    notable, sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from
+    "./page.ts";
 import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
 import { CloudStore, diffKey, gunzip, recordsFile, type Row } from "./store.ts";
@@ -80,7 +81,7 @@ async function themeData(store: CloudStore,
 	const now = Date.now();
 	const d: PageData = { revisions: [], count: 0, servers: [],
 	    problems: [], changes: new Map(), coverage: coverage([], now),
-	    size: [], signing: [], keys: [], events: [], now };
+	    size: [], signing: [], keys: [], events: [], said: new Map(), now };
 	if (which === "archive") {
 		const [revisions, problems, hist, count, held, filling] =
 		    await Promise.all([store.revisions(50), store.problems(10),
@@ -98,6 +99,8 @@ async function themeData(store: CloudStore,
 	}
 	if (which === "events") {
 		d.events = await store.recentChanges(FEED_ENTRIES);
+		d.said = await store.eventTexts(d.events.filter(notable)
+		    .map((c) => c.serial));
 		return d;
 	}
 	const [stats, held, events] = await Promise.all([store.statRows(),
@@ -205,12 +208,13 @@ export default {
 				return new Response(req.method === "HEAD" ? null : out,
 				    { headers: h });
 			}
-			const [changes, lines, near] = await Promise.all([
+			const [changes, lines, near, said] = await Promise.all([
 				store.changes(serial), store.lines(serial),
-				store.neighbours(serial),
+				store.neighbours(serial), store.eventTexts([serial]),
 			]);
 			const d: RevisionData = { serial, copies: copies.map(page),
-			    records, changes, lines, older: near.older, newer: near.newer };
+			    records, changes, lines, said: said.get(serial) ?? [],
+			    older: near.older, newer: near.newer };
 			const text = rv[2] === ".txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
 			    "text/html; charset=utf-8");

@@ -160,7 +160,7 @@ test("The newest mixes are tables, on the page and for robots", () => {
 	    { 2: 3 })]);
 	const d = { revisions: [], count: 0, servers: [], problems: [],
 	    changes: new Map(), coverage: coverage([], 0), size: [],
-	    signing: pts, keys: [], events: [], now: 0 };
+	    signing: pts, keys: [], events: [], said: new Map(), now: 0 };
 	const html = todayPage(d);
 	assert.match(html, /<h3>Algorithms<\/h3>\n<table class="mix">\n<tr><th>Algorithm<\/th><th class="num">Number<\/th><th class="num">TLDs with a DS<\/th><th class="num">Share<\/th><\/tr>\n<tr><td>RSASHA256<\/td><td class="num">8<\/td><td class="num">2<\/td><td class="num">66.7%<\/td><\/tr>\n<tr><td>ECDSAP256SHA256<\/td>/);
 	assert.match(html, /<h3>Digest types<\/h3>\n<table class="mix">\n<tr><th>Digest type<\/th>.*\n<tr><td>SHA-256<\/td><td class="num">2<\/td><td class="num">3<\/td><td class="num">100\.0%<\/td><\/tr>\n<\/table>/);
@@ -288,7 +288,7 @@ test("The history page says where the DNSSEC charts start", () => {
 	const d = { revisions: [], count: 0, servers: [], problems: [],
 	    changes: new Map(), coverage: coverage([], 0), size: [],
 	    signing: signPoints([row(2026121900, 3, { 8: 3 })]), keys: [],
-	    events: [], now: 0 };
+	    events: [], said: new Map(), now: 0 };
 	assert.match(historyPage(d), /The charts start on the first day the\nroot was signed or had a DS; days with neither are gaps\./);
 });
 

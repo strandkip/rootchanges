@@ -33,7 +33,7 @@ const row: ChangeRow = {
 	fetched_at: Date.UTC(2026, 11, 19, 12, 3, 4, 567),
 	computed_at: 0, tlds: 1442, changed: 1, apex: 0, added: 40,
 	removed: 39, rrsig_added: 30, rrsig_removed: 30, nsec_added: 2,
-	nsec_removed: 2, summary: "Root zone 2026121901 <&> \u0001 changed\n",
+	nsec_removed: 2, events: null, headline: null, summary: "Root zone 2026121901 <&> \u0001 changed\n",
 	error: null,
 };
 
@@ -96,7 +96,7 @@ const copy = { serial: 2026121901, kind: "axfr", source: "AXFR from " +
     quarantined: false, sha256: "ab".repeat(32) };
 const data: RevisionData = { serial: 2026121901, copies: [copy],
     records: null, changes: row, lines: [{ tld: ".", text: "SOA refresh 1800 to 3600." },
-    { tld: "example", text: "<b>DS</b> removed." }], older: 2026121900,
+    { tld: "example", text: "<b>DS</b> removed." }], said: [], older: 2026121900,
     newer: null };
 
 test("A revision's page lists its changes, its neighbours and its files", () => {
@@ -104,8 +104,13 @@ test("A revision's page lists its changes, its neighbours and its files", () => 
 	assert.match(p, /<h1>Root zone 2026121901: 1 delegation changed<\/h1>/);
 	assert.match(p, /<a href="\/2026121900">&larr; 2026121900<\/a>/);
 	assert.ok(!/&rarr;/.test(p));
-	assert.match(p, /<td>root apex<\/td><td>SOA refresh 1800 to 3600.<\/td>/);
+	assert.match(p, /<td>the root zone<\/td><td>SOA refresh 1800 to 3600.<\/td>/);
 	assert.match(p, /&lt;b&gt;DS&lt;\/b&gt; removed/);
+	assert.match(revisionPage({ ...data, said: [".example <is> signed."] }),
+	    /<\/h2>\n+<ul>\n<li>\.example &lt;is&gt; signed\.<\/li>\n<\/ul>\n<table>/);
+	assert.match(revisionPage({ ...data, changes: { ...row, apex: 1,
+	    events: 1, headline: ".example signed" } }),
+	    /<h1>Root zone 2026121901: \.example signed<\/h1>/);
 	assert.match(p, /<a href="\/2026121901.diff">The full diff<\/a>/);
 	assert.match(p, /<a href="\/zones\/2026\/2026121901.axfr.gz">AXFR<\/a>/);
 	assert.match(p, /In all, 40 records were added and 39 removed, among them 30 and 30 RRSIGs and 2 and 2 NSECs\./);

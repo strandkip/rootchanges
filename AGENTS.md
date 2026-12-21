@@ -8,7 +8,7 @@ it before changing behaviour.
 ## What it is for
 
 A Worker that keeps every revision of the DNS root zone, checked, and,
-in time, says what changed in each, draws pictures of it, and tells
+in time, says what changed in each, draws visualisations of it, and tells
 subscribers. The maintainer works on DNS for a living, and wrote the
 first rootchanges (github.com/ableyjoe/rootchanges, 2015, read-only
 reference: never work in it). Get the DNS exactly right.
@@ -31,7 +31,9 @@ reference: never work in it). Get the DNS exactly right.
   them. `src/registry.ts`: algorithm and digest names, from
   korimako's snapshot of the IANA registries.
 - `src/diff.ts`: what changed between two revisions, record by record
-  and as one line per delegation. `src/summary.ts`: the text of a
+  and as one line per delegation. `src/events.ts`: what happened in a
+  revision, in sentences, from what `src/diff.ts` gathers: the
+  events log (decision 0012). `src/summary.ts`: the text of a
   revision's summary. `src/derive.ts`: reading revisions back from R2
   and working out what changed, after each poll. `src/feed.ts`: the
   Atom feeds. `src/coverage.ts`: which days the archive holds, from
@@ -43,10 +45,10 @@ reference: never work in it). Get the DNS exactly right.
   `src/nameservers.ts`: the newest revision's name servers, their
   addresses from glue and from the DNS, and who originates each,
   from Team Cymru and Cloudflare Radar (decision 0011).
-  `src/stats.ts`: the numbers behind the pictures, one row per
+  `src/stats.ts`: the numbers behind the visualisations, one row per
   revision in D1's `stats`, worked out with the changes.
   `src/chart.ts`: what the charts share (frame, axis, names,
-  hover columns, style). `src/size.ts`: the chart of the root's size.
+  hover columns, style). `src/size.ts`: the chart of the root zone's size.
   `src/signing.ts`: the DNSSEC charts. `src/keys.ts`: the root's
   own keys, from the apex DNSKEYs that `src/stats.ts` records with
   each revision's numbers. `src/tlds.ts`: the

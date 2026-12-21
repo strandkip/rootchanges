@@ -34,8 +34,8 @@ is, mercifully, not written in awk.
   the archive as a problem.
 - **Says what changed** in each checked revision since the one before:
   one line per delegation that changed (TLDs added or removed, name
-  servers, glue, DS) and one for the apex (keys, SOA fields, the root
-  servers, ZONEMD). Signatures, NSEC and the serial change every time,
+  servers, glue, DS) and one for the root zone's own records (keys, SOA
+  fields, the root servers, ZONEMD). Signatures, NSEC and the serial change every time,
   and are counted rather than listed. The first revision in the
   archive is a baseline, not twenty thousand additions.
 
@@ -51,9 +51,15 @@ page has a text twin at the same address with `.txt` added.
 - `/today`: the newest revision's TLDs by type, its DS records by
   algorithm and digest type, and the root zone's own keys.
 - `/history`: the charts of how the root zone has changed, described below.
-- `/events`: changes worth telling people about. Until events are
-  worked out on their own, it lists our own fetches whose changes go
-  beyond the serial and signatures.
+- `/events`: what happened, in a sentence each: a TLD added or
+  removed, its name servers, glue or DS changed, it was signed or its
+  DS algorithm changed; a key published, revoked or taken out of the
+  root zone; a root server's address, the SOA's fields, the root zone's
+  own name servers or its ZONEMD changed. Events are a log in time
+  order (decision 0012), worked out from each revision by
+  `src/events.ts`; the page lists our own fetches', since back-filled
+  revisions are history, not news. A revision whose only changes are
+  the serial, signatures or TTLs has none.
 
 Each revision has a page, `/SERIAL`, its
 text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.

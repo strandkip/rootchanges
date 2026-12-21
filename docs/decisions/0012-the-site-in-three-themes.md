@@ -65,6 +65,21 @@ An event may carry an annotation worked out from the table itself,
 such as "the third ZSK introduced this year; the last was 2 October":
 a template per kind, with nothing that is not in the archive.
 
+Note (Joe, 21 December 2026, while building step 2): events are a log
+in time order, not keyed by serial. Each has the time it happened, a
+source, and the serial that is its evidence only where there is one,
+so that observations that are not revisions (name servers' addresses
+and origin AS, TLDs' CDS, CDNSKEY and CSYNC records) can join the log
+later. Events from the root zone are still replaced, by source and
+serial, when their revision is worked out again. An event has two
+times, which may be years apart (Joe): when it happened, and when
+rootchanges learnt of it. For the root zone's, the first is the
+revision's (its fetch, or its date in the archive it came from) and
+the second when its first copy was filed here, where that is known. Events say
+what happened in plain words, concisely: "a new ZSK was published",
+never "the apex changed", which is a namespace word for a name that
+did not change.
+
 ### The order of the work
 
 1. The theme pages and the front page, mostly moving what exists, with

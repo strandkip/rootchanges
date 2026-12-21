@@ -34,6 +34,8 @@ import { rdataText } from "./present.ts";
 import { typeText } from "./rdata.ts";
 import { type RR } from "./zone.ts";
 import { compareRRs } from "./zonemd.ts";
+import { type Ds, type Event, Facts, type Key } from "./events.ts";
+import { kskNameOf } from "./keys.ts";
 
 const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, NSEC = 47,
     DNSKEY = 48, ZONEMD = 63;
@@ -51,6 +53,7 @@ export interface Diff {
 	removed: RR[];
 	rrsig: { added: number; removed: number };
 	nsec: { added: number; removed: number };
+	events: Event[];	/* worth telling, in the order of lines */
 }
 
 interface RRset {
@@ -115,6 +118,18 @@ function keyText(rd: Uint8Array): string {
 	    `${flags & 0x80 ? ", revoked" : ""}, ${algorithmName(rd[3])})`;
 }
 
+/* A DNSKEY's RDATA as events.ts sees it. */
+function keyOf(rd: Uint8Array): Key {
+	const ksk = (((rd[0] << 8) | rd[1]) & 1) === 1, tag = keyTag(rd);
+	return { tag, ksk, algorithm: algorithmName(rd[3]),
+	    name: ksk ? kskNameOf(rd[3], tag) : null };
+}
+
+/* DS RDATA as events.ts sees it; too short to read, left out. */
+const dsList = (m: Map<string, Uint8Array>): Ds[] => [...m.values()]
+    .filter((b) => b.length >= 4).map((b) => ({ tag: (b[0] << 8) | b[1],
+    algorithm: algorithmName(b[2]) }));
+
 const list = (m: Map<string, Uint8Array>, f: (b: Uint8Array) => string) =>
     [...m.values()].map(f).join(", ");
 
@@ -125,6 +140,8 @@ function minus(a: Map<string, Uint8Array>, b: Map<string, Uint8Array>):
 
 const SOA_FIELDS = ["primary", "contact", "serial", "refresh", "retry",
     "expire", "minimum"];
+/* The serial changes every time, and is never a change to tell. */
+const SERIAL = SOA_FIELDS.indexOf("serial");
 
 /* The parts of one line, gathered in the order they are written. */
 class Parts {
@@ -166,6 +183,7 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 		return p;
 	};
 	const born = new Set<string>(), gone = new Set<string>();
+	const facts = new Facts();
 	const empty = new Map<string, Uint8Array>();
 	const keys = new Set([...o.keys(), ...n.keys()]);
 	for (const k of keys) {
@@ -204,6 +222,13 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 				    `NS ${host(b)} added`),
 				    ...[...removed.values()].map((b) =>
 				    `NS ${host(b)} removed`));
+				const a = [...added.values()].map(host),
+				    r = [...removed.values()].map(host);
+				if (s.owner.length === 0) {
+					facts.rootNs.added.push(...a);
+					facts.rootNs.removed.push(...r);
+				} else if (was !== undefined && now !== undefined)
+					facts.nsChange(tld, a, r);
 				continue;
 			}
 			break;
@@ -217,6 +242,8 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 			}
 			g.added.push(...[...added.values()].map(addr));
 			g.removed.push(...[...removed.values()].map(addr));
+			facts.glueChange(tld, owner, [...added.values()].map(addr),
+			    [...removed.values()].map(addr));
 			continue;
 		}
 		case DS:
@@ -233,12 +260,14 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 				if (!signed && !unsigned && algs(before) !== algs(after))
 					p.ds.push(`DS algorithms now ${algs(after)}, ` +
 					    `were ${algs(before)}`);
+				facts.ds.set(tld, { before: dsList(before),
+				    after: dsList(after) });
 				continue;
 			}
 			break;
 		case DNSKEY:
 			if (s.owner.length === 0) {
-				p.other.push(...dnskeyParts(added, removed));
+				p.other.push(...dnskeyParts(added, removed, facts));
 				continue;
 			}
 			break;
@@ -249,9 +278,12 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 				    rdataText(SOA, [...m.values()][0]).split(" ");
 				const a = f(before), b = f(after);
 				for (let i = 0; i < SOA_FIELDS.length; i++)
-					if (i !== 2 && a[i] !== b[i])
+					if (i !== SERIAL && a[i] !== b[i]) {
 						p.other.push(`SOA ${SOA_FIELDS[i]} ${a[i]} ` +
 						    `to ${b[i]}`);
+						facts.soa.push({ field: SOA_FIELDS[i], from: a[i],
+						    to: b[i] });
+					}
 				continue;
 			}
 			break;
@@ -262,11 +294,15 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 				    `scheme ${b[4]} hash ${b[5]}` : "malformed"));
 				const pa = params(before), pb = params(after);
 				for (const x of pb)
-					if (!pa.has(x))
+					if (!pa.has(x)) {
 						p.other.push(`ZONEMD ${x} added`);
+						facts.zonemd.added.push(x);
+					}
 				for (const x of pa)
-					if (!pb.has(x))
+					if (!pb.has(x)) {
 						p.other.push(`ZONEMD ${x} removed`);
+						facts.zonemd.removed.push(x);
+					}
 				continue;
 			}
 			break;
@@ -286,11 +322,15 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 		if (born.has(tld)) {
 			const ns = n.get(`${tld}. ${NS}`)?.rdata ?? empty;
 			const ds = n.get(`${tld}. ${DS}`)?.rdata ?? empty;
+			facts.born.set(tld, { ns: [...ns.values()].map((b) =>
+			    rdataText(NS, b)), ds: dsList(ds) });
 			text = `TLD added: NS ${list(ns, (b) =>
 			    rdataText(NS, b).replace(/\.$/, ""))}` +
 			    (ds.size > 0 ? `; DS ${list(ds, dsText)}` : "; unsigned");
-		} else if (gone.has(tld))
+		} else if (gone.has(tld)) {
 			text = "TLD removed";
+			facts.gone.add(tld);
+		}
 		else {
 			const all = parts.get(tld)?.all() ?? [];
 			if (all.length === 0)
@@ -312,6 +352,7 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 		tlds, records: newer.length, lines, added, removed,
 		rrsig: { added: count(added, RRSIG), removed: count(removed, RRSIG) },
 		nsec: { added: count(added, NSEC), removed: count(removed, NSEC) },
+		events: facts.events(lines.map((l) => l.tld)),
 	};
 }
 
@@ -321,7 +362,7 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
  * key removed and another added.
  */
 function dnskeyParts(added: Map<string, Uint8Array>,
-    removed: Map<string, Uint8Array>): string[] {
+    removed: Map<string, Uint8Array>, facts: Facts): string[] {
 	const out: string[] = [];
 	const add = new Map(added), rem = new Map(removed);
 	for (const [k, b] of added) {
@@ -332,6 +373,7 @@ function dnskeyParts(added: Map<string, Uint8Array>,
 		const wk = hexKey(was);
 		if (rem.has(wk)) {
 			out.push(`DNSKEY ${keyTag(was)} revoked, now tag ${keyTag(b)}`);
+			facts.keys.revoked.push(keyOf(was));
 			add.delete(k);
 			rem.delete(wk);
 		}
@@ -340,6 +382,10 @@ function dnskeyParts(added: Map<string, Uint8Array>,
 		out.push(`DNSKEY added: ${list(add, keyText)}`);
 	if (rem.size > 0)
 		out.push(`DNSKEY removed: ${list(rem, keyText)}`);
+	facts.keys.added.push(...[...add.values()].filter((b) => b.length >= 4)
+	    .map(keyOf));
+	facts.keys.removed.push(...[...rem.values()].filter((b) => b.length >= 4)
+	    .map(keyOf));
 	return out;
 }
 

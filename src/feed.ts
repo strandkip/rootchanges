@@ -24,7 +24,7 @@
  * each TLD's own changes at /tld/NAME/feed.
  */
 
-import { type ChangeRow } from "./store.ts";
+import { type ChangeRow, headlineOf } from "./store.ts";
 import { lineText, SITE, title, where } from "./summary.ts";
 
 export const FEED_ENTRIES = 50;
@@ -100,9 +100,7 @@ export function revisionsFeed(rows: ChangeRow[]): string {
 	return atom(`${SITE}/feed`, "Root zone changes", `${SITE}/feed`,
 	    `${SITE}/`, rows.map((r) => ({
 		id: `${SITE}/${r.serial}`,
-		title: title({ serial: r.serial, previous: r.previous,
-		    changed: r.changed, apex: r.apex === 1,
-		    signed: r.rrsig_added + r.rrsig_removed > 0 }),
+		title: title(headlineOf(r)),
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,
 		content: shorten(r.summary, `${SITE}/${r.serial}`),
