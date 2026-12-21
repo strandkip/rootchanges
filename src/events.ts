@@ -109,6 +109,23 @@ const algs = (ds: Ds[]) => [...new Set(ds.map((d) => d.algorithm))];
  * it into events, in a fixed order: the root zone's own first, then
  * TLDs in the order given.
  */
+/* How one host's addresses changed, in words. */
+function moved(host: string, g: { added: string[]; removed: string[] }):
+    string {
+	return `${host} ` + (g.added.length === 1 && g.removed.length === 1 ?
+	    `moved from ${g.removed[0]} to ${g.added[0]}` :
+	    g.removed.length === 0 ? `gained ${and(g.added)}` :
+	    g.added.length === 0 ? `lost ${and(g.removed)}` :
+	    `gained ${and(g.added)} and lost ${and(g.removed)}`);
+}
+
+/* Hosts' address changes, in host order. */
+function movedAll(m: Map<string, { added: string[]; removed: string[] }>):
+    string {
+	return [...m].sort(([a], [b]) => a < b ? -1 : 1).map(([host, g]) =>
+	    moved(host, g)).join("; ");
+}
+
 export class Facts {
 	born = new Map<string, { ns: string[]; ds: Ds[] }>();
 	gone = new Set<string>();
@@ -161,14 +178,8 @@ export class Facts {
 			    this.rootNs.removed)}`, "the root servers changed");
 		const rg = this.glue.get(".");
 		if (rg !== undefined)
-			root("root-addresses", [...rg].sort(([a], [b]) =>
-			    a < b ? -1 : 1).map(([host, g]) => `${host} ` +
-			    (g.added.length === 1 && g.removed.length === 1 ?
-			    `moved from ${g.removed[0]} to ${g.added[0]}` :
-			    g.removed.length === 0 ? `gained ${and(g.added)}` :
-			    g.added.length === 0 ? `lost ${and(g.removed)}` :
-			    `gained ${and(g.added)} and lost ${and(g.removed)}`))
-			    .join("; "), "a root server's address");
+			root("root-addresses", movedAll(rg),
+			    "a root server's address");
 		for (const s of this.soa)
 			root("soa", `the root zone's SOA ${s.field} went from ${s.from} ` +
 			    `to ${s.to}`, `the SOA ${s.field}`);
@@ -201,11 +212,9 @@ export class Facts {
 				    addedRemoved(n.added, n.removed),
 				    `${t}'s name servers`);
 			const g = this.glue.get(tld);
-			if (g !== undefined) {
-				const hosts = [...g.keys()].sort();
-				add("glue", `${t}'s glue changed, for ${and(hosts)}`,
+			if (g !== undefined)
+				add("glue", `${t}'s glue changed: ${movedAll(g)}`,
 				    `${t}'s glue`);
-			}
 			const d = this.ds.get(tld);
 			if (d === undefined)
 				continue;
@@ -242,9 +251,20 @@ export class Facts {
  * how many other delegations changed. "" if there are none.
  */
 export function headlineText(events: Event[]): string {
-	const root = [...new Set(events.filter((e) => e.tld === ".")
-	    .map((e) => e.short))];
-	const parts = [...root];
+	const parts: string[] = [];
+	const own = events.filter((e) => e.tld === ".");
+	/* Two keys published are "2 new ZSKs", never one "a new ZSK". */
+	const counts = new Map<string, number>();
+	for (const e of own.filter((e) => e.kind !== "soa"))
+		counts.set(e.short, (counts.get(e.short) ?? 0) + 1);
+	for (const [short, n] of counts)
+		parts.push(n === 1 ? short :
+		    short.replace(/^a new (\w+)$/, `${n} new $1s`));
+	/* And the SOA's fields in one phrase: "the SOA refresh and retry". */
+	const fields = own.filter((e) => e.kind === "soa").map((e) =>
+	    e.short.replace(/^the SOA /, ""));
+	if (fields.length > 0)
+		parts.push(`the SOA ${and(fields)}`);
 	for (const kind of ["tld-added", "tld-removed"] as const) {
 		const l = events.filter((e) => e.kind === kind);
 		if (l.length > 0 && l.length <= 3)

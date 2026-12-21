@@ -140,6 +140,8 @@ function minus(a: Map<string, Uint8Array>, b: Map<string, Uint8Array>):
 
 const SOA_FIELDS = ["primary", "contact", "serial", "refresh", "retry",
     "expire", "minimum"];
+/* The serial changes every time, and is never a change to tell. */
+const SERIAL = SOA_FIELDS.indexOf("serial");
 
 /* The parts of one line, gathered in the order they are written. */
 class Parts {
@@ -276,7 +278,7 @@ export function diffZones(older: RR[], newer: RR[]): Diff {
 				    rdataText(SOA, [...m.values()][0]).split(" ");
 				const a = f(before), b = f(after);
 				for (let i = 0; i < SOA_FIELDS.length; i++)
-					if (i !== 2 && a[i] !== b[i]) {
+					if (i !== SERIAL && a[i] !== b[i]) {
 						p.other.push(`SOA ${SOA_FIELDS[i]} ${a[i]} ` +
 						    `to ${b[i]}`);
 						facts.soa.push({ field: SOA_FIELDS[i], from: a[i],

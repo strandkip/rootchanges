@@ -85,7 +85,7 @@ test("A TLD's name servers, glue and DS", () => {
 	    [/^plain\.\t172800\tIN\tNS\tns2/])),
 	    ["plain ns: .plain's name servers changed: ns3.example added and ns2.plain removed."]);
 	assert.deepEqual(said(zone(1), zone(2, ["ns.plain.\t172800\tIN\tA\t192.0.2.99"],
-	    [/^ns\.plain/])), ["plain glue: .plain's glue changed, for ns.plain."]);
+	    [/^ns\.plain/])), ["plain glue: .plain's glue changed: ns.plain moved from 192.0.2.9 to 192.0.2.99."]);
 	assert.deepEqual(said(zone(1), zone(2, [], [/^example\.\t86400\tIN\tDS/])),
 	    ["example unsigned: .example is no longer signed: its DS records were removed."]);
 	assert.deepEqual(said(zone(1), zone(2, ["plain.\t86400\tIN\tDS\t7 15 2 " +
@@ -136,4 +136,13 @@ test("A revision's headline names what happened", () => {
 	const one = events(zone(1), zone(2, ["plain.\t86400\tIN\tDS\t7 15 2 " +
 	    "03".repeat(32)]));
 	assert.equal(headlineText(one), ".plain signed");
+	const keys = events(zone(1), zone(2, [".\t172800\tIN\tDNSKEY\t256 3 8 AwEAAw==",
+	    ".\t172800\tIN\tDNSKEY\t256 3 8 AwEABA=="]));
+	assert.equal(keys.length, 2);
+	assert.equal(headlineText(keys), "2 new ZSKs", "two keys, not one");
+	const soa = (refresh: number, retry: number) =>
+	    `.\t86400\tIN\tSOA\ta.root-servers.net. nstld.verisign-grs.com. ` +
+	    `2 ${refresh} ${retry} 604800 86400`;
+	const timers = events(zone(1), zone(2, [soa(3600, 1800)], [/\tSOA\t/]));
+	assert.equal(headlineText(timers), "the SOA refresh and retry");
 });
