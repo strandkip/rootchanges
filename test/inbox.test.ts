@@ -161,8 +161,8 @@ test("A zone filed between two worked out has the later worked out again",
 	const done = s.d.db.prepare("INSERT INTO changes (serial, previous, " +
 	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
 	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
-	    "error, events) VALUES (?, ?, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', " +
-	    "NULL, 0)");
+	    "error, events, compliance) VALUES (?, ?, 0, 0, 0, 0, 0, 0, 0, 0, " +
+	    "0, 0, 0, '', NULL, 0, 0)");
 	add.run(2009010100, "a");
 	add.run(2009030100, "b");
 	add.run(2009040100, "c");

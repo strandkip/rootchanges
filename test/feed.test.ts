@@ -33,7 +33,7 @@ const row: ChangeRow = {
 	fetched_at: Date.UTC(2026, 11, 19, 12, 3, 4, 567),
 	computed_at: 0, tlds: 1442, changed: 1, apex: 0, added: 40,
 	removed: 39, rrsig_added: 30, rrsig_removed: 30, nsec_added: 2,
-	nsec_removed: 2, events: null, headline: null, summary: "Root zone 2026121901 <&> \u0001 changed\n",
+	nsec_removed: 2, events: null, headline: null, compliance: null, summary: "Root zone 2026121901 <&> \u0001 changed\n",
 	error: null,
 };
 

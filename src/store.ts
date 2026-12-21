@@ -163,6 +163,7 @@ export interface ChangeRow {
 	error: string | null;
 	events: number | null;		/* how many; null if not classified */
 	headline: string | null;	/* from them, as headlineText */
+	compliance: number | null;	/* checks run; null if not yet */
 }
 
 /* The source of events worked out from revisions (migration 0016). */
@@ -320,7 +321,8 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    "WHERE a.serial = r.serial) AS found FROM preferred r " +
 		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
 		    "ON s.serial = r.serial WHERE c.serial IS NULL OR " +
-		    "((s.serial IS NULL OR s.keys IS NULL OR c.events IS NULL) " +
+		    "((s.serial IS NULL OR s.keys IS NULL OR c.events IS NULL OR " +
+		    "c.compliance IS NULL) " +
 		    "AND c.error IS NULL) " +
 		    "ORDER BY r.serial DESC LIMIT ?1").bind(limit).all<Kept>();
 		return results;
@@ -530,6 +532,12 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 			    "short) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
 			    .bind(c.fetchedAt, c.found ?? null, ROOT_ZONE, c.serial, i,
 			    e.tld, e.kind, e.text, e.short)),
+			this.db.prepare("DELETE FROM compliance WHERE serial = ?1")
+			    .bind(c.serial),
+			...d.compliance.map((r) => this.db.prepare("INSERT INTO " +
+			    "compliance (serial, \"check\", verdict, detail) VALUES " +
+			    "(?1, ?2, ?3, ?4)").bind(c.serial, r.check, r.verdict,
+			    r.detail)),
 		];
 		const s = d.stats;
 		if (s !== null)
@@ -546,15 +554,16 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		await this.db.prepare("INSERT OR REPLACE INTO changes (serial, " +
 		    "previous, fetched_at, computed_at, tlds, changed, apex, added, " +
 		    "removed, rrsig_added, rrsig_removed, nsec_added, nsec_removed, " +
-		    "summary, error, events, headline) VALUES (?1, ?2, ?3, ?4, ?5, " +
-		    "?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)")
+		    "summary, error, events, headline, compliance) VALUES (?1, ?2, " +
+		    "?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, " +
+		    "?17, ?18)")
 		    .bind(c.serial, c.previous,
 		    c.fetchedAt, at, c.tlds,
 		    c.lines.filter((l) => l.tld !== ".").length,
 		    c.lines.some((l) => l.tld === ".") ? 1 : 0, d.added, d.removed,
 		    c.rrsig.added, c.rrsig.removed, c.nsec.added, c.nsec.removed,
 		    d.summary, d.error, c.events.length,
-		    headlineText(c.events)).run();
+		    headlineText(c.events), d.compliance.length).run();
 	}
 
 	async changes(serial: number): Promise<ChangeRow | null> {
@@ -579,6 +588,34 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    " ORDER BY serial DESC LIMIT ?1").bind(limit)
 		    .all<ChangeRow>();
 		return results;
+	}
+
+	/* Each check's results across the revisions shown (decision 0013). */
+	async complianceRows(): Promise<{
+		counts: { check: string; verdict: string; n: number }[];
+		newest: { serial: number; check: string; verdict: string;
+		    detail: string }[];
+		spans: { check: string; first: number; last: number }[];
+	}> {
+		const shown = "serial IN (SELECT serial FROM shown)";
+		const [c, n, s] = await this.db.batch([
+			this.db.prepare(`SELECT "check", verdict, count(*) AS n FROM ` +
+			    `compliance WHERE ${shown} GROUP BY "check", verdict`),
+			this.db.prepare(`SELECT serial, "check", verdict, detail FROM ` +
+			    "compliance WHERE serial = (SELECT max(serial) FROM " +
+			    `compliance WHERE ${shown})`),
+			this.db.prepare(`SELECT "check", min(serial) AS first, ` +
+			    "max(serial) AS last FROM compliance WHERE verdict = " +
+			    `'inconsistent' AND ${shown} GROUP BY "check"`),
+		]);
+		return {
+			counts: c.results as { check: string; verdict: string;
+			    n: number }[],
+			newest: n.results as { serial: number; check: string;
+			    verdict: string; detail: string }[],
+			spans: s.results as { check: string; first: number;
+			    last: number }[],
+		};
 	}
 
 	/* A revision's events, as sentences, in order. */

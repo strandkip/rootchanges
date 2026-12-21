@@ -25,10 +25,11 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
 import { archivePage, archiveText, byRecent, coveragePage, coverageTextPage,
-    CSP, eventsPage, eventsText, frontPage, historyPage, historyText,
-    notable, revisionPage, sourcesPage, sourcesTextPage, textPage,
+    compliancePage, complianceText, CSP, eventsPage, eventsText, frontPage,
+    historyPage, historyText, notable, revisionPage, sourcesPage, sourcesTextPage, textPage,
     THEME_PAGES, themeOf, todayPage, todayText } from "../src/page.ts";
 import { typeBar } from "../src/size.ts";
+import { summarise } from "../src/compliance.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -116,12 +117,13 @@ test("An e-mail address appears only when there is one", () => {
 test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
 	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
-	    sourcesPage([])]) {
+	    sourcesPage([]), compliancePage([])]) {
 		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.strandkip\.nl\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
 	}
 	for (const text of [textPage(data, ""), archiveText(data),
 	    todayText(data), historyText(data), eventsText(data),
-	    coverageTextPage(coverage([], 0)), sourcesTextPage([])])
+	    coverageTextPage(coverage([], 0)), sourcesTextPage([]),
+	    complianceText([])])
 		assert.match(text, /\n\nThe analysis and visualisations here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
@@ -151,7 +153,7 @@ test("The servers are listed most recently asked first", () => {
 test("The archive says what changed in each revision", () => {
 	const row = { serial: 2026121900, previous: 2026121899, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 2, apex: 1, added: 1, removed: 1,
-	    rrsig_added: 0, rrsig_removed: 0, nsec_added: 0, nsec_removed: 0, events: null, headline: null,
+	    rrsig_added: 0, rrsig_removed: 0, nsec_added: 0, nsec_removed: 0, events: null, headline: null, compliance: null,
 	    summary: "", error: null as string | null };
 	const p = (r: typeof row | null) => archivePage({ ...data,
 	    changes: new Map(r === null ? [] : [[r.serial, r]]) });
@@ -189,8 +191,8 @@ test("The front page introduces the three themes, on four pages, and holds no ta
 
 test("The archive's methodology comes first; revisions, servers and problems are folded", () => {
 	const order = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
-	assert.deepEqual(order, ["Coverage", "Sources", "Newest revisions",
-	    "Servers", "Recent problems"]);
+	assert.deepEqual(order, ["Coverage", "Sources", "Compliance",
+	    "Newest revisions", "Servers", "Recent problems"]);
 	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
 	    .map((m) => m[1]);
 	assert.deepEqual(folded, ["Newest revisions", "Servers",
@@ -208,6 +210,7 @@ test("Every page links to the themes, marking the one it is in", () => {
 	assert.match(nav(eventsPage(data)), /<a href="\/events" aria-current="page">/);
 	assert.match(nav(coveragePage(coverage([], 0))), /<a href="\/archive" aria-current="page">/);
 	assert.match(nav(sourcesPage([])), /<a href="\/archive" aria-current="page">/);
+	assert.match(nav(compliancePage([])), /<a href="\/archive" aria-current="page">/);
 	const rev = revisionPage({ serial: 2026121901, copies: [], records: null,
 	    changes: null, lines: [], said: [], older: 2026121900, newer: null });
 	assert.match(nav(rev), /<a href="\/archive" aria-current="page">/);
@@ -222,7 +225,7 @@ test("Every page links to the themes, marking the one it is in", () => {
 test("Events leave out revisions with nothing to tell", () => {
 	const row = { serial: 2026122100, previous: 2026122000, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 0, apex: 0, added: 1, removed: 1,
-	    rrsig_added: 5, rrsig_removed: 5, nsec_added: 0, nsec_removed: 0, events: null, headline: null,
+	    rrsig_added: 5, rrsig_removed: 5, nsec_added: 0, nsec_removed: 0, events: null, headline: null, compliance: null,
 	    summary: "", error: null as string | null };
 	const told = { ...row, serial: 2026122000, previous: 2026121900,
 	    changed: 2 };
@@ -349,4 +352,29 @@ test("The archive says what is being back-filled, and points at the sources", ()
 	assert.doesNotMatch(archivePage(data), /Being back-filled/);
 	assert.match(p, /<a href="\/sources">The sources<\/a> lists each/);
 	assert.match(archiveText(data), /on what terms: https:\/\/rootchanges\.strandkip\.nl\/sources\.txt/);
+});
+
+test("The compliance page gives each check its reference and verdicts", () => {
+	const list = summarise({
+		counts: [{ check: "ds-digest", verdict: "inconsistent", n: 1200 },
+		    { check: "ds-digest", verdict: "not checked", n: 3 }],
+		newest: [{ serial: 2026122100, check: "ds-digest",
+		    verdict: "inconsistent", detail: "SHA-1 (MUST NOT, RFC 9904 " +
+		    "and RFC 9905): 2 TLDs, .a & .b" }],
+		spans: [{ check: "ds-digest", first: 2019061100,
+		    last: 2026122100 }],
+	});
+	const p = compliancePage(list, "x@example.org");
+	assert.match(p, /<h2>No TLD's DS records use a digest type/);
+	assert.match(p, /<a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3">RFC 8624, section 3\.3<\/a>/);
+	assert.match(p, /Reference: observed practice: no published list[^<]*; <a href="https:\/\/www\.iana\.org\/help\/nameserver-requirements">/);
+	assert.match(p, /Newest, <a href="\/2026122100">2026122100<\/a>: inconsistent, SHA-1 .*\.a &amp; \.b\./);
+	assert.match(p, /Revisions: 0 consistent, 1,200 inconsistent, 3 not checked\. Inconsistent from 2019061100 to 2026122100/);
+	assert.match(p, /Not checked yet\./);
+	assert.doesNotMatch(p, /<script/);
+	const t = complianceText(list);
+	assert.match(t, /^# Compliance\n/);
+	assert.match(t, /Reference: RFC 8624, section 3\.3 \(https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3\); IANA, Digest Algorithms/);
+	assert.match(t, /Newest, 2026122100: inconsistent, SHA-1/);
+	assert.match(t, /\.a & \.b/);
 });
