@@ -219,6 +219,35 @@ test("0026 works out again what was compared across more than a week",
 	    "2023072501").get() as any).nearest, null);
 });
 
+test("0027 has the newest revision we fetched looked up for", async (t) => {
+	let d;
+	try {
+		d = await database(26);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const rev = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, " +
+	    "anchor, provenance, object, quarantined, origin) VALUES (?1, ?1, " +
+	    "'zone', 's', 0, 1, 1, '', NULL, NULL, 'p', ?1, 0, ?2)");
+	rev.run(2026122100, "rootchanges");
+	rev.run(2026122101, "rootchanges");
+	const rec = d.db.prepare("INSERT INTO ns_recorded (serial, at) " +
+	    "VALUES (?1, 0)");
+	rec.run(2026122100);
+	rec.run(2026122101);
+	const name = d.db.prepare("INSERT INTO ns_names (name, first_serial, " +
+	    "last_serial) VALUES (?1, ?2, ?2)");
+	name.run("ns1.example", 2026122101);
+	name.run("ns2.example", 2026122101);
+	name.run("gone.example", 2026122100);
+	d.migrate(26);
+	assert.deepEqual(d.db.prepare("SELECT serial, name FROM ns_due ORDER " +
+	    "BY name").all().map((r: any) => `${r.serial} ${r.name}`),
+	    ["2026122101 ns1.example", "2026122101 ns2.example"]);
+});
+
 test("0022 drops the combined keys check, and checks again", async (t) => {
 	let d;
 	try {
