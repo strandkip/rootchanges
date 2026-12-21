@@ -135,7 +135,7 @@ test("Every root server has an IPv4 and an IPv6 address", async () => {
 	    "2801:1b8:10::b"].join("\n"));
 	assert.deepEqual(await check("root-server-addresses", both),
 	    { check: "root-server-addresses", verdict: "consistent",
-	    detail: "all 2 name servers have both" });
+	    detail: "all 2 name servers have both v4 and v6 addresses published" });
 	/* From serial 2016102001, when the last one gained IPv6. */
 	const at = async (serial: number) => (await checkRevision(serial,
 	    null, NOW, parseZone(baseZone(serial)))).find((r) =>

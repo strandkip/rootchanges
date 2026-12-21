@@ -315,7 +315,8 @@ function rootServerAddresses(serial: number, rrs: RR[]): Result {
 	const lacking = names.flatMap((n) => [...(has(n, A) ? [] :
 	    [`${n} A`]), ...(has(n, AAAA) ? [] : [`${n} AAAA`])]);
 	return lacking.length === 0 ? { check: id, verdict: "consistent",
-	    detail: `all ${names.length} name servers have both` } : { check: id,
+	    detail: `all ${names.length} name servers have both v4 and v6 ` +
+	    "addresses published" } : { check: id,
 	    verdict: "inconsistent", detail: `missing: ${examples(lacking)}` };
 }
 
