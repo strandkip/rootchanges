@@ -279,6 +279,18 @@ test("Every signature verifies, the KSK's and the ZSK's apart", async () => {
 	assert.equal(zr.detail, "1 that does not verify: example. DS");
 	assert.equal((await check("ksk-signatures", bad, NOW, 2026122000,
 	    keys.anchors)).verdict, "consistent");
+	/* The DNSKEY RRset's signature broken: the KSK's, not the ZSK's. */
+	const ksk = z.split("\n").map((l) => !l.includes("\tRRSIG\tDNSKEY") ?
+	    l : l.slice(0, -10) + (l.at(-10) === "A" ? "B" : "A") +
+	    l.slice(-9)).join("\n");
+	assert.notEqual(ksk, z);
+	const kr = await check("ksk-signatures", ksk, NOW, 2026122000,
+	    keys.anchors);
+	assert.equal(kr.verdict, "inconsistent");
+	assert.equal(kr.detail, "none verifies with a key a root trust " +
+	    "anchor names; 1 that does not verify: . DNSKEY");
+	assert.equal((await check("zsk-signatures", ksk, NOW, 2026122000,
+	    keys.anchors)).verdict, "consistent");
 	/* Keys no trust anchor names. */
 	assert.equal((await check("ksk-signatures", z)).detail, "none " +
 	    "verifies with a key a root trust anchor names");

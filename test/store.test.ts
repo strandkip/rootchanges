@@ -193,6 +193,9 @@ test("0022 drops the combined keys check, and checks again", async (t) => {
 	    "error, events, compliance) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, " +
 	    "0, 0, 0, 0, '', NULL, 0, 5)");
 	done.run(2026121900);
+	done.run(2026121901);
+	d.db.prepare("UPDATE changes SET compliance = 0 WHERE serial = " +
+	    "2026121901").run();
 	const row = d.db.prepare("INSERT INTO compliance (serial, \"check\", " +
 	    "verdict, detail) VALUES (2026121900, ?, 'consistent', '')");
 	row.run("root-keys");
@@ -200,8 +203,9 @@ test("0022 drops the combined keys check, and checks again", async (t) => {
 	d.migrate(21);
 	assert.deepEqual(d.db.prepare("SELECT \"check\" AS c FROM compliance")
 	    .all().map((r: any) => r.c), ["serial"]);
-	assert.equal(d.db.prepare("SELECT compliance FROM changes").get()
-	    .compliance, null);
+	assert.deepEqual(d.db.prepare("SELECT compliance FROM changes ORDER " +
+	    "BY serial").all().map((r: any) => r.compliance), [null, 0],
+	    "one that could not be read is left alone");
 });
 
 test("Compliance comes by day from the window's first day", async (t) => {

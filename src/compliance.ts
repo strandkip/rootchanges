@@ -295,7 +295,7 @@ async function zonemd(rrs: RR[]): Promise<Result> {
 	 * placeholder with a private hash of September to December 2023,
 	 * there is nothing to hold the zone to.
 	 */
-	if (z.unsupported === true || z.detail === "no ZONEMD")
+	if (z.unsupported === true || z.none === true)
 		return { check: "zonemd", verdict: "not checked",
 		    detail: z.unsupported === true ? "no ZONEMD that can be " +
 		    "verified: none with the SIMPLE scheme and a known hash" :
