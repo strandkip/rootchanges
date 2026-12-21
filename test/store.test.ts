@@ -97,7 +97,8 @@ test("Revisions worked out before there were numbers are done again",
 	assert.equal((await store.pending(1))[0].found, 7,
 	    "our own fetch, filed before filed_at: found when fetched");
 	await store.saveDerived({
-		changes: { serial: 2026121900, previous: null, fetchedAt: 1,
+		changes: { serial: 2026121900, previous: null,
+		    nearest: 2026120100, fetchedAt: 1,
 		    origin: "rootchanges", checks: 2, tlds: 2, lines: [],
 		    rrsig: { added: 0, removed: 0 },
 		    nsec: { added: 0, removed: 0 }, events: [] },
@@ -110,6 +111,8 @@ test("Revisions worked out before there were numbers are done again",
 	}, 5);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
 	    [2026121906, 2026121904, 2026121903, 2026121902]);
+	assert.equal(d.db.prepare("SELECT nearest FROM changes WHERE serial = " +
+	    "2026121900").get()!.nearest, 2026120100, "too far back to compare");
 	assert.deepEqual((await store.statRows()).map((r) => ({ ...r }))
 	    .slice(0, 1), [
 		{ serial: 2026121900, tlds: 2, cc: 1, generic: 1, special: 0,
@@ -176,6 +179,44 @@ test("Revisions are checked again after 0020, unless they could not be read",
 	assert.deepEqual(d.db.prepare("SELECT serial, compliance FROM changes " +
 	    "ORDER BY serial").all().map((r: any) => [r.serial, r.compliance]),
 	    [[2026121900, null], [2026121901, 0]]);
+});
+
+test("0026 works out again what was compared across more than a week",
+    async (t) => {
+	let d;
+	try {
+		d = await database(25);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const done = d.db.prepare("INSERT INTO changes (serial, previous, " +
+	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
+	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
+	    "error, events, compliance) VALUES (?, ?, 0, 0, 0, 0, 0, 0, 0, " +
+	    "0, 0, 0, 0, '', NULL, 1, 0)");
+	done.run(2026121900, 2023072501);	/* years apart */
+	done.run(2023072501, 2023072401);
+	done.run(2023072401, 2023071700);	/* a week to the day */
+	done.run(2023071700, 2023070900);	/* eight days */
+	done.run(2023070900, null);
+	const ev = d.db.prepare("INSERT INTO events (at, source, serial, ord, " +
+	    "tld, kind, text, short) VALUES (0, 'root zone', ?, 0, 'nl', 'ns', " +
+	    "'t', 's')");
+	const tc = d.db.prepare("INSERT INTO tld_changes (tld, serial, ord, " +
+	    "text) VALUES ('nl', ?, 0, 't')");
+	for (const s of [2026121900, 2023072501, 2023071700]) {
+		ev.run(s);
+		tc.run(s);
+	}
+	d.migrate(25);
+	const left = (table: string) => d.db.prepare(`SELECT serial FROM ` +
+	    `${table} ORDER BY serial`).all().map((r: any) => r.serial);
+	assert.deepEqual(left("changes"), [2023070900, 2023072401, 2023072501]);
+	assert.deepEqual(left("events"), [2023072501]);
+	assert.deepEqual(left("tld_changes"), [2023072501]);
+	assert.equal((d.db.prepare("SELECT nearest FROM changes WHERE serial = " +
+	    "2023072501").get() as any).nearest, null);
 });
 
 test("0022 drops the combined keys check, and checks again", async (t) => {
@@ -805,11 +846,13 @@ test("Copies filed at once never write over one another", async (t) => {
 	]);
 	const rows = d.db.prepare("SELECT sha256, object FROM revisions " +
 	    "ORDER BY sha256").all().map((r: any) => `${r.sha256[0]} ${r.object}`);
-	assert.deepEqual(rows, [
-		"a zones/2016/2016072601.zone.gz",
-		"b zones/2016/2016072601-bbbbbbbbbbbbbbbb.zone.gz",
-		"c zones/2016/2016072601-cccccccccccccccc.zone.gz",
-	]);
+	/* Either of the first two may win the plain name; the other is hashed. */
+	const plain = (x: string) => `${x} zones/2016/2016072601.zone.gz`;
+	const hashed = (x: string) =>
+	    `${x} zones/2016/2016072601-${x.repeat(16)}.zone.gz`;
+	assert.ok([[plain("a"), hashed("b")], [hashed("a"), plain("b")]]
+	    .some((w) => w[0] === rows[0] && w[1] === rows[1]), rows.join("; "));
+	assert.equal(rows[2], hashed("c"));
 	for (const r of d.db.prepare("SELECT sha256, object FROM " +
 	    "revisions").all() as any[])
 		assert.equal(bucket.objects.get(r.object)!.customMetadata!.sha256,

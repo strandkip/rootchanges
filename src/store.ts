@@ -154,6 +154,7 @@ const FETCHED = "(SELECT serial FROM shown WHERE origin = 'rootchanges')";
 export interface ChangeRow {
 	serial: number;
 	previous: number | null;
+	nearest?: number | null;	/* migration 0026 */
 	fetched_at: number;
 	computed_at: number;
 	tlds: number;
@@ -177,7 +178,8 @@ const ROOT_ZONE = "root zone";
 
 /* What a revision's title needs, from its row. */
 export function headlineOf(r: ChangeRow): Headline {
-	return { serial: r.serial, previous: r.previous, changed: r.changed,
+	return { serial: r.serial, previous: r.previous,
+	    nearest: r.nearest ?? null, changed: r.changed,
 	    own: r.apex === 1, signed: r.rrsig_added + r.rrsig_removed > 0,
 	    said: r.headline ?? null };
 }
@@ -722,16 +724,17 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		await this.db.prepare("INSERT OR REPLACE INTO changes (serial, " +
 		    "previous, fetched_at, computed_at, tlds, changed, apex, added, " +
 		    "removed, rrsig_added, rrsig_removed, nsec_added, nsec_removed, " +
-		    "summary, error, events, headline, compliance) VALUES (?1, ?2, " +
-		    "?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, " +
-		    "?17, ?18)")
+		    "summary, error, events, headline, compliance, nearest) VALUES " +
+		    "(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, " +
+		    "?15, ?16, ?17, ?18, ?19)")
 		    .bind(c.serial, c.previous,
 		    c.fetchedAt, at, c.tlds,
 		    c.lines.filter((l) => l.tld !== ".").length,
 		    c.lines.some((l) => l.tld === ".") ? 1 : 0, d.added, d.removed,
 		    c.rrsig.added, c.rrsig.removed, c.nsec.added, c.nsec.removed,
 		    d.summary, d.error, c.events.length,
-		    headlineText(c.events), d.compliance.length).run();
+		    headlineText(c.events), d.compliance.length,
+		    c.nearest ?? null).run();
 	}
 
 	async changes(serial: number): Promise<ChangeRow | null> {

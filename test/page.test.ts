@@ -223,6 +223,21 @@ test("Every page links to the themes, marking the one it is in", () => {
 			assert.ok(nav(html).includes(`href="${t}"`), t);
 });
 
+test("A revision too far from the one before says so, with no diff", () => {
+	const row = { serial: 2026121900, previous: null, nearest: 2023072501,
+	    fetched_at: 0, computed_at: 0, tlds: 1500, changed: 0, apex: 0,
+	    added: 0, removed: 0, rrsig_added: 0, rrsig_removed: 0,
+	    nsec_added: 0, nsec_removed: 0, events: 0, headline: "",
+	    compliance: 0, summary: "s", error: null };
+	const rev = revisionPage({ serial: 2026121900, copies: [],
+	    records: null, changes: row, lines: [], said: [],
+	    older: 2023072501, newer: null });
+	assert.match(rev, /<h1>Root zone 2026121900: too far from 2023072501 to compare<\/h1>/);
+	assert.match(rev, /<p>The revision before it in the archive, 2023072501, is more than a week earlier, too far back to compare, so no changes are worked out until the revisions between are filed\. It has 1,500 TLDs\.<\/p>/);
+	assert.doesNotMatch(rev, /\.diff/);
+	assert.equal(notable(row), false);
+});
+
 test("Events leave out revisions with nothing to tell", () => {
 	const row = { serial: 2026122100, previous: 2026122000, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 0, apex: 0, added: 1, removed: 1,

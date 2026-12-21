@@ -38,12 +38,32 @@ import { checkRevision, complianceEvents, type Result } from
     "./compliance.ts";
 import { type TldDb } from "./ianadb.ts";
 import { batched, share, type Step } from "./work.ts";
+import { DAY_MS, dayOf } from "./coverage.ts";
 
 /*
  * How many revisions one scheduled run works out at most, if its time
  * allows: a batch, fetched in one query.
  */
 export const DERIVE_BATCH = 50;
+
+/*
+ * A revision is compared only with one at most this many days before
+ * it (Joe, 21 December 2026). Further apart, while an archive is still
+ * being filed, the diff would describe years of changes as one
+ * revision's, and cost a great deal of time to work out; once the gap
+ * is filled, rederiveAfter has it worked out again.
+ */
+export const MAX_GAP_DAYS = 7;
+
+/* The day of a revision: its serial's date, or failing that, its time. */
+function dayOfKept(k: Kept): number {
+	return dayOf(k.serial) ?? Math.floor(k.fetchedAt / DAY_MS);
+}
+
+/* How many days apart two revisions are. */
+export function daysApart(older: Kept, newer: Kept): number {
+	return dayOfKept(newer) - dayOfKept(older);
+}
 
 export interface Kept {
 	serial: number;
@@ -118,15 +138,22 @@ async function records(store: DeriveStore, k: Kept): Promise<RR[]> {
 	return loadZone(k.kind, b);
 }
 
-/* What changed in one revision, against the one before it. */
+/*
+ * What changed in one revision, against the one before it, if that is
+ * no more than MAX_GAP_DAYS earlier. Otherwise it is worked out as a
+ * baseline, with nearest saying which revision was too far back.
+ */
 export async function deriveOne(store: DeriveStore, k: Kept):
     Promise<Derived> {
-	const prev = await store.before(k.serial);
+	const held = await store.before(k.serial);
+	const prev = held !== null && daysApart(held, k) <= MAX_GAP_DAYS ?
+	    held : null;
 	const newer = await records(store, k);
 	const older = prev === null ? null : await records(store, prev);
 	const d: Diff = diffZones(older ?? [], newer);
 	const db = await store.ianaDb();
-	const compliance = await checkRevision(k.serial, prev?.serial ?? null,
+	/* The serial is checked against the one before, however far. */
+	const compliance = await checkRevision(k.serial, held?.serial ?? null,
 	    k.fetchedAt, newer, { db,
 	    lookups: await store.lookupsAfter(k.fetchedAt) });
 	/*
@@ -141,6 +168,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	    lookups: await store.lookupsAfter(prev.fetchedAt) });
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
+		nearest: prev === null ? held?.serial ?? null : null,
 		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,
 		tlds: d.tlds,
 		lines: prev === null ? [] : d.lines, rrsig: d.rrsig, nsec: d.nsec,

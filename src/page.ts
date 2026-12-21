@@ -43,7 +43,7 @@ import { type CheckSummary, type Compliance, type Day, type Reference,
 import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow, headlineOf } from "./store.ts";
-import { SITE, thousands, title, when, where } from "./summary.ts";
+import { farText, SITE, thousands, title, when, where } from "./summary.ts";
 
 export { SITE, when };
 
@@ -795,6 +795,8 @@ function changesProse(d: RevisionData): string {
 		    "nothing is worked out from it.";
 	if (c.error !== null)
 		return `What changed could not be worked out: ${c.error}`;
+	if (c.previous === null && typeof c.nearest === "number")
+		return `${cap(farText(c.nearest))}. It has ${thousands(c.tlds)} TLDs.`;
 	if (c.previous === null)
 		return "The first revision in the archive, with " +
 		    `${thousands(c.tlds)} TLDs: nothing to compare it with.`;
