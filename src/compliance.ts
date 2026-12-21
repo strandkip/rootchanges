@@ -514,6 +514,8 @@ function levelCheck(id: string, at: number, by: Map<number, Set<string>>,
  * resolver). A glue address the DNS does not give is inconsistent, as
  * IANA's requirements have it; an address the DNS gives with no glue
  * for it is only mentioned, since glue need not list every address.
+ * The verdict rests on the name servers looked up; the detail counts
+ * the rest, and with none looked up it is not checked (decision 0013).
  */
 function glueDns(rrs: RR[], lookups: Map<string, string[]> | null):
     Result {
