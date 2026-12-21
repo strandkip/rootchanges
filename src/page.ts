@@ -383,8 +383,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    `- ${SITE}/feed: an Atom feed of each new revision as it is ` +
 	    `fetched, and ${SITE}/tld/NAME/feed for one TLD's changes; ` +
 	    "revisions back-filled from archives are not in them.",
-	    `- ${SITE}/sources.txt and ${SITE}/coverage.txt: where the ` +
-	    "revisions come from, and which days are held.",
+	    `- ${SITE}/coverage.txt: which days are held, and every gap.`,
 	    `- ${SITE}/size.txt, ${SITE}/dnssec.txt and ${SITE}/keys.txt: ` +
 	    "the numbers behind the visualisations, day by day.", "",
 	    ...aboutText(contact)].join("\n");
@@ -483,7 +482,7 @@ ${byRecent(d.servers).map(row).join("\n")}
 </table>`;
 }
 
-/* The sources, briefly, as on /sources. */
+/* The sources, as a table. */
 function sourcesHtml(list: SourceStats[]): string {
 	return list.length === 0 ? "<p>None yet.</p>" : `<table>
 <tr><th>Source</th><th>Held</th><th>Days covered</th></tr>
@@ -526,13 +525,19 @@ ${esc(METHOD).replace("the file IANA publishes",
 <p>${CONFIDENCE}</p>
 
 <h2>Coverage</h2>
-<p>${esc(coverageText(d.coverage))} <a href="/coverage">Every gap</a>.</p>
-${strip(d.coverage)}
+<p>${esc(coverageText(d.coverage))}</p>
+${d.coverage.filling.length > 0 ?
+	    `<p>${esc(fillingText(d.coverage))}</p>\n` : ""}${strip(d.coverage)}
+<p><a href="/coverage">Coverage in detail</a>: every gap, and the
+years where another source would help most.</p>
 
-<h2>Sources</h2>
+<h2 id="sources">Sources</h2>
+<p>Where the revisions in the archive come from, with thanks to those
+who kept them.</p>
 ${sourcesHtml(d.sources)}
-<p class="dim"><a href="/sources">The sources</a> says what each is,
-and on what terms.</p>
+<p class="dim">${esc(COVERED).replace("the coverage",
+	    '<a href="/coverage">the coverage</a>')}</p>
+${sourceDetails(d.sources, "h3")}
 
 <h2>Newest revisions</h2>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
@@ -561,12 +566,17 @@ export function archiveText(d: PageData, contact = CONTACT): string {
 	    `the file IANA publishes (${ZONE_URL})`)}`, "", CONFIDENCE, "",
 	    `The same as HTML: ${SITE}${ARCHIVE.path}`, "",
 	    "## Coverage", "", coverageText(d.coverage), "",
-	    `Every gap, as text: ${SITE}/coverage.txt`, "",
-	    "## Sources", "", mdRow(["Source", "URL", "Held", "Days covered"]),
+	    ...(d.coverage.filling.length > 0 ?
+	    [fillingText(d.coverage), ""] : []),
+	    `Coverage in detail, as text: every gap, and the years where ` +
+	    `another source would help most: ${SITE}/coverage.txt`, "",
+	    "## Sources", "", "Where the revisions in the archive come from, " +
+	    "with thanks to those who kept them.", "",
+	    mdRow(["Source", "URL", "Held", "Days covered"]),
 	    mdRow(["---", "---", "---", "---"]),
 	    ...d.sources.map((s) => mdRow([s.title, s.url, heldText(s),
-	    densityText(s)])), "",
-	    `What each is, and on what terms: ${SITE}/sources.txt`, "",
+	    densityText(s)])), "", COVERED, "",
+	    ...sourceDetailsText(d.sources, "###"),
 	    "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
@@ -968,59 +978,35 @@ function offered(s: SourceStats): string {
 	    "confidence.";
 }
 
-export function sourcesPage(list: SourceStats[], contact = CONTACT):
-    string {
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-${REFRESH}
-<title>Sources - rootchanges</title>
-<link rel="alternate" type="text/plain" href="/sources.txt">
-<style>${STYLE}</style>
-</head>
-<body>
-${nav(ARCHIVE)}
-<h1>Sources</h1>
-<p class="lede">Where the revisions in the archive come from, with
-thanks to those who kept them.</p>
-${list.length === 0 ? "<p>None yet.</p>" : `<table>
-<tr><th>Source</th><th>Held</th><th>Days covered</th></tr>
-${list.map((s) => `<tr><td><a href="${esc(s.url)}">${esc(s.title)}</a></td>` +
-	    `<td>${esc(heldText(s))}</td><td>${esc(densityText(s))}</td></tr>`)
-	    .join("\n")}
-</table>
-${list.map((s) => `<h2>${esc(s.title)}</h2>\n<p>${esc(s.credit)} ` +
-	    `<a href="${esc(s.url)}">${esc(s.url)}</a></p>\n` +
-	    `<p>Terms: ${esc(s.terms)} ${esc(offered(s))}</p>`).join("\n")}`}
-<p class="dim">Days covered counts the days, by the dates in the
-serials, from a source's first to its last, and how many of them it
-holds a revision for. A serial held from more than one source counts
-for each, so these can add up to more than <a href="/coverage">the
-coverage</a>, which counts each serial once.</p>
-${footer(contact, "/sources.txt")}
-</body>
-</html>
-`;
+/* Each source's credit and terms, under a heading of its own. */
+function sourceDetails(list: SourceStats[], h: "h3"): string {
+	return list.map((s) => `<${h}>${esc(s.title)}</${h}>\n<p>` +
+	    `${esc(s.credit)} <a href="${esc(s.url)}">${esc(s.url)}</a></p>\n` +
+	    `<p>Terms: ${esc(s.terms)} ${esc(offered(s))}</p>`).join("\n");
 }
 
-export function sourcesTextPage(list: SourceStats[]): string {
-	return ["# Sources of the rootchanges archive", "",
-	    "Where the revisions in the archive come from, with thanks to " +
-	    "those who kept them. Days covered counts the days, by the dates " +
-	    "in the serials, from a source's first to its last, and how many " +
-	    "of them it holds a revision for. A serial held from more than " +
-	    "one source counts for each, so these can add up to more than " +
-	    "the coverage (/coverage.txt), which counts each serial once.", "",
-	    mdRow(["Source", "URL", "Held", "Days covered"]),
-	    mdRow(["---", "---", "---", "---"]),
-	    ...list.map((s) => mdRow([s.title, s.url, heldText(s),
-	    densityText(s)])), "",
-	    ...list.flatMap((s) => [`## ${s.title}`, "", s.credit, "",
-	    `Terms: ${s.terms} ${offered(s)}`, ""]), TERMS_LINE, ""]
-	    .join("\n");
+function sourceDetailsText(list: SourceStats[], h: "###"):
+    string[] {
+	return list.flatMap((s) => [`${h} ${s.title}`, "", s.credit, "",
+	    `Terms: ${s.terms} ${offered(s)}`, ""]);
 }
+
+/*
+ * Pages that no longer stand on their own, and where their content
+ * went (decision 0012): a permanent redirect for each, since their
+ * addresses have been given to people.
+ */
+export const MOVED: Record<string, string> = {
+	"/sources": "/archive#sources",
+	"/sources.txt": "/archive.txt",
+};
+
+/* What "Days covered" counts. */
+const COVERED = "Days covered counts the days, by the dates in the " +
+    "serials, from a source's first to its last, and how many of them it " +
+    "holds a revision for. A serial held from more than one source " +
+    "counts for each, so these can add up to more than the coverage, " +
+    "which counts each serial once.";
 
 /* The size of the root in the newest revision, as a sentence. */
 export function sizeSentence(size: SizePoint[]): string {

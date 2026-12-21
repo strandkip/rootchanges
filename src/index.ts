@@ -43,7 +43,7 @@ import { sourceStats } from "./sources.ts";
 import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     type PageData, recordsHeader, type RevisionData, revisionPage,
     revisionText, signPage, signTextPage, sizePage, sizeTextPage,
-    sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from "./page.ts";
+    MOVED, THEME_PAGES, themeOf } from "./page.ts";
 import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
 import { CloudStore, diffKey, gunzip, recordsFile, type Row } from "./store.ts";
@@ -82,10 +82,11 @@ async function themeData(store: CloudStore,
 	    problems: [], changes: new Map(), coverage: coverage([], now),
 	    size: [], signing: [], keys: [], sources: [], events: [], now };
 	if (which === "archive") {
-		const [revisions, problems, hist, count, held, list, sheld] =
-		    await Promise.all([store.revisions(50), store.problems(10),
-		    store.history(), store.count(), store.held(), store.sources(),
-		    store.sourceHeld()]);
+		const [revisions, problems, hist, count, held, list, sheld,
+		    filling] = await Promise.all([store.revisions(50),
+		    store.problems(10), store.history(), store.count(),
+		    store.held(), store.sources(), store.sourceHeld(),
+		    store.filling(now - FILLING_MS)]);
 		d.revisions = revisions.map(page);
 		d.changes = await store.changesFor([...new Set(
 		    revisions.map((r) => r.serial))]);
@@ -93,7 +94,7 @@ async function themeData(store: CloudStore,
 		    h: hist.get(server.address) }));
 		d.problems = problems;
 		d.count = count;
-		d.coverage = coverage(held, now);
+		d.coverage = coverage(held, now, filling);
 		d.sources = sourceStats(list, sheld);
 		return d;
 	}
@@ -232,18 +233,13 @@ export default {
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
 		}
-		if (url.pathname === "/sources" || url.pathname === "/sources.txt") {
-			const text = url.pathname === "/sources.txt";
-			const h = headers(text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			if (req.method === "HEAD")
-				return new Response(null, { headers: h });
-			const [list, held] = await Promise.all([store.sources(),
-			    store.sourceHeld()]);
-			const s = sourceStats(list, held);
-			return new Response(text ? sourcesTextPage(s) : sourcesPage(s),
-			    { headers: h });
+		const moved = MOVED[url.pathname];
+		if (moved !== undefined) {
+			const h = headers("text/plain; charset=utf-8");
+			h.set("location", moved);
+			h.set("cache-control", "max-age=86400");
+			return new Response(req.method === "HEAD" ? null :
+			    `Moved to ${moved}\n`, { status: 301, headers: h });
 		}
 		const tm = TABLED.exec(url.pathname);
 		if (tm !== null) {
