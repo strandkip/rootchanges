@@ -145,6 +145,7 @@ svg.verdicts .fail { fill: var(--bad); }
 svg.verdicts .cross { stroke: var(--bg); stroke-width: 2; fill: none; }
 svg.verdicts .skip { fill: none; stroke: var(--dim); stroke-width: 1.5; }
 svg.verdicts .wait { fill: var(--dim); }
+svg.verdicts .month { stroke: var(--line); stroke-width: 1; }
 p svg.verdicts { vertical-align: -2px; }`;
 
 /* Where to write about problems or suggestions; left out if empty. */
@@ -1093,9 +1094,10 @@ function spanText(s: CheckSummary): string {
 function windowText(c: Compliance, s: CheckSummary): string {
 	const n = s.counts.consistent + s.counts.inconsistent +
 	    s.counts["not checked"];
+	const since = c.window.length === 0 ? "" : dayText(c.window[0]);
 	if (n === 0)
-		return `Nothing checked in the last ${c.window.length} days yet.`;
-	return `In the last ${c.window.length} days, ${thousands(n)} ` +
+		return `Nothing checked since ${since} yet.`;
+	return `Since ${since}, ${thousands(n)} ` +
 	    `revision${n === 1 ? "" : "s"} checked: ` +
 	    (["consistent", "inconsistent", "not checked"] as Verdict[])
 	    .filter((v) => s.counts[v] > 0)
@@ -1157,15 +1159,22 @@ no revision held.</p>`;
 
 function dayText(day: number): string {
 	const y = Math.floor(day / 10000), m = Math.floor(day / 100) % 100;
-	return `${day % 100} ${"JanFebMarAprMayJunJulAugSepOctNovDec"
-	    .slice((m - 1) * 3, m * 3)} ${y}`;
+	return `${day % 100} ${MONTH_NAMES.slice((m - 1) * 3, m * 3)} ${y}`;
 }
+
+/* The window's heading: last month and this. */
+function sinceHead(c: Compliance): string {
+	return c.window.length === 0 ? "Recently" :
+	    `Since ${dayText(c.window[0])}`;
+}
+
+const MONTH_NAMES = "JanFebMarAprMayJunJulAugSepOctNovDec";
 
 /* The window as an SVG: a row per check, a column per day. */
 export function complianceStrip(c: Compliance): string {
 	if (c.window.length === 0)
 		return "";
-	const LABEL = 128, PITCH = 18, CELL = 14, ROW = 22;
+	const LABEL = 128, PITCH = 15, CELL = 12, ROW = 20;
 	const w = LABEL + c.window.length * PITCH, h = c.checks.length * ROW + 18;
 	const out: string[] = [];
 	c.checks.forEach((s, i) => {
@@ -1184,7 +1193,7 @@ export function complianceStrip(c: Compliance): string {
 			else if (d.state === "inconsistent")
 				out.push(`<g><rect x="${x}" y="${y}" width="${CELL}" ` +
 				    `height="${CELL}" rx="3" class="fail"/>` +
-				    `<path d="M${x + 4} ${y + 4}l6 6m0 -6l-6 6" ` +
+				    `<path d="M${x + 3} ${y + 3}l6 6m0 -6l-6 6" ` +
 				    `class="cross"/>${t}</g>`);
 			else if (d.state === "not checked")
 				out.push(`<rect x="${x + 1}" y="${y + 1}" ` +
@@ -1195,12 +1204,21 @@ export function complianceStrip(c: Compliance): string {
 				    `r="2" class="wait">${t}</circle>`);
 		});
 	});
+	/* Each month named under its first day, and marked off from the last. */
 	const ty = c.checks.length * ROW + 14;
 	const first = c.window[0], last = c.window[c.window.length - 1];
-	out.push(`<text x="${LABEL}" y="${ty}" class="tick">` +
-	    `${esc(dayText(first))}</text>`);
-	out.push(`<text x="${w}" y="${ty}" class="tick" text-anchor="end">` +
-	    `${esc(dayText(last))}</text>`);
+	c.window.forEach((day, j) => {
+		if (day % 100 !== 1)
+			return;
+		const x = LABEL + j * PITCH;
+		if (j > 0)
+			out.push(`<line x1="${x - 1.5}" y1="0" x2="${x - 1.5}" ` +
+			    `y2="${ty - 10}" class="month"/>`);
+		const m = Math.floor(day / 100) % 100;
+		out.push(`<text x="${x}" y="${ty}" class="tick">` +
+		    `${MONTH_NAMES.slice((m - 1) * 3, m * 3)} ` +
+		    `${Math.floor(day / 10000)}</text>`);
+	});
 	return `<svg class="strip verdicts" viewBox="0 0 ${w} ${h}" ` +
 	    `width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg" ` +
 	    `role="img" ` +
@@ -1214,18 +1232,21 @@ function stripText(c: Compliance): string[] {
 	if (c.window.length === 0)
 		return [];
 	const wide = Math.max(...c.checks.map((s) => s.check.name.length));
+	/* A bar before each month's first day after the first. */
+	const row = (marks: string[]) => marks.map((m, j) => (j > 0 &&
+	    c.window[j] % 100 === 1 ? "|" : "") + m).join("");
 	return ["```", `${"".padEnd(wide)}  ${dayText(c.window[0])} to ` +
 	    dayText(c.window[c.window.length - 1]),
 	    ...c.checks.map((s) => `${cap(s.check.name).padEnd(wide)}  ` +
-	    s.days.map((d) => MARK[d.state]).join("")), "```", "",
+	    row(s.days.map((d) => MARK[d.state]))), "```", "",
 	    `Each column is a day, UTC, its mark the worst of that day's ` +
-	    `revisions: ${STRIP_WORDS}`];
+	    `revisions, and a bar starts each month: ${STRIP_WORDS}`];
 }
 
 export function compliancePage(d: PageData, contact = CONTACT): string {
 	const c = d.compliance;
 	return themePage(COMPLIANCE, `<p>${esc(COMPLIANCE_LEDE)}</p>
-${c === null ? "<p>Nothing checked yet.</p>" : `<h2>The last ${c.window.length} days</h2>
+${c === null ? "<p>Nothing checked yet.</p>" : `<h2>${esc(sinceHead(c))}</h2>
 ${complianceStrip(c)}
 ${STRIP_KEY}
 <p>${esc(progressText(c))}</p>
@@ -1243,7 +1264,7 @@ export function complianceText(d: PageData, contact = CONTACT): string {
 	return [`# ${COMPLIANCE.name}`, "", COMPLIANCE.about, "",
 	    COMPLIANCE_LEDE, "",
 	    ...(c === null ? ["Nothing checked yet.", ""] : [
-	    `## The last ${c.window.length} days`, "", ...stripText(c), "",
+	    `## ${sinceHead(c)}`, "", ...stripText(c), "",
 	    progressText(c), "",
 	    ...c.checks.flatMap((s) => [`## ${cap(s.check.name)}`, "",
 	    `${s.check.title}.`, "",

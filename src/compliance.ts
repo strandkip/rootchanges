@@ -334,14 +334,17 @@ export interface Compliance {
 	progress: Progress;
 }
 
-/* The days a compliance page covers. */
-export const WINDOW_DAYS = 30;
-
-/* The window's days, YYYYMMDD, ending on now's UTC day. */
-export function windowDays(now: number, n = WINDOW_DAYS): number[] {
+/*
+ * The days a compliance page covers, YYYYMMDD: from the first of last
+ * month, UTC, to now's day, so that the last whole calendar month is
+ * always there with this one so far (Joe, 21 December 2026).
+ */
+export function windowDays(now: number): number[] {
+	const today = new Date(now);
 	const out: number[] = [];
-	for (let i = n - 1; i >= 0; i--) {
-		const d = new Date(now - i * 86_400_000);
+	for (let t = Date.UTC(today.getUTCFullYear(), today.getUTCMonth() - 1,
+	    1); t <= now; t += 86_400_000) {
+		const d = new Date(t);
 		out.push(d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 +
 		    d.getUTCDate());
 	}

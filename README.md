@@ -67,9 +67,11 @@ page has a text twin at the same address with `.txt` added.
   or digest type the reference in force on the day says must not be
   used. A reference applies only from the date it took effect, so
   revisions from before RFC 8624 are not checked against it. Each check
-  has a short name; the page and the front page draw the last 30 days,
-  a row per check and a column per day, each day marked by the worst
-  verdict among its revisions, and blank where none is held. A check
+  has a short name; the page and the front page draw every day from
+  the first of last month to today, so that the last whole calendar
+  month is always there: a row per check and a column per day, each
+  day marked by the worst verdict among its revisions, and blank where
+  none is held. A check
   that finds something inconsistent where the revision before did not
   is an event, and so is one consistent again.
 

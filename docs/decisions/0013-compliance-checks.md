@@ -23,7 +23,14 @@ to be consistent. An inconsistency is a finding,
 not an accusation: the page says what was expected, what was seen and
 the reference, and leaves the judgement to the reader. Inconsistencies
 are also events (decision 0012), so they are told like everything
-else.
+else: an event when a check starts finding something inconsistent,
+and another when it is consistent again, comparing each revision with
+the one before it. Each of the two is judged by the references in
+force on its own date, so a pair either side of a reference's start
+date can make an event; that is news too. The serial check is the
+exception: each revision whose serial is inconsistent makes its own
+event, since a serial going backwards is rare and every one is worth
+telling (Joe, 21 December 2026).
 
 Results are derived, like the rest of D1: worked out with each
 revision's changes and replaced when it is worked out again. Back-filled

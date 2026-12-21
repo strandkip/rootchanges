@@ -199,10 +199,17 @@ test("The root zone's keys may be neither MUST NOT nor NOT RECOMMENDED",
 });
 
 test("Summaries keep CHECKS' order, by day, worst verdict first", () => {
-	const w = windowDays(Date.UTC(2026, 11, 21, 23, 59), 3);
-	assert.deepEqual(w, [20261219, 20261220, 20261221]);
-	assert.deepEqual(windowDays(Date.UTC(2026, 2, 1), 2), [20260228,
-	    20260301], "across the end of a month");
+	/* Last month whole, and this one so far. */
+	const dec = windowDays(Date.UTC(2026, 11, 21, 23, 59));
+	assert.deepEqual([dec[0], dec[dec.length - 1], dec.length],
+	    [20261101, 20261221, 51]);
+	const jan = windowDays(Date.UTC(2027, 0, 31, 12));
+	assert.deepEqual([jan[0], jan[30], jan[31], jan.length],
+	    [20261201, 20261231, 20270101, 62], "across the end of a year");
+	const mar = windowDays(Date.UTC(2026, 2, 1));
+	assert.deepEqual([mar[0], mar.slice(-2), mar.length],
+	    [20260201, [20260228, 20260301], 29], "February, and 1 March");
+	const w = [20261219, 20261220, 20261221];
 	const c = summarise({
 		days: [
 		    { day: 20261219, check: "ds-digest", verdict: "consistent", n: 2 },
