@@ -48,8 +48,12 @@ Events are worked out from each revision's changes by a classifier,
 into a table in D1 that can be rebuilt like the rest. Kinds to start
 with: a TLD added or removed; a TLD's NS, glue or DS changed; a TLD's
 DS algorithm changed; an apex DNSKEY added or removed (a ZSK or KSK
-roll); a root server's address changed. The events page, the feed and
-webhooks all read that table, so they cannot disagree.
+roll); a root server's address changed. A revision may give several
+events, one for each kind and TLD it touches. They are worked out with
+the revision's changes and kept per revision, so working a revision
+out again replaces its events rather than adding to them. The events
+page, the feed and webhooks all read that table, so they cannot
+disagree.
 
 Each event records when it happened (its revision) and when
 rootchanges learnt of it. Events from back-filled revisions are part
@@ -70,9 +74,10 @@ a template per kind, with nothing that is not in the archive.
 4. Annotations.
 5. Webhooks.
 
-A feed that readers cannot subscribe to helps no one: why Reeder and
-Feedbin refuse /feed (December 2026) is to be understood before
-events lean on a feed.
+A feed that readers cannot subscribe to helps no one. On 20 December
+2026 Reeder and Feedbin refused /feed and /tld/com/feed, which are
+valid Atom and answer quickly from elsewhere; the cause is not known.
+It is to be found before events lean on a feed.
 
 ## Reason
 
