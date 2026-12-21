@@ -128,7 +128,7 @@ export function kskLegend(points: KeyPoint[]): string {
 	const l = [...seen].sort().map(([n, tag]) => `${n} has key tag ${tag}`);
 	if (l.length === 0)
 		return "";
-	return "The root's KSKs are named, as IANA names them, by the year " +
+	return "The root zone's KSKs are named, as IANA names them, by the year " +
 	    "each was made: " + (l.length < 2 ? l[0] : `${l.slice(0, -1)
 	    .join(", ")} and ${l[l.length - 1]}`) + ".";
 }
@@ -215,7 +215,7 @@ export function keySentence(points: KeyPoint[]): string {
 	const n = ks.length;
 	const list = n < 2 ? ks.join("") :
 	    `${ks.slice(0, -1).join("; ")}; and ${ks[n - 1]}`;
-	return `In ${p.serial}, the root's DNSKEY RRset holds ` +
+	return `In ${p.serial}, the root zone's DNSKEY RRset holds ` +
 	    `${n === 0 ? "no keys." : `${n} key${n === 1 ? "" : "s"}: ${list}.`}`;
 }
 
@@ -303,6 +303,6 @@ export function keyChart(all: KeyPoint[]): string {
 	    text: `${keyName(s.key)} ${state(s.key)}` })));
 	const now = points[points.length - 1].keys.slice().sort(order)
 	    .map((k) => `${keyName(k)}, ${doing(k)}`);
-	return svg(f, "keys", `The root's KSKs, ${span(f)}; ` +
+	return svg(f, "keys", `The root zone's KSKs, ${span(f)}; ` +
 	    (now.length === 0 ? "now none" : `now ${now.join("; ")}`));
 }

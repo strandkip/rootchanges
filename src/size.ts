@@ -122,7 +122,7 @@ export function sizeChart(all: SizePoint[], small = false): string {
 		hits(f, pts.map((p) => p.day), (i) =>
 		    `${isoDay(pts[i].day)} (${pts[i].serial}): ${sizeText(pts[i])}`);
 	gaps(f, all.map((p) => p.day));
-	return svg(f, "size", `TLDs in the root by type, ${span(f)}; ` +
+	return svg(f, "size", `TLDs in the root zone by type, ${span(f)}; ` +
 	    `latest ${sizeText(last)}`);
 }
 

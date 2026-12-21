@@ -1,9 +1,10 @@
 # rootchanges
 
 Every revision of the DNS root zone, kept exactly as it was published
-and checked before it is kept, on Cloudflare Workers. In time it will
-also say what changed in each revision, draw pictures of how the root
-has changed over the years, and tell subscribers about each new one.
+and checked before it is kept, on Cloudflare Workers. It says what
+changed in each revision, draws visualisations of how the root zone has
+changed over the years, and in time will tell subscribers about each
+new one.
 At https://rootchanges.strandkip.nl.
 
 The name and the idea come from an earlier rootchanges, a shell and
@@ -39,7 +40,7 @@ is, mercifully, not written in awk.
   archive is a baseline, not twenty thousand additions.
 
 The site has three themes (decision 0012). The front page introduces
-each with a small picture or two and links to its page; `/llms.txt`
+each with a small visualisation or two and links to its page; `/llms.txt`
 does the same as Markdown text, for robots and agents, and each theme's
 page has a text twin at the same address with `.txt` added.
 
@@ -47,8 +48,8 @@ page has a text twin at the same address with `.txt` added.
   sources, the newest revisions with their files, how each server last
   answered, and recent problems.
 - `/today`: the newest revision's TLDs by type, its DS records by
-  algorithm and digest type, and the root's own keys.
-- `/history`: the charts of how the root has changed, described below.
+  algorithm and digest type, and the root zone's own keys.
+- `/history`: the charts of how the root zone has changed, described below.
 - `/events`: changes worth telling people about. Until events are
   worked out on their own, it lists our own fetches whose changes go
   beyond the serial and signatures.
@@ -65,13 +66,13 @@ being back-filled, those with a copy filed in the last hour, and, for
 the years before the first day whose ZONEMD checks, how many days no
 source holds and how many only one does, where another source would help
 most; `/coverage.txt` is the same as text. `/history` charts
-how many TLDs the root has held, by IANA's types, and `/size` gives the
+how many TLDs the root zone has held, by IANA's types, and `/size` gives the
 numbers day by day; then DNSSEC: the share of TLDs with a DS, and how
 many have a DS of each algorithm and digest type, with the numbers at
-`/dnssec` (those charts start on the first day the root was signed or
-had a DS, and days with neither are gaps, not zeros); then the root's
+`/dnssec` (those charts start on the first day the root zone was signed or
+had a DS, and days with neither are gaps, not zeros); then the root zone's
 own keys, a bar for each DNSKEY at the apex through its life, with every
-key at `/keys`, starting likewise at the first signed root, with
+key at `/keys`, starting likewise at the first signed root zone, with
 unsigned days as gaps. Each of those three is a table, newest first for
 the two by day, and the same table as text at `/size.txt`, `/dnssec.txt`
 and `/keys.txt`. Days the archive holds no revision for are left blank
@@ -79,7 +80,7 @@ in every chart, not filled from the day before. The longest such gap, if
 it is a month or more and a tenth of the chart's span, from its first
 day to its last, is squeezed into a break in the time axis, so that the
 days held get the room. `/sources` lists where the revisions come from,
-with credit to those who kept them, how much of the root's history each
+with credit to those who kept them, how much of the root zone's history each
 holds, and what its terms allow. Each revision's records can be
 downloaded, those held with most confidence, headed by what they are
 and which copies hold them, once a source whose terms allow derived
@@ -90,7 +91,7 @@ Older revisions come from archives others have kept, through an inbox:
 `tools/import`, run by the Import workflow, puts a source's zones in
 R2, and the Worker files a few each minute, checking each as well as
 it can: ZONEMD and DNSSEC where there is a ZONEMD, every signature
-where there is none, and nothing before the root was signed in July
+where there is none, and nothing before the root zone was signed in July
 2010. A source's revisions are held, unseen, until it is allowed.
 `tools/import` reads two layouts so far: IANA's corpus, a file per
 serial, and git histories of zone transfers, read version by version:
@@ -154,7 +155,7 @@ model (Claude, by Anthropic), and it is not settled whether copyright
 applies to such code. Where it does, these are the terms, and where it
 does not, nothing restricts its use: the end of LICENCE says so.
 
-What the site makes of the root zone, its analysis and pictures, is
+What the site makes of the root zone, its analysis and visualisations, is
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 anyone may share and adapt it, crediting Joe Abley with a link to
 https://rootchanges.strandkip.nl/. The root zone and the archived

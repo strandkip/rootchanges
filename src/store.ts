@@ -594,7 +594,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		return results;
 	}
 
-	/* The numbers behind the pictures, in serial order. */
+	/* The numbers behind the visualisations, in serial order. */
 	async statRows(): Promise<(SizeRow & SignRow & KeyRow)[]> {
 		const { results } = await this.db.prepare("SELECT serial, tlds, " +
 		    "cc, generic, special, test, idn, signed, algorithms, digests, " +

@@ -19,7 +19,7 @@
  * above applies to it too.
  */
 
-/* The numbers behind the pictures, and the size of the root. */
+/* The numbers behind the visualisations, and the size of the root. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";

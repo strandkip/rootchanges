@@ -324,7 +324,7 @@ export function strip(c: Coverage): string {
 
 /* The style the strip needs, for the page's stylesheet. */
 /*
- * The small picture of coverage, for the front page: a bar a year,
+ * The small visualisation of coverage, for the front page: a bar a year,
  * its height the share of the year's days held, stacked by each day's
  * lowest confidence as the strip shades it, highest at the bottom.
  * The first year counts from the first day held, the last to today.

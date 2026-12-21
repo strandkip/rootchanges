@@ -113,7 +113,7 @@ test("An e-mail address appears only when there is one", () => {
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
 
-test("Pages say the analysis and pictures are under CC BY 4.0", () => {
+test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
 	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
 	    sourcesPage([])]) {
@@ -122,7 +122,7 @@ test("Pages say the analysis and pictures are under CC BY 4.0", () => {
 	for (const text of [textPage(data, ""), archiveText(data),
 	    todayText(data), historyText(data), eventsText(data),
 	    coverageTextPage(coverage([], 0)), sourcesTextPage([])])
-		assert.match(text, /\n\nThe analysis and pictures here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
+		assert.match(text, /\n\nThe analysis and visualisations here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
 test("The servers are listed most recently asked first", () => {

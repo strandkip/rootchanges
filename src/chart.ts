@@ -314,7 +314,7 @@ export function span(f: Frame): string {
 export const MAX_STEPS = 620;
 
 /*
- * And on the front page, where a chart is a small picture leading to
+ * And on the front page, where a chart is a small visualisation leading to
  * its theme's page: fewer steps, and no columns to hover over for a
  * day's numbers.
  */

@@ -21,8 +21,8 @@
 
 /*
  * The site's pages: the front page, which introduces the three themes
- * (decision 0012); each theme's page, the archive, the root today, the
- * root over time and events; and the pages under them. Plain HTML, no
+ * (decision 0012); each theme's page, the archive, the root zone today,
+ * the root zone over time and events; and the pages under them. Plain HTML, no
  * JavaScript, each with the same as Markdown text, for robots.
  */
 
@@ -141,10 +141,10 @@ const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 
 /*
  * The terms for what the site makes of the root zone: its analysis and
- * pictures, under CC BY 4.0, crediting Joe Abley with a link here; not
+ * visualisations, under CC BY 4.0, crediting Joe Abley with a link here; not
  * the root zone or the archived files (Joe, 20 December 2026).
  */
-const TERMS = "The analysis and pictures here are © Joe Abley, under " +
+const TERMS = "The analysis and visualisations here are © Joe Abley, under " +
     "the Creative Commons Attribution 4.0 licence (CC BY 4.0): anyone " +
     "may share and adapt them, for any purpose, crediting Joe Abley " +
     `with a link to ${SITE}/. The root zone ` +
@@ -248,7 +248,7 @@ const CONFIDENCE = "Confidence runs from 1 to 5: 5 when a revision's " +
     "ZONEMD and DNSSEC check, 4 when every signature checks but there " +
     "is no ZONEMD, since delegations and glue are not signed, and 1 " +
     "for one that cannot be checked, such as any from before the root " +
-    "was signed in 2010.";
+    "zone was signed in 2010.";
 
 /*
  * The site's three themes (decision 0012), each with a page and a text
@@ -265,11 +265,11 @@ const ARCHIVE: Theme = { path: "/archive", name: "The archive",
     "own fetches and from archives others have kept; how each was " +
     "checked, and how far it can be trusted; which days are held, and " +
     "where the gaps are." };
-const TODAY: Theme = { path: "/today", name: "The root today",
+const TODAY: Theme = { path: "/today", name: "The root zone today",
     about: "What the root zone looks like in its newest revision: its " +
     "TLDs by type, how many have a DS and of which algorithms, and the " +
-    "root's own keys." };
-const HISTORY: Theme = { path: "/history", name: "The root over time",
+    "root zone's own keys." };
+const HISTORY: Theme = { path: "/history", name: "The root zone over time",
     about: "How the root zone has changed: its size, DNSSEC among its " +
     "TLDs, and its own KSKs, day by day." };
 const EVENTS: Theme = { path: "/events", name: "Events",
@@ -372,8 +372,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "> Every revision of the DNS root zone, kept as it was published, " +
 	    "and what changed in each.", "",
 	    `${countText(d.count)} The same as HTML, for people: ${SITE}/`, "",
-	    "The site has three themes: the archive; pictures of the root, " +
-	    "today and over time; and events. Each has a page, given here " +
+	    "The site has three themes: the archive; visualisations of the " +
+	    "root zone, today and over time; and events. Each has a page, given here " +
 	    "as text.", "",
 	    ...THEMES.flatMap((t) => [`## ${t.name}`, "", t.about, "",
 	    `${SITE}${t.path}.txt`, ""]),
@@ -386,7 +386,7 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    `- ${SITE}/sources.txt and ${SITE}/coverage.txt: where the ` +
 	    "revisions come from, and which days are held.",
 	    `- ${SITE}/size.txt, ${SITE}/dnssec.txt and ${SITE}/keys.txt: ` +
-	    "the numbers behind the pictures, day by day.", "",
+	    "the numbers behind the visualisations, day by day.", "",
 	    ...aboutText(contact)].join("\n");
 }
 
@@ -443,15 +443,15 @@ archive</a> has every revision, its sources and its gaps.</p>
 ${themeHead(TODAY)}
 <p>${esc(todayText1(d))}</p>
 ${typeBar(today)}
-<p class="dim"><a href="/today">The root today</a> has the
+<p class="dim"><a href="/today">The root zone today</a> has the
 algorithms, digest types and keys.</p>
 
 ${themeHead(HISTORY)}
 <h3>TLDs by type</h3>
 ${sizeChart(d.size, true)}
-<h3>The root's KSKs</h3>
+<h3>The root zone's KSKs</h3>
 ${keyChart(d.keys)}
-<p class="dim"><a href="/history">The root over time</a> has these at
+<p class="dim"><a href="/history">The root zone over time</a> has these at
 full size, with DNSSEC, and the numbers to hover over.</p>
 
 ${themeHead(EVENTS)}
@@ -621,7 +621,7 @@ ${mixTable(d.signing, "digests")}
 as while it rolls from one to another, counts under both, so the shares
 can add up to more than 100%.</p>
 
-<h2>The root's keys</h2>
+<h2>The root zone's keys</h2>
 <p>${esc(keySentence(d.keys))}</p>
 ${kskLegend(d.keys) === "" ? "" : `<p class="dim">${esc(kskLegend(d.keys))}
 <a href="/keys">Every key</a>.</p>`}`, contact);
@@ -634,13 +634,13 @@ export function todayText(d: PageData, contact = CONTACT): string {
 	    "## DNSSEC", "", signSentence(d.signing), "",
 	    ...mixMarkdown(d.signing, "algorithms"),
 	    ...mixMarkdown(d.signing, "digests"),
-	    "## The root's keys", "", keySentence(d.keys), "",
+	    "## The root zone's keys", "", keySentence(d.keys), "",
 	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
 	    ...aboutText(contact)].join("\n");
 }
 
 export function historyPage(d: PageData, contact = CONTACT): string {
-	return themePage(HISTORY, `<h2>Size of the root</h2>
+	return themePage(HISTORY, `<h2>Size of the root zone</h2>
 <p>${esc(sizeSentence(d.size))} <a href="/size">Day by day</a>.</p>
 ${sizeChart(d.size)}
 <p class="dim">By the types in IANA's root zone database: country code,
@@ -660,7 +660,7 @@ ${mixChart(d.signing, "algorithms")}
 <h3>Digest types</h3>
 ${mixChart(d.signing, "digests")}
 
-<h2>The root's keys</h2>
+<h2>The root zone's keys</h2>
 <p>${esc(keySentence(d.keys))} <a href="/keys">Every key</a>.</p>
 ${keyChart(d.keys)}
 <p class="dim">A row for each KSK at the apex, in the order they
@@ -675,11 +675,11 @@ dates.</p>`, contact);
 export function historyText(d: PageData, contact = CONTACT): string {
 	return [`# ${HISTORY.name}`, "", HISTORY.about, "",
 	    `The same as HTML, with charts: ${SITE}${HISTORY.path}`, "",
-	    "## Size of the root", "", sizeSentence(d.size), "",
+	    "## Size of the root zone", "", sizeSentence(d.size), "",
 	    `Day by day, as text: ${SITE}/size.txt`, "",
 	    "## DNSSEC", "", signSentence(d.signing), "",
 	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
-	    "## The root's keys", "", keySentence(d.keys), "",
+	    "## The root zone's keys", "", keySentence(d.keys), "",
 	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
 	    `Every key, as text: ${SITE}/keys.txt`, "",
 	    ...aboutText(contact)].join("\n");
@@ -1112,7 +1112,7 @@ function signTable(points: SignPoint[]): Tabled {
 	    "had a DS of each algorithm and of each digest type, from each " +
 	    "day's last revision in the archive. A TLD with DS records of " +
 	    "two algorithms or digest types counts under both. Every day " +
-	    "is here, those before the root was signed included; the " +
+	    "is here, those before the root zone was signed included; the " +
 	    "front page's charts leave those out.",
 	    head: ["Day", "Serial", "TLDs", "With a DS",
 	    ...algs.map((a) => `${mixName("algorithms", a)} (${a})`),
@@ -1127,13 +1127,13 @@ function signTable(points: SignPoint[]): Tabled {
 }
 
 function keysTable(points: KeyPoint[]): Tabled {
-	return { path: "/keys", title: "The root's own keys",
+	return { path: "/keys", title: "The root zone's own keys",
 	    about: "Each DNSKEY at the apex of the root zone, and what it " +
 	    "did, from the first revision in the archive with the key doing " +
 	    "that to the last. A key's tag is given without the REVOKE flag, " +
 	    "so a key keeps its tag once revoked. A KSK has the SEP flag; a " +
 	    "ZSK does not. Signing the zone means signing its SOA. " +
-	    "The root's KSKs are named, as IANA names them, by the year " +
+	    "The root zone's KSKs are named, as IANA names them, by the year " +
 	    "each was made, with their tags beside the name.",
 	    head: ["Key", "Doing", "From", "Serial", "To", "Serial"],
 	    rows: keySpans(points).map((s) => [keyText(s.key), s.doing,
