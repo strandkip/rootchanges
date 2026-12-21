@@ -5,7 +5,9 @@ and checked before it is kept, on Cloudflare Workers. It says what
 changed in each revision, draws visualisations of how the root zone has
 changed over the years, and in time will tell subscribers about each
 new one.
-At https://rootchanges.strandkip.nl.
+At https://rootchanges.org. Its first address,
+https://rootchanges.strandkip.nl, redirects there, and the Atom feeds'
+entry IDs keep it, so that no reader sees an entry twice.
 
 The name and the idea come from an earlier rootchanges, a shell and
 awk script from 2015 that posted root zone changes to Slack. This one
@@ -201,7 +203,7 @@ does not, nothing restricts its use: the end of LICENCE says so.
 What the site makes of the root zone, its analysis and visualisations, is
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 anyone may share and adapt it, crediting Joe Abley with a link to
-https://rootchanges.strandkip.nl/. The root zone and the archived
+https://rootchanges.org/. The root zone and the archived
 files are not covered, and where any part is not protected by
 copyright, no rights are claimed in it. Every page says so.
 

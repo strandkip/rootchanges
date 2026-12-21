@@ -97,7 +97,7 @@ test("The archive gets E and F right", () => {
 test("The text page says the same, for robots", () => {
 	assert.match(page, /<link rel="alternate" type="text\/plain" href="\/archive.txt">/);
 	assert.match(text, /^# The archive\n/);
-	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| 5 \(ZONEMD and DNSSEC\) \| not worked out yet \| a b c \| 2300000 \| https:\/\/rootchanges.strandkip.nl\/2026121900.txt \| https:\/\/rootchanges.strandkip.nl\/zones\/2026\/2026121900.zone.gz \|/);
+	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| 5 \(ZONEMD and DNSSEC\) \| not worked out yet \| a b c \| 2300000 \| https:\/\/rootchanges.org\/2026121900.txt \| https:\/\/rootchanges.org\/zones\/2026\/2026121900.zone.gz \|/);
 	assert.match(text, /^- 1970-01-01 00:00 UTC: x y$/m);
 	assert.match(text, /\| a.root-servers.net \| 198.41.0.4 \|  \| not yet asked \|/);
 	assert.match(text, /Cloudflare provides additional infrastructure\s+that supports them/);
@@ -118,7 +118,7 @@ test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
 	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
 	    sourcesPage([]), compliancePage(data)]) {
-		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.strandkip\.nl\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
+		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.org\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
 	}
 	for (const text of [textPage(data, ""), archiveText(data),
 	    todayText(data), historyText(data), eventsText(data),
@@ -168,7 +168,7 @@ test("The archive and its text say how much is held", () => {
 	const p = archivePage({ ...data, coverage: c });
 	assert.match(p, /<h2>Coverage<\/h2>\n<p>2 days held of the 3 days from 2026-12-17 to 2026-12-19, with 3 revisions\. 1 gap; the longest is 2026-12-18 \(1 day\)\.<\/p>\n<svg class="strip"[^]*<\/svg>\n<p><a href="\/coverage">Coverage in detail<\/a>: every gap/);
 	assert.match(archiveText({ ...data, coverage: c }),
-	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nCoverage in detail, as text: [^\n]*https:\/\/rootchanges.strandkip.nl\/coverage.txt/);
+	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nCoverage in detail, as text: [^\n]*https:\/\/rootchanges.org\/coverage.txt/);
 	assert.match(archivePage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });
 
@@ -186,8 +186,8 @@ test("The front page introduces the themes, on five pages, and holds no tables",
 	const l = textPage(data);
 	assert.match(l, /^# rootchanges\n/);
 	for (const t of ["archive", "today", "history", "events", "compliance"])
-		assert.match(l, new RegExp(`\\nhttps://rootchanges\\.strandkip\\.nl/${t}\\.txt\\n`));
-	assert.match(l, /\/sources\.txt and https:\/\/rootchanges\.strandkip\.nl\/coverage\.txt/);
+		assert.match(l, new RegExp(`\\nhttps://rootchanges\\.org/${t}\\.txt\\n`));
+	assert.match(l, /\/sources\.txt and https:\/\/rootchanges\.org\/coverage\.txt/);
 });
 
 test("The archive's methodology comes first; revisions, servers and problems are folded", () => {
@@ -244,7 +244,7 @@ test("Events leave out revisions with nothing to tell", () => {
 	assert.match(html, /<li><a href="\/2026121900">2026121900<\/a>, [^:]*:[^:]*: the root zone's own records changed<\/li>/);
 	assert.match(frontPage(d), /href="\/2026122000"/);
 	assert.doesNotMatch(frontPage(d), /2026122100/);
-	assert.match(eventsText(d), /^- https:\/\/rootchanges\.strandkip\.nl\/2026122000\.txt, 1970-01-01 00:00 UTC: 2 delegations changed$/m);
+	assert.match(eventsText(d), /^- https:\/\/rootchanges\.org\/2026122000\.txt, 1970-01-01 00:00 UTC: 2 delegations changed$/m);
 	assert.match(eventsPage(data), /<p>None lately\.<\/p>/);
 	/* Classified, events decide, and their sentences are listed. */
 	assert.equal(notable({ ...told, events: 0, headline: "" }), false,
@@ -269,7 +269,7 @@ test("Today has the newest numbers; history has the charts", () => {
 	assert.doesNotMatch(t, /<svg class="chart size"/);
 	assert.match(historyPage({ ...data, size }), /<svg class="chart size"/);
 	assert.match(todayText({ ...data, size }), /## TLDs\n\n2024101900 has 6 TLDs/);
-	assert.match(historyText({ ...data, size }), /Day by day, as text: https:\/\/rootchanges\.strandkip\.nl\/size\.txt/);
+	assert.match(historyText({ ...data, size }), /Day by day, as text: https:\/\/rootchanges\.org\/size\.txt/);
 });
 
 test("The archive names a file it may not offer, without a link", () => {
@@ -352,7 +352,7 @@ test("The archive says what is being back-filled, and points at the sources", ()
 	    /\n\nBeing back-filled now: example\/archive, 7 zones/);
 	assert.doesNotMatch(archivePage(data), /Being back-filled/);
 	assert.match(p, /<a href="\/sources">The sources<\/a> lists each/);
-	assert.match(archiveText(data), /on what terms: https:\/\/rootchanges\.strandkip\.nl\/sources\.txt/);
+	assert.match(archiveText(data), /on what terms: https:\/\/rootchanges\.org\/sources\.txt/);
 });
 
 /* A month of results: DS digests failing, two days not held. */

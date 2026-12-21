@@ -25,7 +25,7 @@
  */
 
 import { type ChangeRow, headlineOf } from "./store.ts";
-import { lineText, SITE, title, where } from "./summary.ts";
+import { FEED_IDS, lineText, SITE, title, where } from "./summary.ts";
 
 export const FEED_ENTRIES = 50;
 
@@ -97,9 +97,9 @@ ${entries.map((e) => `<entry>
 
 /* Every revision, newest first, with its summary. */
 export function revisionsFeed(rows: ChangeRow[]): string {
-	return atom(`${SITE}/feed`, "Root zone changes", `${SITE}/feed`,
+	return atom(`${FEED_IDS}/feed`, "Root zone changes", `${SITE}/feed`,
 	    `${SITE}/`, rows.map((r) => ({
-		id: `${SITE}/${r.serial}`,
+		id: `${FEED_IDS}/${r.serial}`,
 		title: title(headlineOf(r)),
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,
@@ -111,9 +111,10 @@ export function revisionsFeed(rows: ChangeRow[]): string {
 export function tldFeed(tld: string,
     rows: { serial: number; text: string; fetched_at: number }[]): string {
 	const self = `${SITE}/tld/${tld}/feed`;
-	return atom(self, `Root zone changes for ${where(tld)}`, self,
+	return atom(`${FEED_IDS}/tld/${tld}/feed`,
+	    `Root zone changes for ${where(tld)}`, self,
 	    `${SITE}/`, rows.map((r) => ({
-		id: `${SITE}/${r.serial}#${tld}`,
+		id: `${FEED_IDS}/${r.serial}#${tld}`,
 		title: `${where(tld)} in root zone ${r.serial}`,
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,

@@ -29,7 +29,16 @@
 import { type Line } from "./diff.ts";
 import { type Event, headlineText } from "./events.ts";
 
-export const SITE = "https://rootchanges.strandkip.nl";
+export const SITE = "https://rootchanges.org";
+
+/*
+ * The site's first address, which answers with a redirect to SITE
+ * (Joe, 21 December 2026). Atom IDs keep it, since an entry's ID must
+ * never change (RFC 4287 section 4.2.6): a reader would show every
+ * entry again.
+ */
+export const OLD_HOST = "rootchanges.strandkip.nl";
+export const FEED_IDS = `https://${OLD_HOST}`;
 
 export interface Changes {
 	serial: number;
@@ -146,4 +155,29 @@ export function summaryText(c: Changes): string {
 	    c.lines.map((l) => `  ${where(l.tld)}: ${l.text}\n`).join("") +
 	    `\n${foot.charAt(0).toUpperCase() + foot.slice(1)}; ` +
 	    `${thousands(c.tlds)} TLDs. ${link}\n`;
+}
+
+/*
+ * Where a request to the site's first address goes now: the same path
+ * and query at SITE, or null for a request to any other name.
+ */
+export function moved(url: URL): string | null {
+	return url.hostname === OLD_HOST ?
+	    `${SITE}${url.pathname}${url.search}` : null;
+}
+
+/*
+ * The answer to a request to the site's first address, a permanent
+ * redirect, with h, the site's usual headers, or null for a request to
+ * any other name.
+ */
+export function movedResponse(url: URL, method: string, h: Headers):
+    Response | null {
+	const to = moved(url);
+	if (to === null)
+		return null;
+	h.set("location", to);
+	h.set("cache-control", "public, max-age=86400");
+	return new Response(method === "HEAD" ? null : `Moved to ${to}\n`,
+	    { status: 301, headers: h });
 }

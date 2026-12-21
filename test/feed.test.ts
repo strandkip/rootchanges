@@ -27,6 +27,7 @@ import { revisionsFeed, shorten, SUMMARY_MAX, tldFeed, xml } from
     "../src/feed.ts";
 import { recordsHeader, revisionPage, revisionText, type RevisionData } from "../src/page.ts";
 import { type ChangeRow } from "../src/store.ts";
+import { moved, movedResponse } from "../src/summary.ts";
 
 const row: ChangeRow = {
 	serial: 2026121901, previous: 2026121900,
@@ -41,7 +42,10 @@ test("The feed has one entry per revision, escaped", () => {
 	const f = revisionsFeed([row, { ...row, serial: 2026121900,
 	    previous: null, fetched_at: 0 }]);
 	assert.match(f, /^<\?xml version="1.0" encoding="utf-8"\?>\n<feed xmlns="http:\/\/www.w3.org\/2005\/Atom">/);
-	assert.match(f, /<id>https:\/\/rootchanges.strandkip.nl\/feed<\/id>/);
+	/* IDs keep the first address, so no entry is shown again. */
+	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/feed<\/id>/);
+	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/2026121901<\/id>/);
+	assert.match(f, /<link rel="self" type="application\/atom\+xml" href="https:\/\/rootchanges\.org\/feed"\/>/);
 	assert.match(f, /<updated>2026-12-19T12:03:04Z<\/updated>\n<author>/);
 	assert.equal((f.match(/<entry>/g) ?? []).length, 2);
 	assert.match(f, /<title>Root zone 2026121901: 1 delegation changed<\/title>/);
@@ -74,16 +78,16 @@ test("A long summary is cut at a line, saying where the rest is", () => {
 	/* A TLD's feed is cut the same way. */
 	const t = tldFeed("com", [{ serial: 2026121900, fetched_at: 0,
 	    text: `com: ${"ns changed ".repeat(2000)}` }]);
-	assert.match(t, /\.\.\. and 1 more line: https:\/\/rootchanges\.strandkip\.nl\/2026121900/);
+	assert.match(t, /\.\.\. and 1 more line: https:\/\/rootchanges\.org\/2026121900/);
 	assert.ok(t.length < SUMMARY_MAX + 1000, `${t.length}`);
 });
 
 test("A TLD's feed has its own lines", () => {
 	const f = tldFeed("xn--p1ai", [{ serial: 2026121901,
 	    text: "NS a.example removed.", fetched_at: 0 }]);
-	assert.match(f, /<id>https:\/\/rootchanges.strandkip.nl\/tld\/xn--p1ai\/feed<\/id>/);
+	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/tld\/xn--p1ai\/feed<\/id>/);
 	assert.match(f, /<title>Root zone changes for xn--p1ai<\/title>/);
-	assert.match(f, /<id>https:\/\/rootchanges.strandkip.nl\/2026121901#xn--p1ai<\/id>/);
+	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/2026121901#xn--p1ai<\/id>/);
 	assert.match(f, /<content type="text">xn--p1ai: NS a.example removed \(root zone 2026121901\).<\/content>/);
 	assert.equal(xml("\"'\t\n\u007f\u{1F426}\uFFFE\uD800"),
 	    "&quot;'\t\n\u007f\u{1F426}\uFFFD\uFFFD");
@@ -117,7 +121,7 @@ test("A revision's page lists its changes, its neighbours and its files", () => 
 	assert.ok(!/<script/i.test(p));
 	const t = revisionText(data);
 	assert.match(t, /^Root zone 2026121901 <&> \u0001 changed\n\nIn all,/);
-	assert.match(t, /https:\/\/rootchanges.strandkip.nl\/2026121901.diff/);
+	assert.match(t, /https:\/\/rootchanges.org\/2026121901.diff/);
 });
 
 test("A revision's page says when there is nothing to show yet", () => {
@@ -168,10 +172,10 @@ test("A revision's page offers the records served, or says why not", () => {
 	assert.match(revisionPage(some),
 	    /<a href="\/2026121901\.zone\.gz">The records<\/a>, gzipped: those held with most confidence.*content <code>cdcdcdcdcdcd<\/code>/s);
 	assert.match(revisionText(some),
-	    /The records, https:\/\/rootchanges\.strandkip\.nl\/2026121901\.zone\.gz, gzipped/);
+	    /The records, https:\/\/rootchanges\.org\/2026121901\.zone\.gz, gzipped/);
 	assert.match(revisionPage(some),
 	    /<a href="\/2026121901\.zone\.gz\.json">How they were made/);
-	assert.match(revisionText(some), /confidence, https:\/\/rootchanges\.strandkip\.nl\/2026121901\.zone\.gz\.json, as JSON/);
+	assert.match(revisionText(some), /confidence, https:\/\/rootchanges\.org\/2026121901\.zone\.gz\.json, as JSON/);
 	assert.match(revisionText(data), /The records are not offered/);
 });
 
@@ -185,10 +189,36 @@ test("The records served begin with what they are and who holds them", () => {
 	    { ...copy, content: records, quarantined: true }]);
 	assert.ok(h.split("\n").slice(0, -1).every((l) => l.startsWith("; ")), h);
 	assert.match(h, /^; Root zone 2026121901: /);
-	assert.match(h, /\n; https:\/\/rootchanges\.strandkip\.nl\/2026121901\n/);
+	assert.match(h, /\n; https:\/\/rootchanges\.org\/2026121901\n/);
 	assert.match(h, new RegExp(`\\n; Content digest, the SHA-256 of the lines after these: ${records}\\n`));
 	assert.match(h, /\n; Confidence: 4 \(DNSSEC, and 2 independent copies agree\)\n/);
-	assert.match(h, /\n; How it was made, from which copies, and why it has that confidence, as JSON: https:\/\/rootchanges\.strandkip\.nl\/2026121901\.zone\.gz\.json\n/);
+	assert.match(h, /\n; How it was made, from which copies, and why it has that confidence, as JSON: https:\/\/rootchanges\.org\/2026121901\.zone\.gz\.json\n/);
 	/* Only the copies holding these records, and none quarantined. */
 	assert.match(h, /; Held in this form by:\n;   AXFR from k\.root-servers\.net, in a collection, confidence 4 \(DNSSEC, and 2 independent copies agree\)\n$/);
+});
+
+test("The first address redirects to the same path at the new one", () => {
+	assert.equal(moved(new URL("https://rootchanges.strandkip.nl/tld/com/" +
+	    "feed?x=1")), "https://rootchanges.org/tld/com/feed?x=1");
+	assert.equal(moved(new URL("https://rootchanges.strandkip.nl/")),
+	    "https://rootchanges.org/");
+	assert.equal(moved(new URL("https://rootchanges.org/feed")), null);
+	assert.equal(moved(new URL("https://rootchanges.strandkip.workers.dev/")),
+	    null);
+});
+
+test("The first address answers 301, with an empty body for HEAD", async () => {
+	const old = new URL("https://rootchanges.strandkip.nl/2026122100.txt");
+	const get = movedResponse(old, "GET", new Headers())!;
+	assert.equal(get.status, 301);
+	assert.equal(get.headers.get("location"),
+	    "https://rootchanges.org/2026122100.txt");
+	assert.equal(get.headers.get("cache-control"), "public, max-age=86400");
+	assert.equal(await get.text(),
+	    "Moved to https://rootchanges.org/2026122100.txt\n");
+	const head = movedResponse(old, "HEAD", new Headers())!;
+	assert.equal(head.status, 301);
+	assert.equal(head.body, null);
+	assert.equal(movedResponse(new URL("https://rootchanges.org/"), "GET",
+	    new Headers()), null);
 });

@@ -65,13 +65,14 @@ trigger runs every minute, and polls at the next quarter hour.
 ## 7. The name
 
 In the `rootchanges` Worker, **Settings**, **Domains & Routes**,
-**Add**, **Custom domain**: `rootchanges.strandkip.nl`. A custom domain
-added in the dashboard survives wrangler's deploys (found with
-korimako).
+**Add**, **Custom domain**: `rootchanges.org`, and again for
+`rootchanges.strandkip.nl`, its first address, which the Worker
+redirects to it. A custom domain added in the dashboard survives
+wrangler's deploys (found with korimako).
 
 ## 8. Check that it works
 
-Within a quarter of an hour, https://rootchanges.strandkip.nl/ should
+Within a quarter of an hour, https://rootchanges.org/ should
 list the current revision, checked with ZONEMD and DNSSEC, and show
 which servers answered. Some will have failed: E and F always, and any
 that refuse AXFR or cannot be reached over IPv6 from Cloudflare. If no

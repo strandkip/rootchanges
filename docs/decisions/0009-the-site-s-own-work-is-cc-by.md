@@ -11,7 +11,9 @@ licence (CC BY 4.0). That covers its analysis and pictures: the
 summaries of what changed, the charts, the tables of numbers worked
 out from the zones, and the text around them. Anyone may share and
 adapt them, for any purpose, crediting Joe Abley with a link to
-https://rootchanges.strandkip.nl/.
+https://rootchanges.org/ (https://rootchanges.strandkip.nl/ until 21
+December 2026, when the site moved; that address redirects, so a
+credit linking to it still reaches the site).
 
 The root zone and the archived files are not covered. They are not
 the site's work, and each source's own terms apply to its files
