@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CloudStore, gunzip, gzip, recordsFile } from "../src/store.ts";
-import { database } from "./helpers.ts";
+import { database, MemoryBucket } from "./helpers.ts";
 
 
 test("held counts the distinct unquarantined serials of each day",
@@ -753,4 +753,27 @@ test("Migration 0025 grades each copy as if alone, to be graded again",
 	    [2026121900, 2015010200]);
 	/* The views carry the new columns. */
 	assert.equal((await store.copies(2026121900))[0].agreeing, 1);
+});
+
+test("A copy filed is graded with its serial's others, even if its " +
+    "records are never worked out", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const store = new CloudStore(d.d1, new MemoryBucket() as any);
+	await store.save({ serial: 2026122100, sha256: "a", kind: "zone",
+	    source: "s", fetchedAt: 0, size: 1, verified: false, checks: 1,
+	    detail: "", zonemd: null, anchor: 19036, provenance: "p",
+	    origin: "rootchanges", dataSource: "www.internic.net" },
+	    new Uint8Array(1));
+	assert.deepEqual(d.db.prepare("SELECT confidence, agreeing, graded " +
+	    "FROM revisions").all().map((r: any) => ({ ...r })),
+	    [{ confidence: 3, agreeing: 1, graded: 0 }]);
+	assert.deepEqual(await store.ungraded(10), [2026122100]);
+	await store.setContent(2026122100, "a", "x");
+	assert.deepEqual(await store.ungraded(10), []);
 });

@@ -254,6 +254,12 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 				dataSource: rev.dataSource,
 			},
 		});
+		/*
+		 * Graded as if alone, which is what its records being unknown
+		 * makes it, but marked as graded by no rule, so that it is
+		 * graded with its serial's other copies even if its records are
+		 * never worked out (decision 0014).
+		 */
 		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
 		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
 		    "anchor, provenance, object, quarantined, origin, checks, " +
@@ -265,8 +271,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    rev.zonemd, rev.anchor, rev.provenance, key,
 		    quarantined ? 1 : 0, rev.origin, rev.checks,
 		    confidenceOf(rev.checks, quarantined ? 0 : 1, quarantined),
-		    this.now(), rev.dataSource, quarantined ? 0 : 1, CONFIDENCE_RULE)
-		    .run();
+		    this.now(), rev.dataSource, quarantined ? 0 : 1, 0).run();
 	}
 
 	save(rev: Revision, body: Uint8Array): Promise<void> {
