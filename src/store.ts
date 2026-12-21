@@ -42,6 +42,7 @@ import { type CanonicalStore, canonicalKey, type Uncanonical } from
     "./canonical.ts";
 import { type InboxStore } from "./inbox.ts";
 import { GLUE, DNS, type Mapping, type NsStore } from "./nameservers.ts";
+import { type IanaStore, type TldDb } from "./ianadb.ts";
 
 export const PROBLEMS_KEPT = 100;
 
@@ -181,10 +182,12 @@ export function headlineOf(r: ChangeRow): Headline {
 const BATCH = 50;
 
 export class CloudStore implements Store, DeriveStore, CanonicalStore,
-    InboxStore, NsStore {
+    InboxStore, NsStore, IanaStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
 	private now: () => number;
+	/* The newest IANA database, read once a run. */
+	private iana: Promise<TldDb | null> | null = null;
 
 	constructor(db: D1Database, bucket: R2Bucket, now = () => Date.now()) {
 		this.db = db;
@@ -371,6 +374,74 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * inside a run's subrequests.
 	 */
 	/* Name servers and their addresses (decision 0011). */
+	async ianaAskedAt(): Promise<number | null> {
+		const r = await this.db.prepare("SELECT at FROM iana_asked")
+		    .first<{ at: number }>();
+		return r?.at ?? null;
+	}
+
+	async noteIanaAsked(at: number, error: string | null): Promise<void> {
+		await this.db.prepare("INSERT INTO iana_asked (id, at, error) " +
+		    "VALUES (1, ?1, ?2) ON CONFLICT (id) DO UPDATE SET at = ?1, " +
+		    "error = ?2").bind(at, error).run();
+	}
+
+	ianaDb(): Promise<TldDb | null> {
+		this.iana ??= (async () => {
+			const g = await this.db.prepare("SELECT max(generated) AS g " +
+			    "FROM iana_db").first<{ g: number | null }>();
+			if (g?.g === null || g?.g === undefined)
+				return null;
+			const { results } = await this.db.prepare("SELECT name, " +
+			    "status, type FROM iana_tlds ORDER BY name")
+			    .all<{ name: string, status: string, type: string }>();
+			return { generated: g.g, tlds: results };
+		})();
+		return this.iana;
+	}
+
+	/*
+	 * A new version replaces the TLDs held, and the revisions from the
+	 * last version's date on are checked again, since it may judge them
+	 * differently; with none before, every revision is.
+	 */
+	async saveIanaDb(db: TldDb, bytes: Uint8Array, at: number):
+	    Promise<void> {
+		/*
+		 * The key comes from the version alone, so that a retry after
+		 * the batch below fails writes the same object again, and none
+		 * is left without its row. Keep it so.
+		 */
+		const object = "references/iana/tlds-" +
+		    new Date(db.generated).toISOString().replace(/[-:]/g, "")
+		    .replace(/\.\d+Z$/, "Z") + ".json.gz";
+		await this.bucket.put(object, await gzip(bytes), {
+			httpMetadata: { contentType: "application/gzip" },
+			customMetadata: { url: "https://data.iana.org/TLD/v1/tlds.json",
+			    fetchedAt: String(at), generated: String(db.generated) },
+		});
+		const prev = await this.db.prepare("SELECT max(generated) AS g " +
+		    "FROM iana_db").first<{ g: number | null }>();
+		const stmts = [
+			this.db.prepare("DELETE FROM iana_tlds"),
+			/* As one statement: a query each would be too many. */
+			this.db.prepare("INSERT INTO iana_tlds (name, status, type) " +
+			    "SELECT json_extract(value, '$[0]'), json_extract(value, " +
+			    "'$[1]'), json_extract(value, '$[2]') FROM json_each(?1)")
+			    .bind(JSON.stringify(db.tlds.map((t) => [t.name, t.status,
+			    t.type]))),
+			this.db.prepare("INSERT OR REPLACE INTO iana_db (generated, " +
+			    "fetched_at, object, tlds) VALUES (?1, ?2, ?3, ?4)")
+			    .bind(db.generated, at, object, db.tlds.length),
+			this.db.prepare("UPDATE changes SET compliance = NULL WHERE " +
+			    "compliance > 0 AND fetched_at >= ?1")
+			    .bind(prev?.g ?? 0),
+		];
+		/* One batch, so that no run sees half a list. */
+		await this.db.batch(stmts);
+		this.iana = Promise.resolve(db);
+	}
+
 	async unrecordedNewest(): Promise<Kept | null> {
 		return this.db.prepare("SELECT serial, kind, object, fetched_at AS " +
 		    "fetchedAt, origin, checks FROM preferred WHERE serial = " +

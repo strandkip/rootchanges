@@ -48,6 +48,9 @@ reference: never work in it). Get the DNS exactly right.
   `src/nameservers.ts`: the newest revision's name servers, their
   addresses from glue and from the DNS, and who originates each,
   from Team Cymru and Cloudflare Radar (decision 0011).
+  `src/ianadb.ts`: IANA's root zone database, fetched daily as JSON,
+  each version kept in R2 under `references/`, for the compliance
+  checks (decision 0013).
   `src/stats.ts`: the numbers behind the visualisations, one row per
   revision in D1's `stats`, worked out with the changes.
   `src/chart.ts`: what the charts share (frame, axis, names,

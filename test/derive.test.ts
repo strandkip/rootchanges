@@ -23,6 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { type TldDb } from "../src/ianadb.ts";
 import { derive, type Derived, type DeriveStore, type Kept, loadZone }
     from "../src/derive.ts";
 import { lineText, summaryText, thousands, title } from "../src/summary.ts";
@@ -35,6 +36,7 @@ class Archive implements DeriveStore {
 	kept: (Kept & { verified: boolean; bytes: Uint8Array | null })[] = [];
 	derived = new Map<number, Derived>();
 	problems: string[] = [];
+	db: TldDb | null = null;
 
 	async pending(limit: number): Promise<Kept[]> {
 		return this.kept.filter((k) => k.verified &&
@@ -54,6 +56,9 @@ class Archive implements DeriveStore {
 	}
 	async problem(_at: number, text: string): Promise<void> {
 		this.problems.push(text);
+	}
+	async ianaDb(): Promise<TldDb | null> {
+		return this.db;
 	}
 	add(serial: number, kind: string, bytes: Uint8Array | null,
 	    verified = true): void {
@@ -124,6 +129,18 @@ test("A check that starts or stops failing is an event", async () => {
 	assert.deepEqual(said(2026121903),
 	    ["The DS digests check is consistent again."]);
 	assert.deepEqual(said(2026121900), [], "the first revision has none");
+});
+
+test("IANA's database, as last fetched, reaches the checks", async () => {
+	const a = new Archive();
+	a.add(2026121900, "zone", enc(baseZone(2026121900)));
+	a.db = { generated: Date.UTC(2027, 0, 1), tlds: [{ name: "example",
+	    status: "reserved", type: "special-use" }] };
+	await derive(a, NOW);
+	const r = a.derived.get(2026121900)!.compliance;
+	assert.deepEqual(r.filter((x) => x.check === "iana-db" ||
+	    x.check === "reserved-names").map((x) => x.verdict),
+	    ["inconsistent", "inconsistent"]);
 });
 
 test("A revision that cannot be read is noted, and saved only if it never will be", async () => {

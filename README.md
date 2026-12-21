@@ -66,9 +66,10 @@ page has a text twin at the same address with `.txt` added.
   address below a zone cut is glue, and every root server has IPv4
   and IPv6 addresses; that its ZONEMD matches, every signature
   verifies, the KSK's and the ZSK's apart, and the NSEC chain is
-  complete; and that no TLD's DS records, nor the root zone's KSKs or
+  complete; that no TLD's DS records, nor the root zone's KSKs or
   ZSKs, use an algorithm or digest type the reference in force on the
-  day says must not be used. A reference applies only from the date it took effect, so
+  day says must not be used; and that every TLD delegated is in IANA's
+  root zone database, fetched daily, and none it reserves is. A reference applies only from the date it took effect, so
   revisions from before RFC 8624 are not checked against it. Each check
   has a short name; the page and the front page draw every day from
   the first of last month to today, so that the last whole calendar

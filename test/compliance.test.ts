@@ -39,7 +39,7 @@ async function check(id: string, text: string, at = NOW,
     previous: number | null = 2026122000,
     anchors?: TrustAnchor[]): Promise<Result> {
 	const r = (await checkRevision(2026122100, previous, at,
-	    parseZone(text.replace(/\n?$/, "\n") + NET), anchors))
+	    parseZone(text.replace(/\n?$/, "\n") + NET), { anchors }))
 	    .find((x) => x.check === id);
 	assert.ok(r !== undefined);
 	return r;
@@ -324,6 +324,44 @@ test("The NSEC chain is complete, with the types at each name", async () => {
 	    "to the next name: xn--p1ai.");
 	assert.equal((await check("nsec", baseZone(2026122100))).verdict,
 	    "not checked");
+});
+
+test("Delegations are held to IANA's root zone database", async () => {
+	const tld = (name: string, status = "active") => ({ name, status,
+	    type: "generic" });
+	const db = (generated: number, ...tlds: ReturnType<typeof tld>[]) =>
+	    ({ generated, tlds });
+	const iana = async (z: string, d: ReturnType<typeof db> | null,
+	    at = NOW) => (await checkRevision(2026122100, null, at,
+	    parseZone(z + NET), { db: d })).filter((r) =>
+	    ["iana-db", "reserved-names"].includes(r.check));
+	const z = baseZone(2026122100);
+	const later = Date.UTC(2026, 11, 22);
+	assert.deepEqual((await iana(z, null)).map((r) => r.detail), [
+	    "IANA's root zone database has not been fetched yet",
+	    "IANA's root zone database has not been fetched yet"]);
+	/* Retired TLDs stay listed, so any status will do. */
+	const all = db(later, tld("example", "retired"), tld("net"),
+	    tld("xn--p1ai"), tld("test", "reserved"));
+	assert.deepEqual(await iana(z, all), [{ check: "iana-db",
+	    verdict: "consistent", detail: "all 3 delegated TLDs are in IANA's " +
+	    "root zone database as generated on 2026-12-22" },
+	    { check: "reserved-names", verdict: "consistent", detail: "none of " +
+	    "the 1 names reserved in IANA's root zone database as generated " +
+	    "on 2026-12-22 is delegated" }]);
+	const short = db(later, tld("net"), tld("example", "reserved"));
+	assert.deepEqual(await iana(z, short), [{ check: "iana-db",
+	    verdict: "inconsistent", detail: "delegated but not in IANA's " +
+	    "root zone database as generated on 2026-12-22: .xn--p1ai" },
+	    { check: "reserved-names", verdict: "inconsistent",
+	    detail: "delegated, though reserved in IANA's root zone database " +
+	    "as generated on 2026-12-22: .example" }]);
+	/* A database older than the revision may just not have it yet. */
+	const older = await iana(z, { ...short, generated: Date.UTC(2026, 11,
+	    18) });
+	assert.equal(older[0].verdict, "not checked");
+	assert.match(older[0].detail, /which is older than this revision: /);
+	assert.equal(older[1].verdict, "inconsistent");
 });
 
 test("Summaries keep CHECKS' order, by day, worst verdict first", async () => {

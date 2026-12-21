@@ -32,6 +32,7 @@ import { canonicalKey, canonicalStep, servedContent } from "./canonical.ts";
 import { workersNet } from "./net.ts";
 import { deriveStep } from "./derive.ts";
 import { quiet, share } from "./work.ts";
+import { ianaDbStep } from "./ianadb.ts";
 import { cymruStep, dnsStep, glueStep, httpLookup, radarStep } from
     "./nameservers.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
@@ -315,8 +316,9 @@ export default {
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		/*
 		 * After the poll, the inbox, working out what changed, the
-		 * canonical forms and the name servers' lookups (decision
-		 * 0011) take turns with the time the poll leaves, until 45
+		 * canonical forms, the name servers' lookups (decision 0011)
+		 * and the daily fetch of IANA's root zone database (decision
+		 * 0013) take turns with the time the poll leaves, until 45
 		 * seconds into the minute, so that a run is done before the
 		 * next begins and two never take the same zone or revision. A
 		 * queue that fails drops out of this run alone.
@@ -330,7 +332,10 @@ export default {
 			await share([inboxStep(store, at), deriveStep(store, at),
 			    canonicalStep(store, at), glueStep(store, at),
 			    dnsStep(store, net, at), cymruStep(store, net, at),
-			    radarStep(store, net, at)].map(quiet), until);
+			    radarStep(store, net, at), ianaDbStep(store, (u) => fetch(u,
+			    { headers: { "user-agent": "rootchanges",
+			    accept: "application/json" } }), at)]
+			    .map(quiet), until);
 		})());
 	},
 };
