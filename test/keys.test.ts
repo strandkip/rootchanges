@@ -19,7 +19,7 @@
  * above applies to it too.
  */
 
-/* The root's own keys, and their chart. */
+/* The root zone's own keys, and their chart. */
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
@@ -109,7 +109,7 @@ test("The keys in words", () => {
 	    "2048 bits)", "only KSKs are named");
 	assert.equal(keyText(key(7, false, "", false, 13, null)),
 	    "ZSK 7 (ECDSAP256SHA256)");
-	assert.equal(keySentence(ROLL.slice(0, 1)), "In 2026101000, the root's " +
+	assert.equal(keySentence(ROLL.slice(0, 1)), "In 2026101000, the root zone's " +
 	    "DNSKEY RRset holds 3 keys: KSK-2017 (20326, RSASHA256, 2048 " +
 	    "bits), signing the DNSKEY RRset; KSK-2024 (38696, RSASHA256, " +
 	    "2048 bits), " +
@@ -117,19 +117,19 @@ test("The keys in words", () => {
 	    "signing the zone.");
 	assert.equal(keySentence(keyPoints([row(2010071500,
 	    [key(19036, true, "kz", false, 8, 2048)])])), "In 2010071500, the " +
-	    "root's DNSKEY RRset holds 1 key: KSK-2010 (19036, RSASHA256, " +
+	    "root zone's DNSKEY RRset holds 1 key: KSK-2010 (19036, RSASHA256, " +
 	    "2048 bits), signing the DNSKEY RRset and the zone.");
 	assert.equal(keySentence(keyPoints([row(2026101000, [])])),
-	    "In 2026101000, the root's DNSKEY RRset holds no keys.");
+	    "In 2026101000, the root zone's DNSKEY RRset holds no keys.");
 	assert.equal(keySentence([]), "Nothing worked out yet.");
 	const r = keySentence(keyPoints([row(2026101000,
 	    [key(5, true, "k", true)])]));
 	assert.match(r, /KSK 5 \(RSASHA256, 2048 bits\), revoked\.$/);
-	assert.equal(kskLegend(ROLL), "The root's KSKs are named, as IANA " +
+	assert.equal(kskLegend(ROLL), "The root zone's KSKs are named, as IANA " +
 	    "names them, by the year each was made: KSK-2017 has key tag " +
 	    "20326 and KSK-2024 has key tag 38696.");
 	assert.equal(kskLegend(keyPoints([row(2010071500, [key(19036, true)])])),
-	    "The root's KSKs are named, as IANA names them, by the year each " +
+	    "The root zone's KSKs are named, as IANA names them, by the year each " +
 	    "was made: KSK-2010 has key tag 19036.");
 	assert.equal(kskLegend(keyPoints([row(2026101000, [key(5, true)])])), "");
 });
@@ -168,7 +168,7 @@ test("The chart: a lane per KSK, a bar per run; no ZSKs", () => {
 		    "</text>").length, 2, String(n));
 	const p = keyChart(ROLL.slice(0, 1));
 	assert.match(p, /class="s2 pale"\/><text [^>]*class="name">KSK-2024 published</);
-	assert.match(c, /aria-label="The root's KSKs, 2026-10-10 to 2026-10-14; now KSK-2024, signing the DNSKEY RRset"/);
+	assert.match(c, /aria-label="The root zone's KSKs, 2026-10-10 to 2026-10-14; now KSK-2024, signing the DNSKEY RRset"/);
 	/* A key that starts the day the last ended gets a lane of its own:
 	 * no lane ever holds two keys. */
 	const z = keyChart(keyPoints([row(2026101000, [key(1, true, "k")]),
@@ -200,12 +200,12 @@ test("The text page lists every run", () => {
 	const t = keysTextPage(ROLL);
 	assert.match(t, /\n\| Key \| Doing \| From \| Serial \| To \| Serial \|\n/);
 	assert.match(t, /\n\| KSK-2017 \(20326, RSASHA256, 2048 bits\) \| revoked \| 2026-10-13 \| 2026101300 \| 2026-10-13 \| 2026101300 \|\n/);
-	assert.match(t, /\nIn 2026101400, the root's DNSKEY RRset holds 2 keys: KSK-2024 .*\.\n\nThe analysis and pictures here .*\n$/);
+	assert.match(t, /\nIn 2026101400, the root zone's DNSKEY RRset holds 2 keys: KSK-2024 .*\.\n\nThe analysis and visualisations here .*\n$/);
 	assert.match(keysTextPage([]), /\|\n\nNothing worked out yet\.\n\nThe analysis/);
 	const h = keysPage(ROLL);
-	assert.match(h, /<h1>The root's own keys<\/h1>/);
+	assert.match(h, /<h1>The root zone's own keys<\/h1>/);
 	assert.match(h, /<tr><td>KSK-2017 \(20326, RSASHA256, 2048 bits\)<\/td><td>revoked<\/td><td>2026-10-13<\/td><td class="num"><a href="\/2026101300">2026101300<\/a><\/td>/);
-	assert.match(h, /<p>In 2026101400, the root's DNSKEY RRset holds 2 keys: KSK-2024 /);
+	assert.match(h, /<p>In 2026101400, the root zone's DNSKEY RRset holds 2 keys: KSK-2024 /);
 	assert.ok(h.indexOf("2026-10-13") < h.lastIndexOf("2026-10-14"),
 	    "oldest first");
 	assert.match(keysPage([]), /<p>Nothing worked out yet\.<\/p>\n<footer>/);

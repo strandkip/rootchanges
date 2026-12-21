@@ -20,7 +20,7 @@
  */
 
 /*
- * The numbers behind the pictures, one row per revision: how many TLDs
+ * The numbers behind the visualisations, one row per revision: how many TLDs
  * of each of IANA's types, how many are IDNs, and how many have a DS, by
  * algorithm and digest type.
  *

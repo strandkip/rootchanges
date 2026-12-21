@@ -1,12 +1,13 @@
-# 0012. The site is organised in three themes: the archive, pictures of the root, and events
+# 0012. The site is organised in three themes: the archive, visualisations of the root zone, and events
 
 - **Status:** Accepted (Joe, 21 December 2026), addresses included
-- **Recorded:** 21 December 2026
+- **Recorded:** 21 December 2026. Worded with "visualisations", and
+  "root zone" where the zone is meant, at Joe's request the same day.
 
 ## Decision
 
 The site is organised around three themes. The front page introduces
-each in a few sentences, with one or two small pictures and a link to
+each in a few sentences, with one or two small visualisations and a link to
 the theme's own page, which has the full explanations and data.
 
 1. **The archive.** The collections, which overlap, each one
@@ -15,11 +16,11 @@ the theme's own page, which has the full explanations and data.
    /sources, /coverage, the revision pages, the downloads and the
    methodology hold now, and the list of newest revisions, which leaves
    the front page.
-2. **Pictures of the root**, in two parts:
-   - **today**: what the root looks like in its newest revision: its
+2. **Visualisations of the root zone**, in two parts:
+   - **today**: what the root zone looks like in its newest revision: its
      TLDs by type, DS and algorithms, and later who originates its name
      servers' addresses (decision 0011). Later still it may take a
-     date, and show the root as it was that day, with today as the
+     date, and show the root zone as it was that day, with today as the
      default;
    - **over time**: how it has changed: the size, DNSSEC and KSK
      charts, and later the name servers' origins.
@@ -67,7 +68,7 @@ a template per kind, with nothing that is not in the archive.
 ### The order of the work
 
 1. The theme pages and the front page, mostly moving what exists, with
-   small pictures on the front page and the full ones on the theme
+   small visualisations on the front page and the full ones on the theme
    pages.
 2. The events table and its classifier.
 3. The events page, and a feed built from events.
@@ -83,7 +84,7 @@ It is to be found before events lean on a feed.
 
 The site grew page by page, and the front page now carries everything
 at full size (683 KB on 20 December 2026). Three themes match what the
-site is for: keeping the root's history faithfully, showing what it
+site is for: keeping the root zone's history faithfully, showing what it
 looks like and how it changed, and saying when something worth knowing
 happens. Making events a table of their own, rather than a view of
 revisions, lets the page, the feed and webhooks share one definition of

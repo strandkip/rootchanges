@@ -24,8 +24,11 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
-import { byRecent, coveragePage, coverageTextPage, CSP, frontPage, sourcesPage,
-    sourcesTextPage, textPage } from "../src/page.ts";
+import { archivePage, archiveText, byRecent, coveragePage, coverageTextPage,
+    CSP, eventsPage, eventsText, frontPage, historyPage, historyText,
+    notable, revisionPage, sourcesPage, sourcesTextPage, textPage,
+    THEME_PAGES, themeOf, todayPage, todayText } from "../src/page.ts";
+import { typeBar } from "../src/size.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -68,14 +71,14 @@ const data = {
 	changes: new Map(),
 	coverage: coverage([], 0),
 	size: [],
-	signing: [], keys: [],
+	signing: [], keys: [], sources: [], events: [],
 	now: 0,
 };
-const page = frontPage(data);
-const text = textPage({ ...data, revisions: [{ ...data.revisions[0],
+const page = archivePage(data);
+const text = archiveText({ ...data, revisions: [{ ...data.revisions[0],
     source: "a|b\nc" }], problems: [{ at: 0, text: "x\ny" }] });
 
-test("The front page escapes what it shows and runs no script", () => {
+test("The archive escapes what it shows and runs no script", () => {
 	assert.ok(!/<script/i.test(page));
 	assert.match(page, /&lt;script&gt;/);
 	assert.match(page, /a &amp; b/);
@@ -84,15 +87,15 @@ test("The front page escapes what it shows and runs no script", () => {
 	assert.ok(!/script-src/.test(CSP));
 });
 
-test("The front page gets E and F right", () => {
+test("The archive gets E and F right", () => {
 	assert.match(page, /Cloudflare provides additional infrastructure that\s+supports them/);
 	assert.match(page, /E is run by NASA, F by ISC/);
 	assert.ok(!/Cloudflare (runs|operates)/.test(page));
 });
 
 test("The text page says the same, for robots", () => {
-	assert.match(page, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
-	assert.match(text, /^# rootchanges\n/);
+	assert.match(page, /<link rel="alternate" type="text\/plain" href="\/archive.txt">/);
+	assert.match(text, /^# The archive\n/);
 	assert.match(text, /\| 2026121900 \| 2026-12-19 12:00 UTC \| 5 \(ZONEMD and DNSSEC\) \| not worked out yet \| a b c \| 2300000 \| https:\/\/rootchanges.strandkip.nl\/2026121900.txt \| https:\/\/rootchanges.strandkip.nl\/zones\/2026\/2026121900.zone.gz \|/);
 	assert.match(text, /^- 1970-01-01 00:00 UTC: x y$/m);
 	assert.match(text, /\| a.root-servers.net \| 198.41.0.4 \|  \| not yet asked \|/);
@@ -110,14 +113,16 @@ test("An e-mail address appears only when there is one", () => {
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
 
-test("Pages say the analysis and pictures are under CC BY 4.0", () => {
-	for (const html of [page, coveragePage(coverage([], 0)),
+test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
+	for (const html of [page, frontPage(data), todayPage(data),
+	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
 	    sourcesPage([])]) {
 		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.strandkip\.nl\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
 	}
-	for (const text of [textPage(data, ""), coverageTextPage(coverage([], 0)),
-	    sourcesTextPage([])])
-		assert.match(text, /\n\nThe analysis and pictures here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
+	for (const text of [textPage(data, ""), archiveText(data),
+	    todayText(data), historyText(data), eventsText(data),
+	    coverageTextPage(coverage([], 0)), sourcesTextPage([])])
+		assert.match(text, /\n\nThe analysis and visualisations here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
 test("The servers are listed most recently asked first", () => {
@@ -131,59 +136,128 @@ test("The servers are listed most recently asked first", () => {
 	    [SERVERS[5], SERVERS[10], SERVERS[0], SERVERS[9]]);
 	assert.deepEqual(order.slice(4), SERVERS.filter((_, i) =>
 	    ![0, 5, 9, 10].includes(i)), "never asked: in list order");
-	const p = frontPage({ ...data, servers });
+	const p = archivePage({ ...data, servers });
 	const sec = p.split("<summary><h2>Servers</h2></summary>")[1]
 	    .split("</details>")[0];
 	assert.equal((sec.match(/<tr><td>/g) ?? []).length, SERVERS.length);
 	assert.ok(sec.indexOf(SERVERS[5].address) <
 	    sec.indexOf(SERVERS[0].address));
 	assert.doesNotMatch(sec, /<details>/, "one table, nothing folded in it");
-	const l = textPage({ ...data, servers });
+	const l = archiveText({ ...data, servers });
 	assert.ok(l.indexOf(`| ${SERVERS[5].address} |`) <
 	    l.indexOf(`| ${SERVERS[0].address} |`));
 });
 
-test("The front page says what changed in each revision", () => {
+test("The archive says what changed in each revision", () => {
 	const row = { serial: 2026121900, previous: 2026121899, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 2, apex: 1, added: 1, removed: 1,
 	    rrsig_added: 0, rrsig_removed: 0, nsec_added: 0, nsec_removed: 0,
 	    summary: "", error: null as string | null };
-	const p = (r: typeof row | null) => frontPage({ ...data,
+	const p = (r: typeof row | null) => archivePage({ ...data,
 	    changes: new Map(r === null ? [] : [[r.serial, r]]) });
 	assert.match(p(row), /<td>2 delegations changed, the apex changed<\/td>/);
 	assert.match(p({ ...row, error: "x" }), /<td>could not be worked out<\/td>/);
 	assert.match(p(null), /<td>not worked out yet<\/td>/);
 });
 
-test("The front page and its text say how much is held", () => {
+test("The archive and its text say how much is held", () => {
 	const c = coverage([{ date: 20261217, n: 2 }, { date: 20261219, n: 1 }],
 	    Date.UTC(2026, 11, 19, 12));
-	const p = frontPage({ ...data, coverage: c });
+	const p = archivePage({ ...data, coverage: c });
 	assert.match(p, /<h2>Coverage<\/h2>\n<p>2 days held of the 3 days from 2026-12-17 to 2026-12-19, with 3 revisions\. 1 gap; the longest is 2026-12-18 \(1 day\)\. <a href="\/coverage">Every gap<\/a>\.<\/p>\n<svg class="strip"/);
-	assert.match(textPage({ ...data, coverage: c }),
+	assert.match(archiveText({ ...data, coverage: c }),
 	    /## Coverage\n\n2 days held of the 3 days[^\n]*\n\nEvery gap, as text: https:\/\/rootchanges.strandkip.nl\/coverage.txt/);
-	assert.match(frontPage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
+	assert.match(archivePage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });
 
-test("The pictures come first; the rest is folded, below coverage", () => {
+test("The front page introduces the three themes, on four pages, and holds no tables", () => {
+	const front = frontPage(data);
+	const order = [...front.matchAll(/<h2><a href="([^"]*)">([^<]*)<\/a><\/h2>/g)]
+	    .map((m) => m[1]);
+	assert.deepEqual(order, ["/archive", "/today", "/history", "/events"]);
+	assert.doesNotMatch(front, /<table/);
+	assert.doesNotMatch(front, /root-servers\.net/);
+	assert.match(front, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
+	const l = textPage(data);
+	assert.match(l, /^# rootchanges\n/);
+	for (const t of ["archive", "today", "history", "events"])
+		assert.match(l, new RegExp(`\\nhttps://rootchanges\\.strandkip\\.nl/${t}\\.txt\\n`));
+	assert.match(l, /\/sources\.txt and https:\/\/rootchanges\.strandkip\.nl\/coverage\.txt/);
+});
+
+test("The archive's methodology comes first; servers and problems are folded", () => {
 	const order = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
-	assert.deepEqual(order, ["Size of the root", "DNSSEC", "The root's keys",
-	    "Coverage", "Methodology", "Newest revisions", "Servers",
-	    "Recent problems"]);
+	assert.deepEqual(order, ["Coverage", "Sources", "Newest revisions",
+	    "Servers", "Recent problems"]);
 	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
 	    .map((m) => m[1]);
-	assert.deepEqual(folded, order.slice(4));
-	assert.doesNotMatch(page, /<details class="section"[^>]*\bopen\b/);
-	assert.ok(page.indexOf("Every fifteen minutes") >
-	    page.indexOf("<h2>Methodology</h2>"));
+	assert.deepEqual(folded, ["Servers", "Recent problems"]);
+	assert.ok(page.indexOf("Every fifteen minutes") <
+	    page.indexOf("<h2>Coverage</h2>"));
 });
 
-test("The front page names a file it may not offer, without a link", () => {
+test("Every page links to the themes, marking the one it is in", () => {
+	const nav = (html: string) => html.match(/<nav[^]*?<\/nav>/)?.[0] ?? "";
+	assert.match(nav(page), /<a href="\/archive" aria-current="page">/);
+	assert.match(nav(todayPage(data)), /<a href="\/today" aria-current="page">/);
+	assert.match(nav(historyPage(data)), /<a href="\/history" aria-current="page">/);
+	assert.match(nav(eventsPage(data)), /<a href="\/events" aria-current="page">/);
+	assert.match(nav(coveragePage(coverage([], 0))), /<a href="\/archive" aria-current="page">/);
+	assert.match(nav(sourcesPage([])), /<a href="\/archive" aria-current="page">/);
+	const rev = revisionPage({ serial: 2026121901, copies: [], records: null,
+	    changes: null, lines: [], older: 2026121900, newer: null });
+	assert.match(nav(rev), /<a href="\/archive" aria-current="page">/);
+	assert.doesNotMatch(nav(rev), /2026121900/, "neighbours are not the site's menu");
+	assert.match(rev, /<\/nav>\n<p class="dim"><a href="\/2026121900">&larr; 2026121900<\/a><\/p>/);
+	for (const html of [page, todayPage(data), historyPage(data),
+	    eventsPage(data), frontPage(data)])
+		for (const t of ["/", "/archive", "/today", "/history", "/events"])
+			assert.ok(nav(html).includes(`href="${t}"`), t);
+});
+
+test("Events leave out revisions with nothing to tell", () => {
+	const row = { serial: 2026122100, previous: 2026122000, fetched_at: 0,
+	    computed_at: 0, tlds: 1, changed: 0, apex: 0, added: 1, removed: 1,
+	    rrsig_added: 5, rrsig_removed: 5, nsec_added: 0, nsec_removed: 0,
+	    summary: "", error: null as string | null };
+	const told = { ...row, serial: 2026122000, previous: 2026121900,
+	    changed: 2 };
+	const apex = { ...row, serial: 2026121900, previous: 2026121800,
+	    apex: 1 };
+	assert.equal(notable(row), false, "signatures only");
+	assert.equal(notable(told), true);
+	assert.equal(notable(apex), true);
+	assert.equal(notable({ ...told, previous: null }), false, "the first");
+	assert.equal(notable({ ...told, error: "x" }), false);
+	const d = { ...data, events: [row, told, apex] };
+	const html = eventsPage(d);
+	assert.doesNotMatch(html, /2026122100/);
+	assert.match(html, /<li><a href="\/2026122000">2026122000<\/a>, 1970-01-01 00:00 UTC: 2 delegations changed<\/li>/);
+	assert.match(html, /<li><a href="\/2026121900">2026121900<\/a>, [^:]*:[^:]*: the apex changed<\/li>/);
+	assert.match(frontPage(d), /href="\/2026122000"/);
+	assert.doesNotMatch(frontPage(d), /2026122100/);
+	assert.match(eventsText(d), /^- https:\/\/rootchanges\.strandkip\.nl\/2026122000\.txt, 1970-01-01 00:00 UTC: 2 delegations changed$/m);
+	assert.match(eventsPage(data), /<p>None lately\.<\/p>/);
+});
+
+test("Today has the newest numbers; history has the charts", () => {
+	const size = [{ day: 20000, serial: 2024101900,
+	    kinds: { cc: 2, generic: 3, special: 1, test: 0 }, idn: 1, total: 6 }];
+	const t = todayPage({ ...data, size });
+	assert.match(t, /<p>2024101900 has 6 TLDs: 2 ccTLDs, 3 gTLDs and 1 special use; 1 is an IDN\.<\/p>/);
+	assert.match(t, /<svg class="chart types"/);
+	assert.doesNotMatch(t, /<svg class="chart size"/);
+	assert.match(historyPage({ ...data, size }), /<svg class="chart size"/);
+	assert.match(todayText({ ...data, size }), /## TLDs\n\n2024101900 has 6 TLDs/);
+	assert.match(historyText({ ...data, size }), /Day by day, as text: https:\/\/rootchanges\.strandkip\.nl\/size\.txt/);
+});
+
+test("The archive names a file it may not offer, without a link", () => {
 	const held = { ...data, revisions: [{ ...data.revisions[0],
 	    object: null }] };
-	assert.ok(!/zone\.gz/.test(frontPage(held)));
-	assert.ok(!/zone\.gz/.test(textPage(held)));
-	assert.match(textPage(held), /\| not offered as received; only our own fetches are \|$/m);
+	assert.ok(!/zone\.gz/.test(archivePage(held)));
+	assert.ok(!/zone\.gz/.test(archiveText(held)));
+	assert.match(archiveText(held), /\| not offered as received; only our own fetches are \|$/m);
 });
 
 test("Both pages say what confidence means", () => {
@@ -191,16 +265,58 @@ test("Both pages say what confidence means", () => {
 		assert.match(p, /Confidence runs from 1 to 5: 5 when a revision's ZONEMD and DNSSEC check, 4 when every signature checks but there is no ZONEMD/);
 });
 
-test("The front page, coverage and sources reload each minute", () => {
+test("The front page, the archive, coverage and sources reload each minute", () => {
 	const refresh = /<meta http-equiv="refresh" content="60">/;
 	assert.match(page, refresh);
+	assert.match(frontPage(data), refresh);
 	assert.match(coveragePage(coverage([], 0)), refresh);
 	assert.match(sourcesPage([]), refresh);
 });
 
-test("The front page links the tables' pages, not their text", () => {
+test("The history page links the tables' pages, not their text", () => {
+	const h = historyPage(data);
 	for (const p of ["/size", "/dnssec", "/keys"]) {
-		assert.match(page, new RegExp(`<a href="${p}">`));
-		assert.doesNotMatch(page, new RegExp(`<a href="${p}\\.txt">`));
+		assert.match(h, new RegExp(`<a href="${p}">`));
+		assert.doesNotMatch(h, new RegExp(`<a href="${p}\\.txt">`));
 	}
+});
+
+test("Each address reaches its theme's page, or its text", () => {
+	assert.deepEqual(themeOf("/"), { which: "", text: false });
+	assert.deepEqual(themeOf("/llms.txt"), { which: "", text: true });
+	for (const t of ["archive", "today", "history", "events"] as const) {
+		assert.deepEqual(themeOf(`/${t}`), { which: t, text: false });
+		assert.deepEqual(themeOf(`/${t}.txt`), { which: t, text: true });
+		assert.match(THEME_PAGES[t][0](data), /^<!DOCTYPE html>/);
+		assert.match(THEME_PAGES[t][1](data), /^# /);
+	}
+	/* Every theme with a page can be reached, and as text. */
+	for (const k of Object.keys(THEME_PAGES) as (keyof typeof THEME_PAGES)[]) {
+		const path = k === "" ? "/" : `/${k}`;
+		assert.deepEqual(themeOf(path), { which: k, text: false }, path);
+		assert.deepEqual(themeOf(k === "" ? "/llms.txt" : `${path}.txt`),
+		    { which: k, text: true }, path);
+	}
+	assert.equal(THEME_PAGES[""][0], frontPage);
+	assert.equal(THEME_PAGES[""][1], textPage);
+	assert.equal(THEME_PAGES.archive[0], archivePage);
+	assert.equal(THEME_PAGES.history[1], historyText);
+	for (const p of ["/llms", "/archive/", "/archivex", "/Archive",
+	    "/coverage", "/index.txt", "//"])
+		assert.equal(themeOf(p), null, p);
+});
+
+test("The type bar's names wrap rather than run off its edge", () => {
+	const n = 1e20;
+	const p = { day: 0, serial: 1, kinds: { cc: n, generic: n, special: n,
+	    test: n }, idn: 0, total: 4 * n };
+	const svg = typeBar(p);
+	const xs = [...svg.matchAll(/<text x="([0-9.]+)"[^>]*>([^<]*)</g)]
+	    .map((m) => Number(m[1]) + 7 * m[2].length);
+	assert.ok(xs.every((x) => x <= 816), String(xs));
+	const h = Number(/viewBox="0 0 816 ([0-9]+)"/.exec(svg)?.[1]);
+	const ys = [...svg.matchAll(/<text x="[0-9.]+" y="([0-9]+)"/g)]
+	    .map((m) => Number(m[1]));
+	assert.ok(new Set(ys).size > 1, "more than one row");
+	assert.ok(ys.every((y) => y < h));
 });

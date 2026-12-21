@@ -25,7 +25,8 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { mixChart, mixRows, mixText, percent, seen, shareChart, shareText,
     signPoints, signSentence, slotOf } from "../src/signing.ts";
-import { frontPage, signPage, signTextPage, textPage } from "../src/page.ts";
+import { historyPage, signPage, signTextPage, todayPage, todayText }
+    from "../src/page.ts";
 import { coverage } from "../src/coverage.ts";
 
 const row = (serial: number, signed: number, algorithms: object | string,
@@ -141,7 +142,7 @@ test("The table has a column for every algorithm and digest type seen", () => {
 	    row(2026121900, 3, { 8: 1, 13: 2 }, { 2: 3, 1: 1 })]));
 	assert.match(t, /\n\| Day \| Serial \| TLDs \| With a DS \| RSASHA256 \(8\) \| ECDSAP256SHA256 \(13\) \| ECC-GOST \(12\) \| SHA-256 \(2\) \| SHA-1 \(1\) \|\n/);
 	assert.match(t, /\n\| 2026-12-18 \| 2026121800 \| 1435 \| 3 \| 2 \| 0 \| 1 \| 3 \| 0 \|\n/);
-	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n\nThe analysis and pictures here .*\n$/);
+	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n\nThe analysis and visualisations here .*\n$/);
 	const none = signTextPage([]);
 	assert.match(none, /\n\| Day \| Serial \| TLDs \| With a DS \|\n\| --- \| --- \| --- \| --- \|\n\nNothing worked out yet\.\n\nThe analysis/);
 	const h = signPage(signPoints([row(2026121800, 3, { 8: 2, 12: 1 }),
@@ -159,18 +160,18 @@ test("The newest mixes are tables, on the page and for robots", () => {
 	    { 2: 3 })]);
 	const d = { revisions: [], count: 0, servers: [], problems: [],
 	    changes: new Map(), coverage: coverage([], 0), size: [],
-	    signing: pts, keys: [], now: 0 };
-	const html = frontPage(d);
+	    signing: pts, keys: [], sources: [], events: [], now: 0 };
+	const html = todayPage(d);
 	assert.match(html, /<h3>Algorithms<\/h3>\n<table class="mix">\n<tr><th>Algorithm<\/th><th class="num">Number<\/th><th class="num">TLDs with a DS<\/th><th class="num">Share<\/th><\/tr>\n<tr><td>RSASHA256<\/td><td class="num">8<\/td><td class="num">2<\/td><td class="num">66.7%<\/td><\/tr>\n<tr><td>ECDSAP256SHA256<\/td>/);
 	assert.match(html, /<h3>Digest types<\/h3>\n<table class="mix">\n<tr><th>Digest type<\/th>.*\n<tr><td>SHA-256<\/td><td class="num">2<\/td><td class="num">3<\/td><td class="num">100\.0%<\/td><\/tr>\n<\/table>/);
-	const text = textPage(d);
+	const text = todayText(d);
 	assert.match(text, /\n## DNSSEC\n\nIn 2026121900, 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n\n\| Algorithm \| Number \| TLDs with a DS \| Share \|\n\| --- \| --- \| --- \| --- \|\n\| RSASHA256 \| 8 \| 2 \| 66\.7% \|\n/);
 	assert.match(text, /\| Digest type \| Number \| TLDs with a DS \| Share \|\n\| --- \| --- \| --- \| --- \|\n\| SHA-256 \| 2 \| 3 \| 100\.0% \|\n\n/);
 	const none = signPoints([row(2026121900, 0, {}, {})]);
-	assert.match(frontPage({ ...d, signing: none }),
+	assert.match(todayPage({ ...d, signing: none }),
 	    /<tr><td>None<\/td><td><\/td><td><\/td><td><\/td><\/tr>/);
-	assert.match(textPage({ ...d, signing: none }), /\| none \| {2}\| {2}\| {2}\|/);
-	assert.doesNotMatch(frontPage({ ...d, signing: [] }), /class="mix"/);
+	assert.match(todayText({ ...d, signing: none }), /\| none \| {2}\| {2}\| {2}\|/);
+	assert.doesNotMatch(todayPage({ ...d, signing: [] }), /class="mix"/);
 });
 
 test("The DNSSEC charts show days with no revision as gaps", () => {
@@ -283,12 +284,12 @@ test("Days with no DNSSEC are gaps in its charts, not zeros", () => {
 	assert.match(signTextPage(pts), /\n\| 2026-12-10 \| 2026121000 \|/);
 });
 
-test("The front page says where the DNSSEC charts start", () => {
+test("The history page says where the DNSSEC charts start", () => {
 	const d = { revisions: [], count: 0, servers: [], problems: [],
 	    changes: new Map(), coverage: coverage([], 0), size: [],
 	    signing: signPoints([row(2026121900, 3, { 8: 3 })]), keys: [],
-	    now: 0 };
-	assert.match(frontPage(d), /The charts start on the first\nday the root was signed or had a DS; days with neither are gaps\./);
+	    sources: [], events: [], now: 0 };
+	assert.match(historyPage(d), /The charts start on the first day the\nroot was signed or had a DS; days with neither are gaps\./);
 });
 
 test("An unsigned day between two with DNSSEC is a gap, not a zero", () => {

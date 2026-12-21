@@ -27,7 +27,8 @@
 
 import { type Kind, KINDS, KIND_NAMES } from "./stats.ts";
 import { dayOf, isoDay } from "./coverage.ts";
-import { frame, gaps, hits, names, span, svg, thin } from "./chart.ts";
+import { esc, frame, gaps, hits, MAX_STEPS, names, SMALL_STEPS, span, svg, thin }
+    from "./chart.ts";
 import { thousands } from "./summary.ts";
 
 export interface SizeRow {
@@ -86,10 +87,10 @@ export function sizeText(p: SizePoint): string {
  * at all named at the right with its latest count; a title on every
  * step for hover.
  */
-export function sizeChart(all: SizePoint[]): string {
+export function sizeChart(all: SizePoint[], small = false): string {
 	if (all.length === 0)
 		return "";
-	const pts = thin(all);
+	const pts = thin(all, small ? SMALL_STEPS : MAX_STEPS);
 	const last = pts[pts.length - 1];
 	const f = frame(pts[0].day, last.day,
 	    Math.max(...pts.map((p) => p.total)), 180, false,
@@ -117,9 +118,50 @@ export function sizeChart(all: SizePoint[]): string {
 		    slot: `s${ki + 1}`,
 		    text: `${thousands(last.kinds[k])} ${KIND_NAMES[k]}` }] : [];
 	}));
-	hits(f, pts.map((p) => p.day), (i) =>
-	    `${isoDay(pts[i].day)} (${pts[i].serial}): ${sizeText(pts[i])}`);
+	if (!small)
+		hits(f, pts.map((p) => p.day), (i) =>
+		    `${isoDay(pts[i].day)} (${pts[i].serial}): ${sizeText(pts[i])}`);
 	gaps(f, all.map((p) => p.day));
-	return svg(f, "size", `TLDs in the root by type, ${span(f)}; ` +
+	return svg(f, "size", `TLDs in the root zone by type, ${span(f)}; ` +
 	    `latest ${sizeText(last)}`);
+}
+
+/*
+ * The newest revision's TLDs by type, as one bar, each type's share of
+ * it in its own colour and named below, for the front page and /today.
+ */
+export function typeBar(p: SizePoint | undefined): string {
+	if (p === undefined || p.total === 0)
+		return "";
+	const W = 816, H = 18, ROW = 16, out: string[] = [];
+	let x = 0, lx = 0, ly = H + 18;
+	KINDS.forEach((k, ki) => {
+		const n = p.kinds[k];
+		if (n === 0)
+			return;
+		const w = n / p.total * W;
+		const text = `${thousands(n)} ${KIND_NAMES[k]}`;
+		/*
+		 * About 7px a character at 10px; a name that would run past
+		 * the edge starts a row of its own.
+		 */
+		const lw = 12 + 7 * text.length + 18;
+		if (lx > 0 && lx + lw > W) {
+			lx = 0;
+			ly += ROW;
+		}
+		/* A 2px gap of the page's background between the types. */
+		out.push(`<rect x="${+x.toFixed(1)}" y="0" width="${+Math.max(w -
+		    2, 1).toFixed(1)}" height="${H}" rx="2" class="s${ki + 1}">` +
+		    `<title>${esc(text)}</title></rect>`,
+		    `<rect x="${lx}" y="${ly - 8}" width="8" height="8" rx="2" ` +
+		    `class="s${ki + 1}"/><text x="${lx + 12}" y="${ly}" ` +
+		    `class="name">${esc(text)}</text>`);
+		x += w;
+		lx += lw;
+	});
+	return `<svg class="chart types" viewBox="0 0 ${W} ${ly + 6}" ` +
+	    `width="${W}" height="${ly + 6}" role="img" aria-label="` +
+	    `${esc(`TLDs in ${p.serial} by type: ${sizeText(p)}`)}" ` +
+	    `xmlns="http://www.w3.org/2000/svg">\n${out.join("\n")}\n</svg>`;
 }
