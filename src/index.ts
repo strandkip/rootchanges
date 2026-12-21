@@ -100,14 +100,12 @@ async function themeData(store: CloudStore,
 		d.events = await store.recentChanges(FEED_ENTRIES);
 		return d;
 	}
-	const [stats, count, held, events] = await Promise.all([
-	    store.statRows(), which === "" ? store.count() : 0,
+	const [stats, held, events] = await Promise.all([store.statRows(),
 	    which === "" ? store.held() : [],
 	    which === "" ? store.recentChanges(FEED_ENTRIES) : []]);
 	d.size = sizePoints(stats);
 	d.signing = signPoints(stats);
 	d.keys = keyPoints(stats);
-	d.count = count;
 	d.coverage = coverage(held, now);
 	d.events = events;
 	return d;
