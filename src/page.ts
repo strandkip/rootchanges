@@ -36,6 +36,8 @@ import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
+import { type CheckSummary, type Reference, type Verdict } from
+    "./compliance.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow, headlineOf } from "./store.ts";
@@ -402,6 +404,8 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "revisions back-filled from archives are not in them.",
 	    `- ${SITE}/sources.txt and ${SITE}/coverage.txt: where the ` +
 	    "revisions come from, and which days are held.",
+	    `- ${SITE}/compliance.txt: each revision checked against what ` +
+	    "governs the root zone, every check with its reference.",
 	    `- ${SITE}/size.txt, ${SITE}/dnssec.txt and ${SITE}/keys.txt: ` +
 	    "the numbers behind the visualisations, day by day.", "",
 	    ...aboutText(contact)].join("\n");
@@ -544,6 +548,10 @@ years where another source would help most.</p>
 have kept. <a href="/sources">The sources</a> lists each, with thanks
 to those who kept it, how much it holds, and on what terms.</p>
 
+<h2>Compliance</h2>
+<p><a href="/compliance">Compliance</a> checks each revision against
+what governs the root zone, citing a reference for every check.</p>
+
 <details class="section">
 <summary><h2>Newest revisions</h2></summary>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
@@ -580,7 +588,9 @@ export function archiveText(d: PageData, contact = CONTACT): string {
 	    "## Sources", "", "The revisions come from our own fetches and " +
 	    "from archives others have kept. Each, with thanks to those who " +
 	    `kept it, how much it holds, and on what terms: ${SITE}/sources.txt`,
-	    "",
+	    "", "## Compliance", "", "Each revision checked against what " +
+	    "governs the root zone, citing a reference for every check: " +
+	    `${SITE}/compliance.txt`, "",
 	    "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
@@ -1036,6 +1046,72 @@ export function sourcesTextPage(list: SourceStats[]): string {
 	    ...list.flatMap((s) => [`## ${s.title}`, "", s.credit, "",
 	    `Terms: ${s.terms} ${offered(s)}`, ""]), TERMS_LINE, ""]
 	    .join("\n");
+}
+
+const COMPLIANCE_LEDE = "Each revision checked against what governs " +
+    "the root zone. Every check cites its reference, and a reference " +
+    "applies only from the date it took effect, so the past is never " +
+    "held to a rule written after it. An inconsistency is a finding, not " +
+    "an accusation: it says what was expected, what was seen, and where " +
+    "the expectation is written. Where nothing is written, the " +
+    "reference is observed practice, and says so.";
+
+function refHtml(r: Reference): string {
+	return r.url === "" ? esc(r.text) :
+	    `<a href="${esc(r.url)}">${esc(r.text)}</a>`;
+}
+
+function countsText(s: CheckSummary): string {
+	return (["consistent", "inconsistent", "not checked"] as Verdict[])
+	    .map((v) => `${thousands(s.counts[v])} ${v}`).join(", ");
+}
+
+function newestText(s: CheckSummary): string {
+	return s.newest === null ? "Not checked yet." :
+	    `Newest, ${s.newest.serial}: ${s.newest.verdict}` +
+	    (s.newest.detail === "" ? "." : `, ${s.newest.detail}.`);
+}
+
+function spanText(s: CheckSummary): string {
+	return s.first === null || s.last === null ? "" :
+	    `Inconsistent from ${s.first} to ${s.last}, not necessarily ` +
+	    "throughout.";
+}
+
+export function compliancePage(list: CheckSummary[], contact = CONTACT):
+    string {
+	return `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Compliance - rootchanges</title>
+<link rel="alternate" type="text/plain" href="/compliance.txt">
+<style>${STYLE}</style>
+</head>
+<body>
+${nav(ARCHIVE)}
+<h1>Compliance</h1>
+<p class="lede">${esc(COMPLIANCE_LEDE)}</p>
+${list.map((s) => `<h2>${esc(s.check.title)}</h2>
+<p class="dim">Reference: ${s.check.references.map(refHtml).join("; ")}.</p>
+<p>${esc(newestText(s)).replace(/^Newest, ([0-9]+)/,
+	    "Newest, <a href=\"/$1\">$1</a>")}</p>
+<p>Revisions: ${esc(countsText(s))}.${spanText(s) === "" ? "" :
+	    ` ${esc(spanText(s))}`}</p>`).join("\n")}
+${footer(contact, "/compliance.txt")}
+</body>
+</html>
+`;
+}
+
+export function complianceText(list: CheckSummary[]): string {
+	return ["# Compliance", "", COMPLIANCE_LEDE, "",
+	    ...list.flatMap((s) => [`## ${s.check.title}`, "",
+	    `Reference: ${s.check.references.map((r) => r.url === "" ? r.text :
+	    `${r.text} (${r.url})`).join("; ")}.`, "", newestText(s), "",
+	    `Revisions: ${countsText(s)}.` + (spanText(s) === "" ? "" :
+	    ` ${spanText(s)}`), ""]), TERMS_LINE, ""].join("\n");
 }
 
 /* The size of the root in the newest revision, as a sentence. */

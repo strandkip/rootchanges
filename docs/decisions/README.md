@@ -18,4 +18,4 @@ why.
 | [0010](0010-records-served-from-the-best-copy.md) | Each serial's records are served from the copy held with most confidence | Accepted |
 | [0011](0011-name-servers-and-their-origins.md) | The root's name servers, their addresses and their origin AS are recorded, with where each came from | Accepted |
 | [0012](0012-the-site-in-three-themes.md) | The site is organised in three themes: the archive, visualisations of the root zone, and events | Accepted |
-| [0013](0013-compliance-checks.md) | Each revision is checked against what governs the root zone, and every check cites its reference | Proposed |
+| [0013](0013-compliance-checks.md) | Each revision is checked against what governs the root zone, and every check cites its reference | Accepted |

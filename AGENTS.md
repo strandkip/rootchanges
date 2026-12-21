@@ -33,7 +33,10 @@ reference: never work in it). Get the DNS exactly right.
 - `src/diff.ts`: what changed between two revisions, record by record
   and as one line per delegation. `src/events.ts`: what happened in a
   revision, in sentences (keys described by `src/strength.ts`), from what `src/diff.ts` gathers: the
-  events log (decision 0012). `src/summary.ts`: the text of a
+  events log (decision 0012). `src/compliance.ts`: each revision's
+  checks against what governs the root zone, each with its
+  reference and the date it took effect (decision 0013).
+  `src/summary.ts`: the text of a
   revision's summary. `src/derive.ts`: reading revisions back from R2
   and working out what changed, after each poll. `src/feed.ts`: the
   Atom feeds. `src/coverage.ts`: which days the archive holds, from

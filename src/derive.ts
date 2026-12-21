@@ -34,6 +34,7 @@ import { Axfr, WireError } from "./wire.ts";
 import { ZoneError } from "./name.ts";
 import { parseZone, type RR } from "./zone.ts";
 import { type Stats, zoneStats } from "./stats.ts";
+import { checkRevision, type Result } from "./compliance.ts";
 import { batched, share, type Step } from "./work.ts";
 
 /*
@@ -60,6 +61,7 @@ export interface Derived {
 	summary: string;
 	full: string | null;	/* the full diff; null for a baseline */
 	stats: Stats | null;	/* null when error is set */
+	compliance: Result[];	/* decision 0013; none when error is set */
 	error: string | null;
 }
 
@@ -129,7 +131,10 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 		removed: prev === null ? 0 : d.removed.length,
 		summary: summaryText(changes),
 		full: prev === null ? null : fullDiff(prev.serial, k.serial, d, rrText),
-		stats: zoneStats(k.serial, newer), error: null,
+		stats: zoneStats(k.serial, newer),
+		compliance: checkRevision(k.serial, prev?.serial ?? null,
+		    k.fetchedAt, newer),
+		error: null,
 	};
 }
 
@@ -158,7 +163,7 @@ export function deriveStep(store: DeriveStore, now: number,
 			    rrsig: { added: 0, removed: 0 },
 			    nsec: { added: 0, removed: 0 }, events: [] },
 			    added: 0, removed: 0, summary: "", full: null, stats: null,
-			    error };
+			    compliance: [], error };
 		}
 		await store.saveDerived(d, now);
 	});

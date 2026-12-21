@@ -60,6 +60,13 @@ page has a text twin at the same address with `.txt` added.
   `src/events.ts`; the page lists our own fetches', since back-filled
   revisions are history, not news. A revision whose only changes are
   the serial, signatures or TTLs has none.
+- `/compliance`: each revision checked against what governs the root
+  zone, each check citing its reference (decision 0013): that the
+  serial increases, that the root zone is delegation-only, and that
+  no TLD's DS records, nor the root zone's own keys, use an algorithm
+  or digest type the reference in force on the day says must not be
+  used. A reference applies only from the date it took effect, so
+  revisions from before RFC 8624 are not checked against it.
 
 Each revision has a page, `/SERIAL`, its
 text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.

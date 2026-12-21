@@ -70,8 +70,8 @@ test("Revisions worked out before there were numbers are done again",
 	const done = d.db.prepare("INSERT INTO changes (serial, previous, " +
 	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
 	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
-	    "error, events) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, " +
-	    "'', ?, ?)");
+	    "error, events, compliance) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, " +
+	    "0, 0, 0, 0, '', ?, ?, 0)");
 	add.run(2026121900, "a", 1);
 	add.run(2026121901, "b", 2);
 	add.run(2026121902, "c", 3);
@@ -102,6 +102,7 @@ test("Revisions worked out before there were numbers are done again",
 		    rrsig: { added: 0, removed: 0 },
 		    nsec: { added: 0, removed: 0 }, events: [] },
 		added: 0, removed: 0, summary: "s", full: null, error: null,
+		compliance: [],
 		stats: { serial: 2026121900, tlds: 2,
 		    kinds: { cc: 1, generic: 1, special: 0, test: 0 }, idn: 1,
 		    signed: 1,
@@ -127,7 +128,8 @@ test("Revisions worked out before there were numbers are done again",
 		    rrsig: { added: 0, removed: 0 },
 		    nsec: { added: 0, removed: 0 }, events },
 		added: 1, removed: 0, summary: "s", full: null, error: null,
-		stats: null }, 8);
+		stats: null, compliance: [{ check: "serial",
+		verdict: "consistent", detail: "after 2026121905" }] }, 8);
 	await again([ev("One."), ev("Two.")]);
 	await again([ev("Three.")]);
 	assert.deepEqual([...(await store.eventTexts([2026121906, 1]))],
@@ -172,9 +174,9 @@ test("Revisions from a source not yet usable are held but never shown",
 	 */
 	d.db.prepare("INSERT INTO changes (serial, previous, fetched_at, " +
 	    "computed_at, tlds, changed, apex, added, removed, rrsig_added, " +
-	    "rrsig_removed, nsec_added, nsec_removed, summary, error, events) " +
-	    "VALUES (2015010100, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, '', " +
-	    "NULL, 0)").run();
+	    "rrsig_removed, nsec_added, nsec_removed, summary, error, events, " +
+	    "compliance) VALUES (2015010100, NULL, 1, 0, 0, 0, 0, 0, 0, 0, 0, " +
+	    "0, 0, '', NULL, 0, 0)").run();
 	d.db.prepare("INSERT INTO tld_changes (tld, serial, ord, text) " +
 	    "VALUES ('nl', 2015010100, 0, 'nl: x')").run();
 	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +

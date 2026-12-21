@@ -1,6 +1,6 @@
 # 0013. Each revision is checked against what governs the root zone, and every check cites its reference
 
-- **Status:** Proposed
+- **Status:** Accepted (Joe, 21 December 2026)
 - **Recorded:** 21 December 2026
 
 ## Decision
