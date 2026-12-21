@@ -1163,6 +1163,8 @@ function dayText(day: number): string {
 
 /* The window as an SVG: a row per check, a column per day. */
 export function complianceStrip(c: Compliance): string {
+	if (c.window.length === 0)
+		return "";
 	const LABEL = 128, PITCH = 18, CELL = 14, ROW = 22;
 	const w = LABEL + c.window.length * PITCH, h = c.checks.length * ROW + 18;
 	const out: string[] = [];
@@ -1209,6 +1211,8 @@ export function complianceStrip(c: Compliance): string {
 
 /* The same, as text, one line per check. */
 function stripText(c: Compliance): string[] {
+	if (c.window.length === 0)
+		return [];
 	const wide = Math.max(...c.checks.map((s) => s.check.name.length));
 	return ["```", `${"".padEnd(wide)}  ${dayText(c.window[0])} to ` +
 	    dayText(c.window[c.window.length - 1]),

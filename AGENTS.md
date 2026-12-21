@@ -64,7 +64,8 @@ reference: never work in it). Get the DNS exactly right.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, the themes' pages (`/archive`, `/today`, `/history`,
-  `/events`, decision 0012) and the rest, each with its text twin.
+  `/events`, decision 0012; `/compliance`, decision 0013) and the
+  rest, each with its text twin.
   `src/index.ts`: the Worker.
 - `migrations/`: D1's schema, applied by CI before each deploy. A
   revision whose `stats` row lacks a column added later (`keys` is

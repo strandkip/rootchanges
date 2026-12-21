@@ -252,4 +252,7 @@ test("Events say when a check starts or stops failing, not while it does",
 	    [r("serial", "inconsistent")]).length, 1);
 	assert.deepEqual(complianceEvents([r("root-keys", "not checked")],
 	    [r("root-keys", "consistent")]), [], "a first check is no news");
+	assert.deepEqual(complianceEvents([r("ds-digest", "inconsistent")],
+	    [r("ds-digest", "not checked")]), [],
+	    "a reference not in force is no news either");
 });
