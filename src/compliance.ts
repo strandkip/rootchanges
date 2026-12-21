@@ -83,9 +83,7 @@ export const CHECKS: Check[] = [
 	    url: "https://www.rfc-editor.org/rfc/rfc9499#section-7" },
 	    rfc(9471),
 	    { text: "SSAC, SAC048, section 4.2 (orphan glue)",
-	    url: "https://itp.cdn.icann.org/en/files/" +
-	    "security-and-stability-advisory-committee-ssac-reports/" +
-	    "sac-048-en.pdf" },
+	    url: "https://www.icann.org/en/system/files/files/sac-048-en.pdf" },
 	    { text: "IANA, Technical requirements for authoritative name " +
 	    "servers (delegations: NS, DS and glue)",
 	    url: "https://www.iana.org/help/nameserver-requirements" },

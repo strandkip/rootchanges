@@ -94,6 +94,22 @@ test("The root zone holds only its apex, delegations and glue", () => {
 	}
 });
 
+test("Glue is found whatever the case of the NS target", () => {
+	const z = baseZone(2026122100, "xn--p1ai.\t172800\tIN\tNS\t" +
+	    "NS2.Example.\nNS2.EXAMPLE.\t172800\tIN\tA\t192.0.2.2");
+	assert.deepEqual(check("delegation-only", z),
+	    { check: "delegation-only", verdict: "consistent", detail: "" });
+});
+
+test("Addresses no NS names are noted after what is inconsistent", () => {
+	const z = baseZone(2026122100, "stray.example.\t3600\tIN\tA\t" +
+	    "192.0.2.8\nwww.example.\t3600\tIN\tTXT\t\"hello\"");
+	assert.equal(check("delegation-only", z).detail, "records that are " +
+	    "neither the apex's own nor part of a delegation: www.example. TXT; " +
+	    "addresses below a zone cut that no NS record names, so not glue: " +
+	    "stray.example. A");
+});
+
 test("A DS with no NS at its TLD is no delegation", () => {
 	const r = check("delegation-only", baseZone(2026122100,
 	    "nowhere.\t3600\tIN\tDS\t1 13 2 " + "00".repeat(32)));

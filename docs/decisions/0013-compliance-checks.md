@@ -113,7 +113,8 @@ follow it.
 ### References
 
 - RFC 1034, RFC 1982, RFC 4033, RFC 4034, RFC 4035, RFC 5011, RFC 7344,
-  RFC 7477, RFC 8078, RFC 8976, RFC 9718, RFC 9904: each at
+  RFC 7477, RFC 8078, RFC 8624, RFC 8976, RFC 9471, RFC 9499, RFC 9718,
+  RFC 9904, RFC 9905: each at
   `https://www.rfc-editor.org/rfc/rfcN`, which does not change once
   published.
 - IANA, DNS Security Algorithm Numbers and Digest Algorithms:
@@ -134,6 +135,12 @@ follow it.
   its own "last update" line and version.
 - TLDs: https://data.iana.org/TLD/tlds-alpha-by-domain.txt, which
   carries its version, and RDAP at https://rdap.iana.org/.
+- Delegations and glue: IANA's technical requirements for
+  authoritative name servers,
+  https://www.iana.org/help/nameserver-requirements; RZERC003, on
+  ZONEMD, https://community.icann.org/x/wwDyF; SSAC's SAC048, section
+  4.2, for orphan glue,
+  https://www.icann.org/en/system/files/files/sac-048-en.pdf.
 
 ## Reason
 
