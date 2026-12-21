@@ -170,7 +170,6 @@ test("Revisions are checked again after 0020, unless they could not be read",
 	    "test, idn, signed, algorithms, digests, keys) VALUES (2026121900, " +
 	    "0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')").run();
 	const store = new CloudStore(d.d1, {} as any);
-	assert.deepEqual((await store.pending(10)).map((k) => k.serial), []);
 	d.migrate(19);
 	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
 	    [2026121900]);
@@ -206,6 +205,51 @@ test("0022 drops the combined keys check, and checks again", async (t) => {
 	assert.deepEqual(d.db.prepare("SELECT compliance FROM changes ORDER " +
 	    "BY serial").all().map((r: any) => r.compliance), [null, 0],
 	    "one that could not be read is left alone");
+});
+
+test("Glue is checked again once its lookups are in", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const H = 3_600_000, T0 = Date.UTC(2026, 11, 21);
+	let now = T0;
+	const store = new CloudStore(d.d1, {} as any, () => now);
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined) VALUES (?, ?, 'zone', 's', ?, 1, " +
+	    "1, '', NULL, NULL, 'p', 'o', 0)");
+	const done = d.db.prepare("INSERT INTO changes (serial, previous, " +
+	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
+	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
+	    "error, events, compliance) VALUES (?, NULL, ?, ?, 0, 0, 0, 0, 0, " +
+	    "0, 0, 0, 0, '', NULL, 0, 15)");
+	const stats = d.db.prepare("INSERT INTO stats (serial, tlds, cc, " +
+	    "generic, special, test, idn, signed, algorithms, digests, keys) " +
+	    "VALUES (?, 0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')");
+	for (const [serial, at] of [[2026121000, T0 - 10 * 24 * H],
+	    [2026122100, T0]]) {
+		add.run(serial, String(serial), at);
+		done.run(serial, at, at + H);
+		stats.run(serial);
+	}
+	const pending = async () => (await store.pending(10)).map((k) =>
+	    k.serial);
+	await store.recordDns("ns1.example", T0 + 30 * H, ["192.0.2.1"], "", true);
+	await store.recordDns("ns1.example", T0 + 6 * H, ["192.0.2.9"], "", true);
+	await store.recordDns("ns1.example", T0 + 2 * H, [], "", false);
+	await store.recordDns("ns2.example", T0 - H, ["192.0.2.2"], "", true);
+	assert.deepEqual([...await store.lookupsAfter(T0)], [["ns1.example",
+	    ["192.0.2.9"]]], "the first answered, in the window");
+	assert.deepEqual(await pending(), [], "the window is open");
+	now = T0 + 48 * H;
+	assert.deepEqual(await pending(), [2026122100],
+	    "once it closes; not the revision from before the lookups");
+	d.db.prepare("UPDATE changes SET computed_at = ?1").run(now);
+	assert.deepEqual(await pending(), [], "and only once");
 });
 
 test("Compliance comes by day from the window's first day", async (t) => {

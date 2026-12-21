@@ -33,6 +33,11 @@ held to limits far beyond any real one (64 KiB a body, 64 records, 512
 characters a field), so that a fault on their side costs a lookup and
 nothing more (Joe, 20 December 2026).
 
+Since 21 December 2026, each lookup in the DNS is also kept whole,
+with when it was made and whether both queries were answered, so that
+decision 0013's check of glue against the DNS can say what one lookup
+gave (Joe, 21 December 2026).
+
 The lookups take turns with the rest of each scheduled run's work
 (`src/work.ts`). Nothing is shown on the pages yet, and older
 revisions are not back-filled: both are for later.
