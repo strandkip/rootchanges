@@ -128,7 +128,7 @@ follow it.
 | IANA's database: every TLD delegated is in IANA's root zone database, under any status, since retired TLDs stay listed; one missing from a version generated before the revision is not checked until a newer one arrives | IANA's root zone database, as its JSON at data.iana.org/TLD/v1/tlds.json, fetched daily (Joe, 21 December 2026) |
 | Reserved names: no name the database lists as reserved (.example, .alt, .local and the rest) is delegated | the same; RFC 6761; IANA's Special-Use Domain Names registry |
 | Each TLD's name servers against IANA's RDAP | RDAP at rdap.iana.org |
-| Glue against what the DNS answers | decision 0011's records |
+| Glue and the DNS: every glue address is one the DNS gives for its name server, in the first answered lookup within two days after the revision; addresses the DNS gives with no glue are only mentioned. Each lookup's answer is kept (Joe, 21 December 2026), and a revision worked out before its window closed is checked again once it has | IANA's technical requirements for name servers (consistency between glue and authoritative data); decision 0011's lookups |
 | DS and NS changes against the TLDs' CDS, CDNSKEY and CSYNC, asked of each TLD's own name servers at most once a day and kept with when they were seen, as decision 0011 keeps addresses; a TLD that publishes none is not checked | RFC 7344, RFC 8078, RFC 7477 |
 | Independent copies of a serial agree | decision 0006's content digests |
 

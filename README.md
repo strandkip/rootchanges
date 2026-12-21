@@ -68,8 +68,10 @@ page has a text twin at the same address with `.txt` added.
   verifies, the KSK's and the ZSK's apart, and the NSEC chain is
   complete; that no TLD's DS records, nor the root zone's KSKs or
   ZSKs, use an algorithm or digest type the reference in force on the
-  day says must not be used; and that every TLD delegated is in IANA's
-  root zone database, fetched daily, and none it reserves is. A reference applies only from the date it took effect, so
+  day says must not be used; that every glue address is one the DNS
+  gave in the first lookup after the revision; and that every TLD
+  delegated is in IANA's root zone database, fetched daily, and none
+  it reserves is. A reference applies only from the date it took effect, so
   revisions from before RFC 8624 are not checked against it. Each check
   has a short name; the page and the front page draw every day from
   the first of last month to today, so that the last whole calendar

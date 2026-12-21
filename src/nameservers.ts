@@ -60,8 +60,9 @@ export interface NsStore {
 	    glue: [string, string][]): Promise<void>;
 	/* Names not looked up in the DNS since before. */
 	namesDue(before: number, limit: number): Promise<string[]>;
+	/* answered: both queries had an answer, NOERROR or NXDOMAIN. */
 	recordDns(name: string, at: number, addresses: string[],
-	    detail: string): Promise<void>;
+	    detail: string, answered: boolean): Promise<void>;
 	/* Addresses current in either provenance, not asked of source since before. */
 	addressesDue(source: string, before: number, limit: number):
 	    Promise<string[]>;
@@ -194,14 +195,18 @@ export function dnsStep(store: NsStore, net: Lookup, now: number,
 	return batched(() => store.namesDue(now - DAY, limit), async (name) => {
 		const found: string[] = [];
 		const notes: string[] = [];
+		let answered = true;
 		for (const type of [A, AAAA]) {
 			let a: Answer;
 			try {
 				a = await net.query(name, type);
 			} catch {
 				notes.push(`${type === A ? "A" : "AAAA"} failed`);
+				answered = false;
 				continue;
 			}
+			if (a.status !== 0 && a.status !== 3)
+				answered = false;
 			notes.push(`${type === A ? "A" : "AAAA"} ${a.status === 0 ?
 			    (a.ad ? "validated" : "not validated") : `rcode ${a.status}`}`);
 			for (const r of a.records) {
@@ -211,7 +216,7 @@ export function dnsStep(store: NsStore, net: Lookup, now: number,
 			}
 		}
 		await store.recordDns(name, now, [...new Set(found)],
-		    `from ${net.resolver}: ${notes.join(", ")}`);
+		    `from ${net.resolver}: ${notes.join(", ")}`, answered);
 	});
 }
 

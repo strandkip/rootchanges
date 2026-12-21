@@ -326,6 +326,34 @@ test("The NSEC chain is complete, with the types at each name", async () => {
 	    "not checked");
 });
 
+test("Glue is held to the DNS's first answer after the revision",
+    async () => {
+	/* An address no NS names is not glue, and not held to the DNS. */
+	const stray = "stray.example.\t3600\tIN\tA\t192.0.2.8";
+	const glue = async (lookups: Map<string, string[]> | null) =>
+	    (await checkRevision(2026122100, null, NOW,
+	    parseZone(baseZone(2026122100, stray) + NET), { lookups }))
+	    .find((r) => r.check === "glue-dns");
+	/* The test zone's glue: ns1.example, both kinds; a.root-servers.net. */
+	assert.deepEqual(await glue(null), { check: "glue-dns",
+	    verdict: "not checked", detail: "no lookup of its name servers " +
+	    "within two days after it" });
+	assert.deepEqual(await glue(new Map([["ns1.example", ["192.0.2.1",
+	    "2001:db8::1"]], ["a.root-servers.net", ["198.41.0.4"]]])),
+	    { check: "glue-dns", verdict: "consistent", detail: "the glue for " +
+	    "all 2 name servers looked up is in the DNS" });
+	assert.equal((await glue(new Map([["stray.example", []]])))?.verdict,
+	    "not checked");
+	assert.deepEqual(await glue(new Map([["ns1.example", ["192.0.2.1",
+	    "192.0.2.2"]]])), { check: "glue-dns", verdict: "inconsistent",
+	    detail: "glue the DNS does not give: ns1.example. 2001:db8::1; " +
+	    "addresses the DNS gives with no glue for them: ns1.example. " +
+	    "192.0.2.2; 1 name server was not looked up, so not checked" });
+	/* A name the DNS says does not exist has no addresses. */
+	assert.equal((await glue(new Map([["a.root-servers.net", []]])))
+	    ?.verdict, "inconsistent");
+});
+
 test("Delegations are held to IANA's root zone database", async () => {
 	const tld = (name: string, status = "active") => ({ name, status,
 	    type: "generic" });

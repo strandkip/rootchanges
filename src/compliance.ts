@@ -36,6 +36,7 @@ import { algorithmName, digestName } from "./registry.ts";
 import { type RR } from "./zone.ts";
 import { checkZonemd } from "./zonemd.ts";
 import { type TldDb } from "./ianadb.ts";
+import { addressText } from "./nameservers.ts";
 import { type Event } from "./events.ts";
 
 const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, NSEC = 47,
@@ -78,6 +79,13 @@ const DIGEST_REGISTRY: Reference = { text: "IANA, Digest Algorithms, its " +
 const IANA_DB: Reference = { text: "IANA, Root Zone Database, as " +
     "published in JSON at data.iana.org/TLD/v1/tlds.json",
     url: "https://www.iana.org/domains/root/db" };
+
+/*
+ * How long after a revision a lookup of its name servers still speaks
+ * for it: they are looked up once a day (decision 0011), so two days
+ * leaves room for a late run.
+ */
+export const LOOKUP_WINDOW = 2 * 86_400_000;
 
 const GLUE_TERMS: Reference = { text: "RFC 9499, section 7 (glue, zone " +
     "cut, delegation)",
@@ -150,6 +158,14 @@ export const CHECKS: Check[] = [
 	    title: "The root zone's ZSKs use algorithms that are neither " +
 	    "MUST NOT nor NOT RECOMMENDED for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
+	{ id: "glue-dns", name: "glue and the DNS", group: 4,
+	    title: "Every glue address is one the DNS gives for its name " +
+	    "server, in the first lookup within two days after the revision",
+	    references: [{ text: "IANA, Technical requirements for " +
+	    "authoritative name servers (consistency between glue and " +
+	    "authoritative data)",
+	    url: "https://www.iana.org/help/nameserver-requirements" },
+	    GLUE_TERMS] },
 	{ id: "iana-db", name: "IANA's database", group: 4,
 	    title: "Every TLD delegated is in IANA's root zone database, " +
 	    "under any status: retired TLDs stay listed there",
@@ -492,6 +508,61 @@ function levelCheck(id: string, at: number, by: Map<number, Set<string>>,
 	    verdict: "inconsistent", detail: found.join("; ") + also };
 }
 
+/*
+ * Each glue name server's addresses against the first lookup of it in
+ * the DNS after the revision (decision 0011's lookups, through a
+ * resolver). A glue address the DNS does not give is inconsistent, as
+ * IANA's requirements have it; an address the DNS gives with no glue
+ * for it is only mentioned, since glue need not list every address.
+ */
+function glueDns(rrs: RR[], lookups: Map<string, string[]> | null):
+    Result {
+	const id = "glue-dns";
+	const delegated = new Set(rrs.filter((r) => r.type === NS &&
+	    r.owner.length === 1).map(owner));
+	const targets = new Set(rrs.filter((r) => r.type === NS)
+	    .map((r) => rdataText(NS, r.rdata).toLowerCase()));
+	const glue = new Map<string, Set<string>>();
+	for (const r of rrs) {
+		const o = owner(r);
+		if ((r.type === A && r.rdata.length === 4 || r.type === AAAA &&
+		    r.rdata.length === 16) && r.owner.length > 1 &&
+		    delegated.has(nameText(r.owner.slice(-1))) && targets.has(o)) {
+			const n = o.replace(/\.$/, "");
+			const s = glue.get(n) ?? new Set<string>();
+			s.add(addressText(r.rdata));
+			glue.set(n, s);
+		}
+	}
+	if (glue.size === 0)
+		return { check: id, verdict: "not checked", detail: "no glue" };
+	const asked = [...glue].filter(([n]) => lookups?.has(n));
+	if (asked.length === 0)
+		return { check: id, verdict: "not checked", detail: "no lookup " +
+		    "of its name servers within two days after it" };
+	const wrong: string[] = [], extra: string[] = [];
+	for (const [n, addresses] of asked) {
+		const dns = new Set(lookups!.get(n));
+		for (const a of addresses)
+			if (!dns.has(a))
+				wrong.push(`${n}. ${a}`);
+		for (const a of dns)
+			if (!addresses.has(a))
+				extra.push(`${n}. ${a}`);
+	}
+	const unasked = glue.size - asked.length;
+	const notes = [...(extra.length === 0 ? [] : ["addresses the DNS " +
+	    `gives with no glue for them: ${examples(extra)}`]),
+	    ...(unasked === 0 ? [] : [`${unasked} name server` +
+	    `${unasked === 1 ? " was" : "s were"} not looked up, so not ` +
+	    "checked"])];
+	return wrong.length === 0 ? { check: id, verdict: "consistent",
+	    detail: [`the glue for all ${asked.length} name servers looked ` +
+	    "up is in the DNS", ...notes].join("; ") } : { check: id,
+	    verdict: "inconsistent", detail: ["glue the DNS does not give: " +
+	    examples(wrong), ...notes].join("; ") };
+}
+
 const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
 /*
@@ -535,8 +606,10 @@ function ianaChecks(at: number, rrs: RR[], db: TldDb | null): Result[] {
  * archive, or null.
  */
 export async function checkRevision(serial: number, previous: number | null,
-    at: number, rrs: RR[], { anchors = ROOT_ANCHORS, db = null }:
-    { anchors?: TrustAnchor[], db?: TldDb | null } = {}):
+    at: number, rrs: RR[], { anchors = ROOT_ANCHORS, db = null,
+    lookups = null }:
+    { anchors?: TrustAnchor[], db?: TldDb | null,
+    lookups?: Map<string, string[]> | null } = {}):
     Promise<Result[]> {
 	const out: Result[] = [];
 	out.push(previous === null ? { check: "serial", verdict: "not checked",
@@ -568,7 +641,7 @@ export async function checkRevision(serial: number, previous: number | null,
 		    levelCheck(id, at, keys, (l) => l.signing, algorithmName,
 		    ["MUST NOT", "NOT RECOMMENDED"], ""));
 	}
-	out.push(...ianaChecks(at, rrs, db));
+	out.push(glueDns(rrs, lookups), ...ianaChecks(at, rrs, db));
 	return out;
 }
 

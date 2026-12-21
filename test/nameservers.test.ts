@@ -113,6 +113,10 @@ test("Glue and the DNS both give addresses, and each is looked up once a day", a
 		["ns1.example 28", { status: 0, ad: true, records: [] }],
 		["a.root-servers.net 1", { status: 0, ad: false,
 		    records: [{ type: 1, data: "198.41.0.4" }] }],
+		/* SERVFAIL is no answer; NXDOMAIN would be. */
+		["a.root-servers.net 28", { status: 2, ad: false, records: [] }],
+		["b.root-servers.net 1", { status: 3, ad: false, records: [] }],
+		["b.root-servers.net 28", { status: 3, ad: false, records: [] }],
 		["1.2.0.192.origin.asn.cymru.com 16", { status: 0, ad: false,
 		    records: [{ type: 16, data: '"64496 | 192.0.2.0/24 | ZZ | arin | "' }] }],
 	]);
@@ -128,7 +132,7 @@ test("Glue and the DNS both give addresses, and each is looked up once a day", a
 	    "ns_addresses ORDER BY name, address, provenance"), [
 		{ name: "a.root-servers.net", address: "198.41.0.4",
 		    provenance: "dns", detail: "from resolver.example: A not " +
-		    "validated, AAAA failed" },
+		    "validated, AAAA rcode 2" },
 		{ name: "a.root-servers.net", address: "198.41.0.4",
 		    provenance: "root zone glue", detail: "revision 2026122000" },
 		{ name: "ns1.example", address: "192.0.2.1",
@@ -137,6 +141,16 @@ test("Glue and the DNS both give addresses, and each is looked up once a day", a
 		    detail: "from resolver.example: A validated, AAAA validated" },
 		{ name: "ns1.example", address: "2001:db8::1",
 		    provenance: "root zone glue", detail: "revision 2026122000" },
+	]);
+	/* Each lookup kept as it was answered; a failed query is no answer. */
+	assert.deepEqual(rows("SELECT name, at, answered, addresses FROM " +
+	    "dns_lookups ORDER BY name"), [
+		{ name: "a.root-servers.net", at: NOW, answered: 0,
+		    addresses: '["198.41.0.4"]' },
+		{ name: "b.root-servers.net", at: NOW, answered: 1,
+		    addresses: "[]" },
+		{ name: "ns1.example", at: NOW, answered: 1,
+		    addresses: '["192.0.2.99"]' },
 	]);
 	/*
 	 * Every address, from either, asked of both sources once: those

@@ -23,6 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { LOOKUP_WINDOW } from "../src/compliance.ts";
 import { type TldDb } from "../src/ianadb.ts";
 import { derive, type Derived, type DeriveStore, type Kept, loadZone }
     from "../src/derive.ts";
@@ -37,6 +38,8 @@ class Archive implements DeriveStore {
 	derived = new Map<number, Derived>();
 	problems: string[] = [];
 	db: TldDb | null = null;
+	/* Lookups by name: when, and what the DNS gave. */
+	lookups = new Map<string, [number, string[]][]>();
 
 	async pending(limit: number): Promise<Kept[]> {
 		return this.kept.filter((k) => k.verified &&
@@ -59,6 +62,16 @@ class Archive implements DeriveStore {
 	}
 	async ianaDb(): Promise<TldDb | null> {
 		return this.db;
+	}
+	async lookupsAfter(at: number): Promise<Map<string, string[]>> {
+		const m = new Map<string, string[]>();
+		for (const [n, l] of this.lookups) {
+			const first = l.filter(([t]) => t >= at && t < at +
+			    LOOKUP_WINDOW).sort(([a], [b]) => a - b)[0];
+			if (first !== undefined)
+				m.set(n, first[1]);
+		}
+		return m;
 	}
 	add(serial: number, kind: string, bytes: Uint8Array | null,
 	    verified = true): void {
@@ -131,16 +144,22 @@ test("A check that starts or stops failing is an event", async () => {
 	assert.deepEqual(said(2026121900), [], "the first revision has none");
 });
 
-test("IANA's database, as last fetched, reaches the checks", async () => {
+test("IANA's database and the DNS lookups reach the checks", async () => {
 	const a = new Archive();
 	a.add(2026121900, "zone", enc(baseZone(2026121900)));
 	a.db = { generated: Date.UTC(2027, 0, 1), tlds: [{ name: "example",
 	    status: "reserved", type: "special-use" }] };
+	/* And the lookups after the revision, the first of them. */
+	const at = a.kept[0].fetchedAt;
+	a.lookups.set("ns1.example", [[at + 2000, ["192.0.2.1", "2001:db8::1"]],
+	    [at + 1000, ["192.0.2.9"]], [at - 1000, ["192.0.2.1"]]]);
 	await derive(a, NOW);
 	const r = a.derived.get(2026121900)!.compliance;
 	assert.deepEqual(r.filter((x) => x.check === "iana-db" ||
 	    x.check === "reserved-names").map((x) => x.verdict),
 	    ["inconsistent", "inconsistent"]);
+	assert.match(r.find((x) => x.check === "glue-dns")!.detail,
+	    /^glue the DNS does not give: ns1\.example\. 192\.0\.2\.1, /);
 });
 
 test("A revision that cannot be read is noted, and saved only if it never will be", async () => {

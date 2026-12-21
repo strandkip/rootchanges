@@ -26,7 +26,7 @@
  * beyond the newest 100 (docs/decisions/0003).
  */
 
-import type { ComplianceRows } from "./compliance.ts";
+import { type ComplianceRows, LOOKUP_WINDOW } from "./compliance.ts";
 import type { SizeRow } from "./size.ts";
 import type { KeyRow } from "./keys.ts";
 import type { SourceHeld, SourceRow } from "./sources.ts";
@@ -317,6 +317,11 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * numbers. Only revisions that may be shown are worked out, since
 	 * what is worked out is shown.
 	 */
+	/*
+	 * Also pending again, once: a revision worked out before the
+	 * window for its glue's lookups closed, from when lookups began,
+	 * so that its glue is checked against them (decision 0013).
+	 */
 	async pending(limit: number): Promise<Kept[]> {
 		const { results } = await this.db.prepare("SELECT r.serial, " +
 		    "r.kind, r.object, r.fetched_at AS fetchedAt, r.origin, " +
@@ -326,10 +331,28 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
 		    "ON s.serial = r.serial WHERE c.serial IS NULL OR " +
 		    "((s.serial IS NULL OR s.keys IS NULL OR c.events IS NULL OR " +
-		    "c.compliance IS NULL) " +
+		    "c.compliance IS NULL OR (c.computed_at < c.fetched_at + ?2 " +
+		    "AND ?3 >= c.fetched_at + ?2 AND c.fetched_at >= (SELECT " +
+		    "min(at) FROM dns_lookups) - ?2)) " +
 		    "AND c.error IS NULL) " +
-		    "ORDER BY r.serial DESC LIMIT ?1").bind(limit).all<Kept>();
+		    "ORDER BY r.serial DESC LIMIT ?1").bind(limit, LOOKUP_WINDOW,
+		    this.now()).all<Kept>();
 		return results;
+	}
+
+	/*
+	 * The first answered lookup of each name in the window after at:
+	 * what the DNS said each name server's addresses were just after a
+	 * revision.
+	 */
+	async lookupsAfter(at: number): Promise<Map<string, string[]>> {
+		const { results } = await this.db.prepare("SELECT name, addresses " +
+		    "FROM dns_lookups WHERE answered = 1 AND at >= ?1 AND at < ?2 " +
+		    "ORDER BY at DESC").bind(at, at + LOOKUP_WINDOW)
+		    .all<{ name: string, addresses: string }>();
+		/* Newest first, so that each name's first lookup is set last. */
+		return new Map(results.map((r) => [r.name,
+		    JSON.parse(r.addresses) as string[]]));
 	}
 
 	async before(serial: number): Promise<Kept | null> {
@@ -485,10 +508,13 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	async recordDns(name: string, at: number, addresses: string[],
-	    detail: string): Promise<void> {
+	    detail: string, answered: boolean): Promise<void> {
 		await this.db.batch([
 			this.db.prepare("UPDATE ns_names SET checked_at = ?2 WHERE " +
 			    "name = ?1").bind(name, at),
+			this.db.prepare("INSERT OR REPLACE INTO dns_lookups (name, at, " +
+			    "answered, addresses) VALUES (?1, ?2, ?3, ?4)").bind(name, at,
+			    answered ? 1 : 0, JSON.stringify([...addresses].sort())),
 			...addresses.map((a) => this.upsertAddress(name, a, DNS,
 			    detail, at)),
 		]);
