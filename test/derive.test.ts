@@ -26,6 +26,7 @@ import { test } from "node:test";
 import { derive, type Derived, type DeriveStore, type Kept, loadZone }
     from "../src/derive.ts";
 import { lineText, summaryText, thousands, title } from "../src/summary.ts";
+import { type Event } from "../src/events.ts";
 import { WireError } from "../src/wire.ts";
 import { parseZone } from "../src/zone.ts";
 import { axfr, baseZone, enc, NOW } from "./helpers.ts";
@@ -124,13 +125,14 @@ const changes = {
 	    { tld: "example", text: "DS added: 12345 13 2 (ECDSAP256SHA256, " +
 	    "SHA-256), now signed." }],
 	rrsig: { added: 3, removed: 3 }, nsec: { added: 0, removed: 0 },
+	events: [] as Event[],
 };
 
 test("Summaries: a heading, a line for each change, and the counts", () => {
 	assert.equal(summaryText(changes),
 	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
 	    "DNSSEC checked), changes since 2026121900:\n\n" +
-	    "  root apex: SOA refresh 1800 to 3600.\n" +
+	    "  the root zone: SOA refresh 1800 to 3600.\n" +
 	    "  example: DS added: 12345 13 2 (ECDSAP256SHA256, SHA-256), now " +
 	    "signed.\n\n" +
 	    "1 delegation changed; 1,442 TLDs. " +
@@ -150,15 +152,20 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	assert.match(summaryText({ ...changes, checks: 7 }), /UTC, checks 7\)/,
 	    "a grade it does not know is shown, not taken for none");
 	assert.match(summaryText({ ...changes, lines: [changes.lines[0]] }),
-	    /SOA refresh 1800 to 3600\.\n\nThe apex changed; 1,442 TLDs\. /);
+	    /SOA refresh 1800 to 3600\.\n\nThe root zone's own records changed; 1,442 TLDs\. /);
+	const said = summaryText({ ...changes, events: [{ tld: "example",
+	    kind: "signed", text: ".example is now signed, with ECDSAP256SHA256.",
+	    short: ".example signed" }] });
+	assert.match(said, /changes since 2026121900:\n\n\.example is now signed, with ECDSAP256SHA256\.\n\nIn detail:\n\n  the root zone: SOA/,
+	    "what happened first, then the detail");
 	assert.equal(lineText(changes.lines[1], 2026121901),
 	    "example: DS added: 12345 13 2 (ECDSAP256SHA256, SHA-256), now " +
 	    "signed (root zone 2026121901).");
 });
 
 test("Titles", () => {
-	const h = { serial: 5, previous: 4, changed: 0, apex: false,
-	    signed: true };
+	const h = { serial: 5, previous: 4, changed: 0, own: false,
+	    signed: true, said: null as string | null };
 	assert.equal(title(h), "Root zone 5: the serial and signatures only");
 	assert.equal(title({ ...h, signed: false }),
 	    "Root zone 5: the serial only", "before the root was signed");
@@ -166,9 +173,13 @@ test("Titles", () => {
 	    "Root zone 5: the first in the archive");
 	assert.equal(title({ ...h, changed: 1 }),
 	    "Root zone 5: 1 delegation changed");
-	assert.equal(title({ ...h, changed: 1500, apex: true }),
-	    "Root zone 5: 1,500 delegations changed, the apex changed");
-	assert.equal(title({ ...h, apex: true }), "Root zone 5: the apex changed");
+	assert.equal(title({ ...h, changed: 1500, own: true }),
+	    "Root zone 5: 1,500 delegations changed, the root zone's own " +
+	    "records changed", "not classified yet");
+	assert.equal(title({ ...h, own: true, said: "a new ZSK" }),
+	    "Root zone 5: a new ZSK", "the events' headline");
+	assert.equal(title({ ...h, changed: 2, said: "" }),
+	    "Root zone 5: 2 delegations changed", "no events, TTLs say");
 	assert.deepEqual([0, 999, 1000, 1234567].map(thousands),
 	    ["0", "999", "1,000", "1,234,567"]);
 });

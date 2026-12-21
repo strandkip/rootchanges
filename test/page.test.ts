@@ -71,7 +71,7 @@ const data = {
 	changes: new Map(),
 	coverage: coverage([], 0),
 	size: [],
-	signing: [], keys: [], events: [],
+	signing: [], keys: [], events: [], said: new Map(),
 	now: 0,
 };
 const page = archivePage(data);
@@ -151,11 +151,11 @@ test("The servers are listed most recently asked first", () => {
 test("The archive says what changed in each revision", () => {
 	const row = { serial: 2026121900, previous: 2026121899, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 2, apex: 1, added: 1, removed: 1,
-	    rrsig_added: 0, rrsig_removed: 0, nsec_added: 0, nsec_removed: 0,
+	    rrsig_added: 0, rrsig_removed: 0, nsec_added: 0, nsec_removed: 0, events: null, headline: null,
 	    summary: "", error: null as string | null };
 	const p = (r: typeof row | null) => archivePage({ ...data,
 	    changes: new Map(r === null ? [] : [[r.serial, r]]) });
-	assert.match(p(row), /<td>2 delegations changed, the apex changed<\/td>/);
+	assert.match(p(row), /<td>2 delegations changed, the root zone's own records changed<\/td>/);
 	assert.match(p({ ...row, error: "x" }), /<td>could not be worked out<\/td>/);
 	assert.match(p(null), /<td>not worked out yet<\/td>/);
 });
@@ -209,7 +209,7 @@ test("Every page links to the themes, marking the one it is in", () => {
 	assert.match(nav(coveragePage(coverage([], 0))), /<a href="\/archive" aria-current="page">/);
 	assert.match(nav(sourcesPage([])), /<a href="\/archive" aria-current="page">/);
 	const rev = revisionPage({ serial: 2026121901, copies: [], records: null,
-	    changes: null, lines: [], older: 2026121900, newer: null });
+	    changes: null, lines: [], said: [], older: 2026121900, newer: null });
 	assert.match(nav(rev), /<a href="\/archive" aria-current="page">/);
 	assert.doesNotMatch(nav(rev), /2026121900/, "neighbours are not the site's menu");
 	assert.match(rev, /<\/nav>\n<p class="dim"><a href="\/2026121900">&larr; 2026121900<\/a><\/p>/);
@@ -222,7 +222,7 @@ test("Every page links to the themes, marking the one it is in", () => {
 test("Events leave out revisions with nothing to tell", () => {
 	const row = { serial: 2026122100, previous: 2026122000, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 0, apex: 0, added: 1, removed: 1,
-	    rrsig_added: 5, rrsig_removed: 5, nsec_added: 0, nsec_removed: 0,
+	    rrsig_added: 5, rrsig_removed: 5, nsec_added: 0, nsec_removed: 0, events: null, headline: null,
 	    summary: "", error: null as string | null };
 	const told = { ...row, serial: 2026122000, previous: 2026121900,
 	    changed: 2 };
@@ -237,11 +237,21 @@ test("Events leave out revisions with nothing to tell", () => {
 	const html = eventsPage(d);
 	assert.doesNotMatch(html, /2026122100/);
 	assert.match(html, /<li><a href="\/2026122000">2026122000<\/a>, 1970-01-01 00:00 UTC: 2 delegations changed<\/li>/);
-	assert.match(html, /<li><a href="\/2026121900">2026121900<\/a>, [^:]*:[^:]*: the apex changed<\/li>/);
+	assert.match(html, /<li><a href="\/2026121900">2026121900<\/a>, [^:]*:[^:]*: the root zone's own records changed<\/li>/);
 	assert.match(frontPage(d), /href="\/2026122000"/);
 	assert.doesNotMatch(frontPage(d), /2026122100/);
 	assert.match(eventsText(d), /^- https:\/\/rootchanges\.strandkip\.nl\/2026122000\.txt, 1970-01-01 00:00 UTC: 2 delegations changed$/m);
 	assert.match(eventsPage(data), /<p>None lately\.<\/p>/);
+	/* Classified, events decide, and their sentences are listed. */
+	assert.equal(notable({ ...told, events: 0, headline: "" }), false,
+	    "TTLs alone");
+	const zsk = { ...row, events: 1, headline: "a new ZSK", apex: 1 };
+	assert.equal(notable(zsk), true);
+	const said = { ...d, events: [zsk], said: new Map([[2026122100,
+	    ["A new ZSK, key tag 1 (RSASHA256), was published in the root zone."]]]) };
+	assert.match(eventsPage(said), /2026122100<\/a>, [^:]*:[^:]*: a new ZSK\n<ul>\n<li>A new ZSK, key tag 1 \(RSASHA256\), was published in the root zone\.<\/li>\n<\/ul>\n<\/li>/);
+	assert.match(eventsText(said), /: a new ZSK\n  - A new ZSK, key tag 1/);
+	assert.match(frontPage(said), /: a new ZSK<\/li>/, "headlines alone");
 });
 
 test("Today has the newest numbers; history has the charts", () => {

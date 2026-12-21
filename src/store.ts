@@ -34,6 +34,8 @@ import { type History } from "./servers.ts";
 import { type Filling, type Held } from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
+import { headlineText } from "./events.ts";
+import { type Headline } from "./summary.ts";
 import { type Revision, type Store, confidenceOf } from "./poll.ts";
 import { type CanonicalStore, canonicalKey, type Uncanonical } from
     "./canonical.ts";
@@ -159,6 +161,18 @@ export interface ChangeRow {
 	nsec_removed: number;
 	summary: string;
 	error: string | null;
+	events: number | null;		/* how many; null if not classified */
+	headline: string | null;	/* from them, as headlineText */
+}
+
+/* The source of events worked out from revisions (migration 0016). */
+const ROOT_ZONE = "root zone";
+
+/* What a revision's title needs, from its row. */
+export function headlineOf(r: ChangeRow): Headline {
+	return { serial: r.serial, previous: r.previous, changed: r.changed,
+	    own: r.apex === 1, signed: r.rrsig_added + r.rrsig_removed > 0,
+	    said: r.headline ?? null };
 }
 
 /* How many lines go into D1 in one batch. */
@@ -301,10 +315,13 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	async pending(limit: number): Promise<Kept[]> {
 		const { results } = await this.db.prepare("SELECT r.serial, " +
 		    "r.kind, r.object, r.fetched_at AS fetchedAt, r.origin, " +
-		    "r.checks FROM preferred r " +
+		    "r.checks, (SELECT min(coalesce(a.filed_at, CASE WHEN " +
+		    "a.origin = 'rootchanges' THEN a.fetched_at END)) FROM shown a " +
+		    "WHERE a.serial = r.serial) AS found FROM preferred r " +
 		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
 		    "ON s.serial = r.serial WHERE c.serial IS NULL OR " +
-		    "((s.serial IS NULL OR s.keys IS NULL) AND c.error IS NULL) " +
+		    "((s.serial IS NULL OR s.keys IS NULL OR c.events IS NULL) " +
+		    "AND c.error IS NULL) " +
 		    "ORDER BY r.serial DESC LIMIT ?1").bind(limit).all<Kept>();
 		return results;
 	}
@@ -506,6 +523,13 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 			...c.lines.map((l, i) => this.db.prepare("INSERT INTO " +
 			    "tld_changes (tld, serial, ord, text) VALUES (?1, ?2, ?3, ?4)")
 			    .bind(l.tld, c.serial, i, l.text)),
+			this.db.prepare("DELETE FROM events WHERE source = ?1 AND " +
+			    "serial = ?2").bind(ROOT_ZONE, c.serial),
+			...c.events.map((e, i) => this.db.prepare("INSERT INTO " +
+			    "events (at, found, source, serial, ord, tld, kind, text, " +
+			    "short) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)")
+			    .bind(c.fetchedAt, c.found ?? null, ROOT_ZONE, c.serial, i,
+			    e.tld, e.kind, e.text, e.short)),
 		];
 		const s = d.stats;
 		if (s !== null)
@@ -522,13 +546,15 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		await this.db.prepare("INSERT OR REPLACE INTO changes (serial, " +
 		    "previous, fetched_at, computed_at, tlds, changed, apex, added, " +
 		    "removed, rrsig_added, rrsig_removed, nsec_added, nsec_removed, " +
-		    "summary, error) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, " +
-		    "?10, ?11, ?12, ?13, ?14, ?15)").bind(c.serial, c.previous,
+		    "summary, error, events, headline) VALUES (?1, ?2, ?3, ?4, ?5, " +
+		    "?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17)")
+		    .bind(c.serial, c.previous,
 		    c.fetchedAt, at, c.tlds,
 		    c.lines.filter((l) => l.tld !== ".").length,
 		    c.lines.some((l) => l.tld === ".") ? 1 : 0, d.added, d.removed,
 		    c.rrsig.added, c.rrsig.removed, c.nsec.added, c.nsec.removed,
-		    d.summary, d.error).run();
+		    d.summary, d.error, c.events.length,
+		    headlineText(c.events)).run();
 	}
 
 	async changes(serial: number): Promise<ChangeRow | null> {
@@ -553,6 +579,22 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    " ORDER BY serial DESC LIMIT ?1").bind(limit)
 		    .all<ChangeRow>();
 		return results;
+	}
+
+	/* A revision's events, as sentences, in order. */
+	async eventTexts(serials: number[]): Promise<Map<number, string[]>> {
+		const m = new Map<number, string[]>();
+		for (let i = 0; i < serials.length; i += BATCH) {
+			const some = serials.slice(i, i + BATCH);
+			const { results } = await this.db.prepare("SELECT serial, " +
+			    "text FROM events WHERE source = 'root zone' AND " +
+			    "serial IN (" + some.map((_, j) => `?${j + 1}`).join(",") +
+			    ") ORDER BY serial, ord").bind(...some)
+			    .all<{ serial: number; text: string }>();
+			for (const r of results)
+				m.set(r.serial, [...(m.get(r.serial) ?? []), r.text]);
+		}
+		return m;
 	}
 
 	async lines(serial: number): Promise<Line[]> {

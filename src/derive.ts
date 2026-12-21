@@ -49,6 +49,8 @@ export interface Kept {
 	fetchedAt: number;
 	origin: string;		/* its source, as in sources */
 	checks: number;		/* as in revisions (decision 0006) */
+	/* When its first copy was filed here; null or absent if not known. */
+	found?: number | null;
 }
 
 export interface Derived {
@@ -120,6 +122,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,
 		tlds: d.tlds,
 		lines: prev === null ? [] : d.lines, rrsig: d.rrsig, nsec: d.nsec,
+		events: prev === null ? [] : d.events, found: k.found ?? null,
 	};
 	return {
 		changes, added: prev === null ? 0 : d.added.length,
@@ -153,7 +156,7 @@ export function deriveStep(store: DeriveStore, now: number,
 			    fetchedAt: k.fetchedAt, origin: k.origin,
 			    checks: k.checks, tlds: 0, lines: [],
 			    rrsig: { added: 0, removed: 0 },
-			    nsec: { added: 0, removed: 0 } },
+			    nsec: { added: 0, removed: 0 }, events: [] },
 			    added: 0, removed: 0, summary: "", full: null, stats: null,
 			    error };
 		}

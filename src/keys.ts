@@ -104,6 +104,11 @@ function kskName(k: ApexKey): string | undefined {
 	return k.ksk ? KSK_NAMES.get(`${k.algorithm}-${k.tag}`) : undefined;
 }
 
+/* IANA's name for a KSK of the root zone, by algorithm and tag, or null. */
+export function kskNameOf(algorithm: number, tag: number): string | null {
+	return KSK_NAMES.get(`${algorithm}-${tag}`) ?? null;
+}
+
 /* "KSK-2017", or "KSK 12345" for a KSK IANA has not named, or "ZSK 8763" */
 export function keyName(k: ApexKey): string {
 	return kskName(k) ?? `${k.ksk ? "KSK" : "ZSK"} ${k.tag}`;

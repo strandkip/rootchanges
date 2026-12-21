@@ -38,7 +38,7 @@ import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
 import { type Line } from "./diff.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
-import { type ChangeRow } from "./store.ts";
+import { type ChangeRow, headlineOf } from "./store.ts";
 import { SITE, thousands, title, when, where } from "./summary.ts";
 
 export { SITE, when };
@@ -74,6 +74,8 @@ export interface PageData {
 	keys: KeyPoint[];
 	/* Our own fetches' changes, newest first, for events. */
 	events: ChangeRow[];
+	/* Their events' sentences, where the page shows them. */
+	said: Map<number, string[]>;
 	now: number;
 }
 
@@ -85,6 +87,7 @@ export interface RevisionData {
 	records: string | null;
 	changes: ChangeRow | null;
 	lines: Line[];
+	said: string[];		/* its events' sentences */
 	older: number | null;
 	newer: number | null;
 }
@@ -163,10 +166,7 @@ export function changedText(c: ChangeRow | null | undefined): string {
 		return "not worked out yet";
 	if (c.error !== null)
 		return "could not be worked out";
-	return title({ serial: c.serial, previous: c.previous,
-	    changed: c.changed, apex: c.apex === 1,
-	    signed: c.rrsig_added + c.rrsig_removed > 0 })
-	    .replace(/^[^:]*: /, "");
+	return title(headlineOf(c)).replace(/^[^:]*: /, "");
 }
 
 function checked(r: PageRevision): string {
@@ -277,19 +277,21 @@ const EVENTS: Theme = { path: "/events", name: "Events",
     "the serial and signatures is not an event." };
 const THEMES = [ARCHIVE, TODAY, HISTORY, EVENTS];
 
-/* Where events stand until they are worked out (decision 0012, step 2). */
-const EVENTS_SO_FAR = "Events are not yet worked out on their own. " +
-    "Until they are, this lists the revisions we fetched ourselves whose " +
-    "changes go beyond the serial and signatures, newest first; " +
-    "revisions back-filled from archives are left out.";
+/* Which revisions the events come from (decision 0012). */
+const EVENTS_FROM = "What happened in each revision we fetched " +
+    "ourselves, newest first. Revisions back-filled from archives are " +
+    "history, not news, and are left out.";
 
 /* At most this many on the front page. */
 const FRONT_EVENTS = 5;
 
-/* A revision whose changes are worth telling, by its changes. */
+/*
+ * A revision whose changes are worth telling: one with events, or, not
+ * yet classified, one whose changes go beyond the serial and signatures.
+ */
 export function notable(c: ChangeRow): boolean {
-	return c.error === null && c.previous !== null &&
-	    (c.changed > 0 || c.apex === 1);
+	return c.error === null && c.previous !== null && (c.events === null ?
+	    c.changed > 0 || c.apex === 1 : c.events > 0);
 }
 
 /* The links along the top of every page; here is the theme it is in. */
@@ -406,10 +408,12 @@ function themeHead(t: Theme): string {
 <p>${esc(t.about)}</p>`;
 }
 
-/* A notable revision, in a list. */
-function eventItem(c: ChangeRow): string {
+/* A notable revision, in a list, with what happened in it if known. */
+function eventItem(c: ChangeRow, said: string[] = []): string {
 	return `<li><a href="/${c.serial}">${c.serial}</a>, ` +
-	    `${when(c.fetched_at)}: ${esc(changedText(c))}</li>`;
+	    `${when(c.fetched_at)}: ${esc(changedText(c))}` +
+	    (said.length === 0 ? "" : `\n<ul>\n${said.map((s) =>
+	    `<li>${esc(s)}</li>`).join("\n")}\n</ul>\n`) + "</li>";
 }
 
 /* The newest revision's size and DNSSEC, in two sentences. */
@@ -453,7 +457,7 @@ full size, with DNSSEC, and the numbers to hover over.</p>
 
 ${themeHead(EVENTS)}
 ${events.length === 0 ? "<p>None lately.</p>" :
-	    `<ul>\n${events.map(eventItem).join("\n")}\n</ul>`}
+	    `<ul>\n${events.map((c) => eventItem(c)).join("\n")}\n</ul>`}
 <p class="dim"><a href="/events">Events</a> has more.</p>
 
 ${footer(contact, "/llms.txt")}
@@ -681,19 +685,21 @@ export function historyText(d: PageData, contact = CONTACT): string {
 
 export function eventsPage(d: PageData, contact = CONTACT): string {
 	const events = d.events.filter(notable);
-	return themePage(EVENTS, `<p>${esc(EVENTS_SO_FAR)}</p>
+	return themePage(EVENTS, `<p>${esc(EVENTS_FROM)}</p>
 ${events.length === 0 ? "<p>None lately.</p>" :
-	    `<ul>\n${events.map(eventItem).join("\n")}\n</ul>`}
+	    `<ul>\n${events.map((c) => eventItem(c, d.said.get(c.serial)))
+	    .join("\n")}\n</ul>`}
 <p>Follow along with the <a href="/feed">Atom feed</a>, or one TLD's at
 <code>/tld/NAME/feed</code>.</p>`, contact);
 }
 
 export function eventsText(d: PageData, contact = CONTACT): string {
 	const events = d.events.filter(notable);
-	return [`# ${EVENTS.name}`, "", EVENTS.about, "", EVENTS_SO_FAR, "",
-	    ...(events.length === 0 ? ["None lately."] : events.map((c) =>
-	    `- ${SITE}/${c.serial}.txt, ${when(c.fetched_at)}: ` +
-	    changedText(c))), "",
+	return [`# ${EVENTS.name}`, "", EVENTS.about, "", EVENTS_FROM, "",
+	    ...(events.length === 0 ? ["None lately."] : events.flatMap((c) =>
+	    [`- ${SITE}/${c.serial}.txt, ${when(c.fetched_at)}: ` +
+	    changedText(c), ...(d.said.get(c.serial) ?? []).map((s) =>
+	    `  - ${s}`)])), "",
 	    `Atom feeds: ${SITE}/feed, and ${SITE}/tld/NAME/feed for one ` +
 	    "TLD's changes.", "", ...aboutText(contact)].join("\n");
 }
@@ -776,10 +782,8 @@ added or removed, as text.</p>` : "";
 <td><code>${contentText(r)}</code></td>
 <td class="num">${size(r.size)}</td>
 </tr>`).join("\n");
-	const heading = c !== null && c.error === null ? title({
-	    serial: c.serial, previous: c.previous, changed: c.changed,
-	    apex: c.apex === 1, signed: c.rrsig_added + c.rrsig_removed > 0 }) :
-	    `Root zone ${d.serial}`;
+	const heading = c !== null && c.error === null ?
+	    title(headlineOf(c)) : `Root zone ${d.serial}`;
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -798,7 +802,8 @@ ${nav(ARCHIVE)}${near === "" ? "" : `\n<p class="dim">${near}</p>`}
 	    `What changed since <a href="/${c.previous}">${c.previous}</a>` :
 	    "What changed"}</h2>
 ${prose === "" ? "" : `<p>${esc(prose)}</p>`}
-${lines}
+${d.said.length === 0 ? "" : `<ul>\n${d.said.map((s) =>
+	    `<li>${esc(s)}</li>`).join("\n")}\n</ul>\n`}${lines}
 ${full}
 
 <h2>Files</h2>

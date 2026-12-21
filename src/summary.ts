@@ -27,6 +27,7 @@
  */
 
 import { type Line } from "./diff.ts";
+import { type Event, headlineText } from "./events.ts";
 
 export const SITE = "https://rootchanges.strandkip.nl";
 
@@ -42,6 +43,9 @@ export interface Changes {
 	lines: Line[];
 	rrsig: { added: number; removed: number };
 	nsec: { added: number; removed: number };
+	events: Event[];	/* what happened, in sentences (events.ts) */
+	/* When rootchanges learnt of it, if known (migration 0016). */
+	found?: number | null;
 }
 
 export function when(ms: number): string {
@@ -54,9 +58,9 @@ export function thousands(n: number): string {
 	return String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 }
 
-/* The name a line goes under: the TLD, or the apex. */
+/* The name a line goes under: the TLD, or the root zone's own records. */
 export function where(tld: string): string {
-	return tld === "." ? "root apex" : tld;
+	return tld === "." ? "the root zone" : tld;
 }
 
 /* One line standing alone, for a feed or a chat message. */
@@ -74,30 +78,43 @@ export interface Headline {
 	serial: number;
 	previous: number | null;
 	changed: number;	/* delegations changed */
-	apex: boolean;
+	own: boolean;		/* the root zone's own records changed */
 	signed: boolean;	/* any RRSIG added or removed */
+	/* From the events; "" if none, null if not classified yet. */
+	said: string | null;
 }
 
 export function headline(c: Changes): Headline {
 	return { serial: c.serial, previous: c.previous,
-	    changed: delegationsChanged(c), apex: c.lines.some((l) =>
-	    l.tld === "."), signed: signaturesChanged(c) };
+	    changed: delegationsChanged(c), own: c.lines.some((l) =>
+	    l.tld === "."), signed: signaturesChanged(c),
+	    said: headlineText(c.events) };
 }
 
 /* A one-line title, for a feed entry or a page. */
 export function title(h: Headline): string {
 	if (h.previous === null)
 		return `Root zone ${h.serial}: the first in the archive`;
-	if (h.changed === 0 && !h.apex)
+	if (h.changed === 0 && !h.own)
 		return `Root zone ${h.serial}: ${h.signed ? "the serial and signatures" :
 		    "the serial"} only`;
+	if (h.said !== null && h.said !== "")
+		return `Root zone ${h.serial}: ${h.said}`;
+	return `Root zone ${h.serial}: ${smallText(h)}`;
+}
+
+/*
+ * What changed, when no event says: TTLs and the like, or a revision
+ * not yet classified.
+ */
+function smallText(h: Headline): string {
 	const parts: string[] = [];
 	if (h.changed > 0)
 		parts.push(`${thousands(h.changed)} delegation` +
 		    `${h.changed === 1 ? "" : "s"} changed`);
-	if (h.apex)
-		parts.push("the apex changed");
-	return `Root zone ${h.serial}: ${parts.join(", ")}`;
+	if (h.own)
+		parts.push("the root zone's own records changed");
+	return parts.join(", ");
 }
 
 /* How a revision was checked, by its checks (decision 0006). */
@@ -120,10 +137,13 @@ export function summaryText(c: Changes): string {
 	if (c.lines.length === 0)
 		return `${head}: ${signaturesChanged(c) ? "the serial and signatures" : "the serial"} ` +
 		    `only since ${c.previous}. ${link}\n`;
-	const n = delegationsChanged(c);
-	const foot = n === 0 ? "The apex changed" :
-	    `${thousands(n)} delegation${n === 1 ? "" : "s"} changed`;
-	return `${head}, changes since ${c.previous}:\n\n` +
+	const h = headline(c);
+	const said = c.events.length === 0 ? "" :
+	    c.events.map((e) => `${e.text}\n`).join("") + "\nIn detail:\n\n";
+	const foot = h.changed === 0 ? smallText(h) : smallText({ ...h,
+	    own: false });
+	return `${head}, changes since ${c.previous}:\n\n${said}` +
 	    c.lines.map((l) => `  ${where(l.tld)}: ${l.text}\n`).join("") +
-	    `\n${foot}; ${thousands(c.tlds)} TLDs. ${link}\n`;
+	    `\n${foot.charAt(0).toUpperCase() + foot.slice(1)}; ` +
+	    `${thousands(c.tlds)} TLDs. ${link}\n`;
 }
