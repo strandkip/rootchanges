@@ -1,0 +1,6 @@
+-- Glue is every address record at or below a zone cut, and an address
+-- under no delegation is orphan glue (Joe, 21 December 2026). Revisions
+-- already checked by the earlier delegation-only rule are checked
+-- again; the scheduled runs do it, newest first.
+UPDATE changes SET compliance = NULL WHERE compliance IS NOT NULL AND
+    compliance > 0;
