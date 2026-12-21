@@ -29,7 +29,7 @@ import { archivePage, archiveText, byRecent, coveragePage, coverageTextPage,
     historyPage, historyText, notable, revisionPage, sourcesPage, sourcesTextPage, textPage,
     THEME_PAGES, themeOf, todayPage, todayText } from "../src/page.ts";
 import { typeBar } from "../src/size.ts";
-import { summarise, windowDays } from "../src/compliance.ts";
+import { CHECKS, summarise, windowDays } from "../src/compliance.ts";
 import { type Revision } from "../src/poll.ts";
 import { SERVERS } from "../src/servers.ts";
 import { gzip, objectKey } from "../src/store.ts";
@@ -376,7 +376,8 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	const d = { ...data, compliance: COMPLIANCE };
 	const p = compliancePage(d, "x@example.org");
 	assert.match(p, /<h2>DS digests<\/h2>\n<p>No TLD's DS records use a digest type/);
-	assert.match(p, /<h2>Root zone keys<\/h2>/);
+	assert.match(p, /<h2>KSK algorithms<\/h2>/);
+	assert.match(p, /<h2>ZSK signatures<\/h2>/);
 	assert.match(p, /<a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3">RFC 8624, section 3\.3<\/a>/);
 	assert.match(p, /Reference: observed practice: no published list[^<]*; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9499#section-7">RFC 9499, section 7 \(glue, zone cut, delegation\)<\/a>; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9471">RFC 9471<\/a>; <a href="[^"]*sac-048-en\.pdf">SSAC, SAC048, section 4\.2 \(orphan glue\)<\/a>; <a href="https:\/\/www\.iana\.org\/help\/nameserver-requirements">/);
 	assert.match(p, /Newest, <a href="\/2026122100">2026122100<\/a>: inconsistent, SHA-1 .*\.a &amp; \.b\./);
@@ -389,8 +390,10 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	/* The strip: 27 failing days, then two not held, then today waiting. */
 	const strip = p.match(/<svg class="strip verdicts"[^]*?<\/svg>/)?.[0] ?? "";
 	assert.equal(strip.match(/class="fail"/g)?.length, 27);
-	/* Held days with no results: 28 for four checks, today for DS digests. */
-	assert.equal(strip.match(/class="wait"/g)?.length, 4 * 28 + 1);
+	/* Held days with no results: 28 for the other checks, today for DS
+	 * digests. */
+	assert.equal(strip.match(/class="wait"/g)?.length,
+	    (CHECKS.length - 1) * 28 + 1);
 	assert.match(strip, /<title>21 Dec 2026, serial: held, not checked yet \(2 revisions held\)<\/title>/);
 	assert.match(strip, /<title>20 Dec 2026, serial: consistent<\/title>/);
 	assert.match(strip, />Nov 2026<\/text>[^]*>Dec 2026<\/text>/);

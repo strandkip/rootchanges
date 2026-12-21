@@ -28,10 +28,13 @@
  * after it. Limits are applied as their references write them.
  */
 
-import { nameText } from "./name.ts";
+import { ROOT_ANCHORS, signatureReport, type SignerReport,
+    type TrustAnchor } from "./dnssec.ts";
+import { type Name, compareNames, lower, nameText } from "./name.ts";
 import { rdataText } from "./present.ts";
 import { algorithmName, digestName } from "./registry.ts";
 import { type RR } from "./zone.ts";
+import { checkZonemd } from "./zonemd.ts";
 import { type Event } from "./events.ts";
 
 const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, NSEC = 47,
@@ -71,6 +74,10 @@ const DIGEST_REGISTRY: Reference = { text: "IANA, Digest Algorithms, its " +
     "\"Use for DNSSEC Delegation\" column (RFC 9904, RFC 9905)",
     url: "https://www.iana.org/assignments/ds-rr-types/" };
 
+const GLUE_TERMS: Reference = { text: "RFC 9499, section 7 (glue, zone " +
+    "cut, delegation)",
+    url: "https://www.rfc-editor.org/rfc/rfc9499#section-7" };
+
 export const CHECKS: Check[] = [
 	{ id: "serial", name: "serial", group: 1,
 	    title: "The serial increases, in serial number arithmetic",
@@ -79,14 +86,11 @@ export const CHECKS: Check[] = [
 	    title: "The root zone is delegation-only: beside its apex's own " +
 	    "records (SOA, NS, DNSKEY, ZONEMD, NSEC and RRSIG) it holds only " +
 	    "delegations (NS, DS, NSEC and RRSIG at each TLD) and address " +
-	    "records below a zone cut, whether or not an NS record names them " +
-	    "(those it does are glue); an address under no delegation is " +
+	    "records below a zone cut; an address under no delegation is " +
 	    "orphan glue",
 	    references: [{ text: "observed practice: no published list of " +
 	    "the types allowed in the root zone was found", url: "" },
-	    { text: "RFC 9499, section 7 (glue, zone cut, delegation)",
-	    url: "https://www.rfc-editor.org/rfc/rfc9499#section-7" },
-	    rfc(9471),
+	    GLUE_TERMS, rfc(9471),
 	    { text: "SSAC, SAC048, section 4.2 (orphan glue)",
 	    url: "https://www.icann.org/en/system/files/files/sac-048-en.pdf" },
 	    { text: "IANA, Technical requirements for authoritative name " +
@@ -95,6 +99,36 @@ export const CHECKS: Check[] = [
 	    { text: "RZERC003, Adding Zone Data Protections to the Root " +
 	    "Zone (ZONEMD at the apex)",
 	    url: "https://community.icann.org/x/wwDyF" }] },
+	{ id: "glue-in-use", name: "glue in use", group: 1,
+	    title: "Every address record below a zone cut is glue: some NS " +
+	    "record names it",
+	    references: [GLUE_TERMS, rfc(9471)] },
+	{ id: "root-server-addresses", name: "root server addresses",
+	    group: 1,
+	    title: "Every name server for the root zone has at least one IPv4 " +
+	    "address and at least one IPv6 address in it",
+	    references: [{ text: "observed practice: every root server has " +
+	    "had both since serial 2016102001, 20 October 2016", url: "" }] },
+	{ id: "zonemd", name: "ZONEMD", group: 1,
+	    title: "The zone's ZONEMD digest matches the zone",
+	    references: [rfc(8976, "4"),
+	    { text: "RZERC003, Adding Zone Data Protections to the Root Zone",
+	    url: "https://community.icann.org/x/wwDyF" }] },
+	{ id: "ksk-signatures", name: "KSK signatures", group: 1,
+	    title: "Every signature over the root zone's DNSKEY RRset verifies " +
+	    "with one of its keys, and one with a key a root trust anchor names",
+	    references: [rfc(4035, "5.3"), rfc(4034, "3"),
+	    { text: "IANA, root zone trust anchors",
+	    url: "https://data.iana.org/root-anchors/" }] },
+	{ id: "zsk-signatures", name: "ZSK signatures", group: 1,
+	    title: "Every other signature in the root zone verifies with one " +
+	    "of its keys",
+	    references: [rfc(4035, "5.3"), rfc(4034, "3")] },
+	{ id: "nsec", name: "NSEC chain", group: 1,
+	    title: "The NSEC records form one complete chain through every " +
+	    "name in the zone, in canonical order, each listing exactly the " +
+	    "types at its name",
+	    references: [rfc(4034, "4"), rfc(4034, "6.1"), rfc(4035, "2.3")] },
 	{ id: "ds-algorithm", name: "DS algorithms", group: 2,
 	    title: "No TLD's DS records are for an algorithm that must not be " +
 	    "used for signing",
@@ -103,8 +137,12 @@ export const CHECKS: Check[] = [
 	    title: "No TLD's DS records use a digest type that must not be " +
 	    "used for delegation",
 	    references: [rfc(8624, "3.3"), DIGEST_REGISTRY] },
-	{ id: "root-keys", name: "root zone keys", group: 2,
-	    title: "The root zone's own keys use algorithms that are neither " +
+	{ id: "ksk-algorithm", name: "KSK algorithms", group: 2,
+	    title: "The root zone's KSKs use algorithms that are neither " +
+	    "MUST NOT nor NOT RECOMMENDED for signing",
+	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
+	{ id: "zsk-algorithm", name: "ZSK algorithms", group: 2,
+	    title: "The root zone's ZSKs use algorithms that are neither " +
 	    "MUST NOT nor NOT RECOMMENDED for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
 ];
@@ -168,19 +206,20 @@ const owner = (rr: RR) => nameText(rr.owner);
  * NS RRset, made at a zone cut, so in the root zone a TLD is delegated
  * if and only if it has NS records. Glue is the address records of
  * name servers whose names are below a cut. An address below a cut that
- * no NS record names is not glue, but is just as harmless, so it is
- * consistent and only mentioned (Joe, 21 December 2026). An address
- * under no cut is the root zone's own data: orphan glue, as SAC048
- * section 4.2 has it, "when the delegation point NS record referencing
- * it is removed".
+ * no NS record names is not glue: delegation-only allows it, and the
+ * glue-in-use check finds it (Joe, 21 December 2026). An address under
+ * no cut is the root zone's own data: orphan glue, as SAC048 section
+ * 4.2 has it, "when the delegation point NS record referencing it is
+ * removed".
  */
-function delegationOnly(rrs: RR[]): Result {
+function delegationOnly(rrs: RR[]): Result[] {
 	const delegated = new Set(rrs.filter((r) => r.type === NS &&
 	    r.owner.length === 1).map(owner));
 	const targets = new Set(rrs.filter((r) => r.type === NS)
 	    .map((r) => rdataText(NS, r.rdata).toLowerCase()));
 	const bad: string[] = [], orphans: string[] = [], uncut: string[] = [],
 	    unnamed: string[] = [];
+	let glue = 0;
 	for (const r of rrs) {
 		const o = owner(r), type = r.type;
 		if (r.owner.length === 0) {
@@ -194,6 +233,8 @@ function delegationOnly(rrs: RR[]): Result {
 				orphans.push(`${o} ${typeName(type)}`);
 			else if (!targets.has(o))
 				unnamed.push(`${o} ${typeName(type)}`);
+			else
+				glue++;
 		} else if (r.owner.length === 1 && !cut && [DS, NSEC,
 		    RRSIG].includes(type))
 			uncut.push(`${o} ${typeName(type)}`);
@@ -209,12 +250,182 @@ function delegationOnly(rrs: RR[]): Result {
 	    ...(orphans.length === 0 ? [] : ["orphan glue, addresses under " +
 	    "no delegation and so data of the root zone itself: " +
 	    examples(orphans)])];
-	const also = unnamed.length === 0 ? "" : "addresses below a zone " +
-	    `cut that no NS record names, so not glue: ${examples(unnamed)}`;
-	return found.length === 0 ? { check: "delegation-only",
-	    verdict: "consistent", detail: also } : { check: "delegation-only",
-	    verdict: "inconsistent", detail: [...found, ...(also === "" ? [] :
-	    [also])].join("; ") };
+	return [found.length === 0 ? { check: "delegation-only",
+	    verdict: "consistent", detail: "" } : { check: "delegation-only",
+	    verdict: "inconsistent", detail: found.join("; ") },
+	    unnamed.length === 0 ? { check: "glue-in-use",
+	    verdict: "consistent", detail: `all ${glue} address records ` +
+	    "below a zone cut are named by an NS record" } :
+	    { check: "glue-in-use", verdict: "inconsistent", detail:
+	    "addresses below a zone cut that no NS record names, so not " +
+	    `glue: ${examples(unnamed)}` }];
+}
+
+/*
+ * The first revision in which every root server had both kinds of
+ * address, when G gained IPv6. Root zone serials are dates, so this
+ * goes by the serial: the revision before it came out the same day.
+ */
+const DUAL_STACK = 2016102001;
+
+function rootServerAddresses(serial: number, rrs: RR[]): Result {
+	const id = "root-server-addresses";
+	if (serial < DUAL_STACK)
+		return { check: id, verdict: "not checked", detail: "before " +
+		    "serial 2016102001, when the last root server gained an " +
+		    "IPv6 address" };
+	const names = [...new Set(rrs.filter((r) => r.type === NS &&
+	    r.owner.length === 0).map((r) => rdataText(NS, r.rdata)
+	    .toLowerCase()))];
+	const has = (n: string, t: number) => rrs.some((r) => r.type === t &&
+	    owner(r) === n);
+	const lacking = names.flatMap((n) => [...(has(n, A) ? [] :
+	    [`${n} A`]), ...(has(n, AAAA) ? [] : [`${n} AAAA`])]);
+	return lacking.length === 0 ? { check: id, verdict: "consistent",
+	    detail: `all ${names.length} name servers have both` } : { check: id,
+	    verdict: "inconsistent", detail: `missing: ${examples(lacking)}` };
+}
+
+async function zonemd(rrs: RR[]): Promise<Result> {
+	const z = await checkZonemd(rrs, []);
+	if (z.ok)
+		return { check: "zonemd", verdict: "consistent", detail: z.detail };
+	/*
+	 * With no ZONEMD, or none that can be verified, such as the
+	 * placeholder with a private hash of September to December 2023,
+	 * there is nothing to hold the zone to.
+	 */
+	if (z.unsupported === true || z.detail === "no ZONEMD")
+		return { check: "zonemd", verdict: "not checked",
+		    detail: z.unsupported === true ? "no ZONEMD that can be " +
+		    "verified: none with the SIMPLE scheme and a known hash" :
+		    "the root zone had no ZONEMD" };
+	return { check: "zonemd", verdict: "inconsistent", detail: z.detail };
+}
+
+function signers(id: string, r: SignerReport, what: [string, string],
+    extra: string[]): Result {
+	const ok = r.total - r.unverifiable.length;
+	const also = r.unverifiable.length === 0 ? "" : "; signatures in " +
+	    `${[...new Set(r.unverifiable)].join(", ")} cannot be verified ` +
+	    "here, so are not checked";
+	const found = [...extra, ...(r.bad.length === 0 ? [] :
+	    [`${r.bad.length} that ${r.bad.length === 1 ? "does" : "do"} not ` +
+	    `verify: ${examples(r.bad)}`])];
+	if (found.length > 0)
+		return { check: id, verdict: "inconsistent",
+		    detail: found.join("; ") + also };
+	if (ok === 0)
+		return { check: id, verdict: "not checked", detail: r.total === 0 ?
+		    `no ${what[1]}` : `none of the ${what[1]} can be verified here` };
+	return { check: id, verdict: "consistent", detail: ok === 1 ?
+	    `the one ${what[0]} verifies${also}` :
+	    `all ${ok} ${what[1]} verify${also}` };
+}
+
+async function signatures(rrs: RR[], anchors: TrustAnchor[]):
+    Promise<Result[]> {
+	if (!rrs.some((r) => r.type === RRSIG))
+		return ["ksk-signatures", "zsk-signatures"].map((check) => ({
+		    check, verdict: "not checked", detail: "the root zone was not " +
+		    "signed" }));
+	const s = await signatureReport(rrs, [], anchors);
+	const unanchored = s.ksk.total > s.ksk.unverifiable.length &&
+	    !s.anchored ? ["none verifies with a key a root trust anchor " +
+	    "names"] : [];
+	return [signers("ksk-signatures", s.ksk, ["signature over the " +
+	    "DNSKEY RRset", "signatures over the DNSKEY RRset"], unanchored),
+	    signers("zsk-signatures", s.zsk, ["other signature",
+	    "other signatures"], [])];
+}
+
+/* An NSEC record's next name, lowercased, and the types its bitmap lists. */
+function parseNsec(w: Uint8Array): { next: Name, types: number[] } | null {
+	const next: Name = [];
+	let p = 0;
+	for (;;) {
+		if (p >= w.length)
+			return null;
+		const len = w[p];
+		if (len === 0)
+			break;
+		if (len > 63 || p + 1 + len > w.length)
+			return null;
+		next.push(w.subarray(p + 1, p + 1 + len));
+		p += 1 + len;
+	}
+	p++;
+	const types: number[] = [];
+	while (p < w.length) {
+		if (p + 2 > w.length)
+			return null;
+		const win = w[p], len = w[p + 1];
+		if (len === 0 || len > 32 || p + 2 + len > w.length)
+			return null;
+		for (let i = 0; i < len; i++)
+			for (let b = 0; b < 8; b++)
+				if (w[p + 2 + i] & (0x80 >> b))
+					types.push(win * 256 + i * 8 + b);
+		p += 2 + len;
+	}
+	return { next: lower(next.reverse()), types };
+}
+
+/*
+ * The names that NSEC covers are the apex and the TLDs with records:
+ * the names below a cut, glue, are not authoritative and have none
+ * (RFC 4035 section 2.3). Each must have one NSEC, pointing to the next
+ * in canonical order, the last back to the apex, and listing exactly
+ * the types at its name, NSEC and RRSIG included.
+ */
+function nsecChain(rrs: RR[]): Result {
+	const id = "nsec";
+	if (!rrs.some((r) => r.type === NSEC))
+		return { check: id, verdict: "not checked", detail: "the root " +
+		    "zone has no NSEC records" };
+	const byName = new Map<string, { name: Name, types: Set<number>,
+	    nsec: Uint8Array[] }>();
+	for (const r of rrs) {
+		if (r.owner.length > 1)
+			continue;
+		const k = owner(r);
+		const e = byName.get(k) ?? { name: r.owner, types: new Set(),
+		    nsec: [] };
+		e.types.add(r.type);
+		if (r.type === NSEC)
+			e.nsec.push(r.rdata);
+		byName.set(k, e);
+	}
+	const names = [...byName.values()].sort((a, b) =>
+	    compareNames(a.name, b.name));
+	const missing: string[] = [], wrong: string[] = [],
+	    bitmap: string[] = [];
+	names.forEach((e, i) => {
+		const o = nameText(e.name);
+		if (e.nsec.length !== 1) {
+			(e.nsec.length === 0 ? missing : wrong).push(o);
+			return;
+		}
+		const n = parseNsec(e.nsec[0]);
+		const want = names[(i + 1) % names.length].name;
+		if (n === null || compareNames(n.next, want) !== 0) {
+			wrong.push(o);
+			return;
+		}
+		const listed = [...new Set(n.types)].sort((a, b) => a - b);
+		const held = [...e.types].sort((a, b) => a - b);
+		if (listed.join() !== held.join())
+			bitmap.push(o);
+	});
+	const found = [...(missing.length === 0 ? [] : ["names with no " +
+	    `NSEC: ${examples(missing)}`]),
+	    ...(wrong.length === 0 ? [] : ["NSEC records that do not point " +
+	    `to the next name: ${examples(wrong)}`]),
+	    ...(bitmap.length === 0 ? [] : ["NSEC records whose types are " +
+	    `not those at their name: ${examples(bitmap)}`])];
+	return found.length === 0 ? { check: id, verdict: "consistent",
+	    detail: `${names.length} names, one chain` } : { check: id,
+	    verdict: "inconsistent", detail: found.join("; ") };
 }
 
 const TYPES: Record<number, string> = { 1: "A", 2: "NS", 5: "CNAME",
@@ -271,8 +482,8 @@ function levelCheck(id: string, at: number, by: Map<number, Set<string>>,
  * references in force; previous is the serial before it in the
  * archive, or null.
  */
-export function checkRevision(serial: number, previous: number | null,
-    at: number, rrs: RR[]): Result[] {
+export async function checkRevision(serial: number, previous: number | null,
+    at: number, rrs: RR[], anchors = ROOT_ANCHORS): Promise<Result[]> {
 	const out: Result[] = [];
 	out.push(previous === null ? { check: "serial", verdict: "not checked",
 	    detail: "the first revision in the archive" } :
@@ -280,26 +491,32 @@ export function checkRevision(serial: number, previous: number | null,
 	    verdict: "consistent", detail: `after ${previous}` } :
 	    { check: "serial", verdict: "inconsistent",
 	    detail: `not after ${previous}, the revision before it` });
-	out.push(delegationOnly(rrs));
+	out.push(...delegationOnly(rrs), rootServerAddresses(serial, rrs),
+	    await zonemd(rrs), ...await signatures(rrs, anchors),
+	    nsecChain(rrs));
 	out.push(levelCheck("ds-algorithm", at, dsBy(rrs, 2), (l) => l.signing,
 	    algorithmName, ["MUST NOT"], "TLD"));
 	out.push(levelCheck("ds-digest", at, dsBy(rrs, 3), (l) => l.delegation,
 	    digestName, ["MUST NOT"], "TLD"));
-	const keys = new Map<number, Set<string>>();
-	for (const r of rrs)
-		if (r.type === DNSKEY && r.owner.length === 0 && r.rdata.length > 3) {
-			const s = keys.get(r.rdata[3]) ?? new Set<string>();
-			s.add("the root zone");
-			keys.set(r.rdata[3], s);
-		}
-	out.push(keys.size === 0 ? { check: "root-keys",
-	    verdict: "not checked", detail: "the root zone was not signed" } :
-	    levelCheck("root-keys", at, keys, (l) => l.signing, algorithmName,
-	    ["MUST NOT", "NOT RECOMMENDED"], ""));
+	/* KSKs have the SEP flag (RFC 4034 section 2.1.1); ZSKs do not. */
+	for (const [id, sep, what] of [["ksk-algorithm", 1, "KSK"],
+	    ["zsk-algorithm", 0, "ZSK"]] as const) {
+		const keys = new Map<number, Set<string>>();
+		for (const r of rrs)
+			if (r.type === DNSKEY && r.owner.length === 0 &&
+			    r.rdata.length > 3 && (r.rdata[1] & 1) === sep) {
+				const s = keys.get(r.rdata[3]) ?? new Set<string>();
+				s.add("the root zone");
+				keys.set(r.rdata[3], s);
+			}
+		out.push(keys.size === 0 ? { check: id, verdict: "not checked",
+		    detail: `the root zone had no ${what}` } :
+		    levelCheck(id, at, keys, (l) => l.signing, algorithmName,
+		    ["MUST NOT", "NOT RECOMMENDED"], ""));
+	}
 	return out;
 }
 
-/* What a check found on one day: its worst verdict, of n revisions. */
 export type DayState = Verdict | "waiting" | "none";
 
 export interface Day {

@@ -29,6 +29,7 @@
 import { type Name, cmpBytes, compareNames, nameText, nameWire } from
     "./name.ts";
 import { typeText } from "./rdata.ts";
+import { algorithmName } from "./registry.ts";
 import { type RR } from "./zone.ts";
 import { ZONEMD } from "./zonemd.ts";
 
@@ -432,4 +433,104 @@ function hexOf(b: Uint8Array): string {
 	for (const c of b)
 		s += c.toString(16).padStart(2, "0");
 	return s;
+}
+
+/* One kind of key's signatures in a zone: decision 0013's checks. */
+export interface SignerReport {
+	total: number;		/* signatures of this kind */
+	bad: string[];		/* "OWNER TYPE" of each that does not verify */
+	unverifiable: string[];	/* algorithms this runtime cannot check */
+}
+
+export interface SignatureReport {
+	/* Signatures over the apex DNSKEY RRset, the KSK's work. */
+	ksk: SignerReport;
+	/* Every other signature, the ZSK's work. */
+	zsk: SignerReport;
+	/* Some signature over the DNSKEY RRset verifies with a key that a
+	 * trust anchor names. */
+	anchored: boolean;
+}
+
+/*
+ * Verifies every signature in the zone with the apex's keys, as
+ * checkSignatures does, but goes on past a failure and tells the two
+ * kinds of key apart, since different people manage them (Joe, 21
+ * December 2026). A signature in an algorithm the runtime cannot check
+ * is counted apart, never as bad. Validity periods are not checked.
+ */
+export async function signatureReport(rrs: RR[], origin: Name,
+    anchors: TrustAnchor[]): Promise<SignatureReport> {
+	const atApex = (rr: RR) => compareNames(rr.owner, origin) === 0;
+	const keys = rrs.filter((rr) => rr.type === DNSKEY && atApex(rr))
+	    .map((rr) => parseKey(rr.rdata))
+	    .filter((k): k is Key => k !== null && (k.flags & 0x0100) !== 0);
+	const sets = new Map<string, RR[]>();
+	const id = (owner: Name, type: number) =>
+	    `${hexOf(nameWire(owner))}/${type}`;
+	for (const rr of rrs)
+		if (rr.type !== RRSIG) {
+			const k = id(rr.owner, rr.type);
+			const l = sets.get(k);
+			if (l === undefined)
+				sets.set(k, [rr]);
+			else
+				l.push(rr);
+		}
+	const named = new Set<Key>();
+	for (const k of keys)
+		for (const a of anchors)
+			if (await anchorMatches(origin, a, k))
+				named.add(k);
+	const cache = new Map<Key, CryptoKey | null>();
+	const out: SignatureReport = { anchored: false,
+	    ksk: { total: 0, bad: [], unverifiable: [] },
+	    zsk: { total: 0, bad: [], unverifiable: [] } };
+	for (const rr of rrs) {
+		if (rr.type !== RRSIG)
+			continue;
+		const s = parseSig(rr.rdata);
+		const dnskey = s !== null && s.typeCovered === DNSKEY && atApex(rr);
+		const r = dnskey ? out.ksk : out.zsk;
+		r.total++;
+		const what = `${nameText(rr.owner)} ` +
+		    (s === null ? "RRSIG" : typeText(s.typeCovered));
+		const set = s === null ? undefined :
+		    sets.get(id(rr.owner, s.typeCovered));
+		if (s === null || set === undefined) {
+			r.bad.push(what);
+			continue;
+		}
+		let good = false, unknown = false;
+		for (const k of keys) {
+			if (k.tag !== s.keyTag || k.algorithm !== s.algorithm ||
+			    ((k.flags & 0x0080) !== 0 && !dnskey))
+				continue;
+			if (ALGOS[s.algorithm] === undefined) {
+				unknown = true;
+				break;
+			}
+			if (!cache.has(k))
+				cache.set(k, await importKey(k));
+			if (cache.get(k) === null) {
+				unknown = true;
+				continue;
+			}
+			if (await verify(k, s, signedData(s, rr.owner,
+			    s.typeCovered, set[0].klass, set.map((x) => x.rdata)),
+			    cache)) {
+				good = true;
+				if (dnskey && named.has(k))
+					out.anchored = true;
+				break;
+			}
+		}
+		if (good)
+			continue;
+		if (unknown)
+			r.unverifiable.push(algorithmName(s.algorithm));
+		else
+			r.bad.push(what);
+	}
+	return out;
 }

@@ -179,6 +179,31 @@ test("Revisions are checked again after 0020, unless they could not be read",
 	    [[2026121900, null], [2026121901, 0]]);
 });
 
+test("0022 drops the combined keys check, and checks again", async (t) => {
+	let d;
+	try {
+		d = await database(21);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const done = d.db.prepare("INSERT INTO changes (serial, previous, " +
+	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
+	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
+	    "error, events, compliance) VALUES (?, NULL, 0, 0, 0, 0, 0, 0, 0, " +
+	    "0, 0, 0, 0, '', NULL, 0, 5)");
+	done.run(2026121900);
+	const row = d.db.prepare("INSERT INTO compliance (serial, \"check\", " +
+	    "verdict, detail) VALUES (2026121900, ?, 'consistent', '')");
+	row.run("root-keys");
+	row.run("serial");
+	d.migrate(21);
+	assert.deepEqual(d.db.prepare("SELECT \"check\" AS c FROM compliance")
+	    .all().map((r: any) => r.c), ["serial"]);
+	assert.equal(d.db.prepare("SELECT compliance FROM changes").get()
+	    .compliance, null);
+});
+
 test("Compliance comes by day from the window's first day", async (t) => {
 	let d;
 	try {

@@ -52,9 +52,13 @@ new data; the others come as their sources are ingested.
 | Check | Reference |
 |---|---|
 | The serial increases, in serial number arithmetic | RFC 1034 section 4.3.5; RFC 1982 |
-| ZONEMD verifies, where present | RFC 8976 |
-| DNSSEC verifies against the trust anchor | RFC 4033, 4034, 4035 |
-| The root zone is delegation-only: beside the apex's own records (SOA, NS, DNSKEY, ZONEMD, NSEC and RRSIG), it holds only delegations (NS and DS at each TLD) and address records below a zone cut, whether or not an NS record names them (those it does are glue; Joe, 21 December 2026); an address under no delegation is orphan glue | observed practice; RFC 9499 section 7 and RFC 9471 for glue, zone cuts and delegations; SSAC SAC048 section 4.2 for orphan glue |
+| ZONEMD matches the zone, where there is one that can be verified; with none, or only the 2023 placeholder with a private hash, not checked | RFC 8976 section 4; RZERC003 |
+| KSK signatures: every signature over the DNSKEY RRset verifies with one of its keys, and one with a key a root trust anchor names | RFC 4034 section 3; RFC 4035 section 5.3; the root trust anchors |
+| ZSK signatures: every other signature verifies with one of the DNSKEY RRset's keys | RFC 4034 section 3; RFC 4035 section 5.3 |
+| The NSEC chain: one NSEC at the apex and at each TLD, each pointing to the next name in canonical order, the last back to the apex, each listing exactly the types at its name | RFC 4034 sections 4 and 6.1; RFC 4035 section 2.3 |
+| The root zone is delegation-only: beside the apex's own records (SOA, NS, DNSKEY, ZONEMD, NSEC and RRSIG), it holds only delegations (NS and DS at each TLD) and address records below a zone cut; an address under no delegation is orphan glue | observed practice; RFC 9499 section 7 and RFC 9471 for glue, zone cuts and delegations; SSAC SAC048 section 4.2 for orphan glue |
+| Glue in use: every address record below a zone cut is glue, named by some NS record | RFC 9499 section 7; RFC 9471 |
+| Every root server has at least one IPv4 and one IPv6 address, from serial 2016102001 | observed practice: all of them have since serial 2016102001, when the last gained IPv6 |
 | Revisions appear at the usual cadence, about twice a day | observed practice |
 | SOA timers and TTLs keep their usual values | observed practice |
 
@@ -63,7 +67,17 @@ new data; the others come as their sources are ingested.
 | Check | Reference |
 |---|---|
 | TLDs whose DS records use an algorithm or digest type the registry marks MUST NOT for signing, named and counted | IANA DNS Security Algorithm Numbers and Digest Algorithms registries, their columns as set by RFC 9904 |
-| The root zone's own keys use algorithms the registry recommends | the same |
+| The root zone's KSKs, and apart from them its ZSKs, use algorithms that are neither MUST NOT nor NOT RECOMMENDED for signing | the same |
+
+KSKs and ZSKs are checked apart, for their algorithms and for their
+signatures, since different people manage them: IANA the KSK, and the
+Root Zone Maintainer the ZSK (Joe, 21 December 2026). A KSK is a key
+with the SEP flag (RFC 4034 section 2.1.1); the KSK's signatures are
+those over the apex DNSKEY RRset. Signatures are checked to verify;
+whether each was within its validity period on the revision's date is
+group 3's check of RRSIG validity periods. A signature in an
+algorithm the runtime cannot verify is named and not checked, never
+counted as failing.
 
 **3. Against published policy**
 

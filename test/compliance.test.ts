@@ -25,8 +25,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { CHECKS, checkRevision, complianceEvents, serialAfter, summarise,
     type Result, type Verdict, windowDays } from "../src/compliance.ts";
+import { type TrustAnchor } from "../src/dnssec.ts";
 import { parseZone } from "../src/zone.ts";
-import { baseZone } from "./helpers.ts";
+import { baseZone, fullySigned, makeKeys, signedZone } from "./helpers.ts";
 
 const NOW = Date.UTC(2026, 11, 21);
 const KEY = ".\t172800\tIN\tDNSKEY\t257 3 8 AwEAAQ==";
@@ -34,25 +35,27 @@ const KEY = ".\t172800\tIN\tDNSKEY\t257 3 8 AwEAAQ==";
 /* The test zone's root server address is glue only if net is delegated. */
 const NET = "net.\t172800\tIN\tNS\ta.gtld-servers.net.\n";
 
-function check(id: string, text: string, at = NOW,
-    previous: number | null = 2026122000): Result {
-	const r = checkRevision(2026122100, previous, at,
-	    parseZone(text.replace(/\n?$/, "\n") + NET))
+async function check(id: string, text: string, at = NOW,
+    previous: number | null = 2026122000,
+    anchors?: TrustAnchor[]): Promise<Result> {
+	const r = (await checkRevision(2026122100, previous, at,
+	    parseZone(text.replace(/\n?$/, "\n") + NET), anchors))
 	    .find((x) => x.check === id);
 	assert.ok(r !== undefined);
 	return r;
 }
 
-test("Every check cites a reference, and every result names a check", () => {
+test("Every check cites a reference, and every result names a check",
+    async () => {
 	for (const c of CHECKS)
 		assert.ok(c.references.length > 0 && c.references.every((r) =>
 		    r.text !== ""), c.id);
-	const ids = checkRevision(1, null, NOW, parseZone(baseZone(1)))
+	const ids = (await checkRevision(1, null, NOW, parseZone(baseZone(1))))
 	    .map((r) => r.check);
 	assert.deepEqual(ids, CHECKS.map((c) => c.id));
 });
 
-test("Serials follow RFC 1982's arithmetic, wrapping included", () => {
+test("Serials follow RFC 1982's arithmetic, wrapping included", async () => {
 	assert.equal(serialAfter(2026122000, 2026122100), true);
 	assert.equal(serialAfter(2026122100, 2026122100), false);
 	assert.equal(serialAfter(2026122100, 2026122000), false);
@@ -61,26 +64,31 @@ test("Serials follow RFC 1982's arithmetic, wrapping included", () => {
 	/* Exactly half way round is undefined, so not after. */
 	assert.equal(serialAfter(0, 0x80000000), false);
 	const z = baseZone(2026122100);
-	assert.equal(check("serial", z).verdict, "consistent");
-	assert.equal(check("serial", z, NOW, 2026122200).verdict,
+	assert.equal((await check("serial", z)).verdict, "consistent");
+	assert.equal((await check("serial", z, NOW, 2026122200)).verdict,
 	    "inconsistent");
-	assert.equal(check("serial", z, NOW, null).verdict, "not checked");
+	assert.equal((await check("serial", z, NOW, null)).verdict, "not checked");
 });
 
-test("The root zone holds only its apex, delegations and glue", () => {
-	assert.equal(check("delegation-only", baseZone(2026122100) + KEY)
+test("The root zone holds only its apex, delegations and glue", async () => {
+	assert.equal((await check("delegation-only", baseZone(2026122100) + KEY))
 	    .verdict, "consistent");
 	/* Glue: ns1.example. is named by example.'s and xn--p1ai.'s NS. */
-	assert.equal(check("delegation-only", baseZone(2026122100)).detail, "");
+	assert.equal((await check("delegation-only", baseZone(2026122100)))
+	    .detail, "");
 	/* Addresses below a cut that no NS names: not glue, but harmless. */
 	for (const extra of [
 		"stray.example.\t3600\tIN\tA\t192.0.2.8",
 		"a.b.xn--p1ai.\t3600\tIN\tAAAA\t2001:db8::8",
 		"example.\t3600\tIN\tA\t192.0.2.9",	/* at the cut */
 	]) {
-		const r = check("delegation-only", baseZone(2026122100, extra));
-		assert.equal(r.verdict, "consistent", extra);
-		assert.match(r.detail, /^addresses below a zone cut that no NS record names, so not glue: /);
+		const z = baseZone(2026122100, extra);
+		assert.deepEqual(await check("delegation-only", z),
+		    { check: "delegation-only", verdict: "consistent",
+		    detail: "" }, extra);
+		const r = await check("glue-in-use", z);
+		assert.equal(r.verdict, "inconsistent", extra);
+		assert.match(r.detail, /^addresses below a zone cut that no NS /);
 	}
 	for (const extra of [
 		"www.example.\t3600\tIN\tTXT\t\"hello\"",	/* below a TLD */
@@ -88,41 +96,67 @@ test("The root zone holds only its apex, delegations and glue", () => {
 		".\t3600\tIN\tTXT\t\"hello\"",		/* at the apex */
 		".\t3600\tIN\tA\t192.0.2.1",		/* an address at the apex */
 	]) {
-		const r = check("delegation-only", baseZone(2026122100, extra));
+		const r = await check("delegation-only",
+		    baseZone(2026122100, extra));
 		assert.equal(r.verdict, "inconsistent", extra);
-		assert.match(r.detail, /^records that are neither the apex's own nor part of a delegation: /);
+		assert.match(r.detail, /^records that are neither the apex's own /);
 	}
 });
 
-test("Glue is found whatever the case of the NS target", () => {
+test("Glue is found whatever the case of the NS target", async () => {
 	const z = baseZone(2026122100, "xn--p1ai.\t172800\tIN\tNS\t" +
 	    "NS2.Example.\nNS2.EXAMPLE.\t172800\tIN\tA\t192.0.2.2");
-	assert.deepEqual(check("delegation-only", z),
+	assert.deepEqual((await check("delegation-only", z)),
 	    { check: "delegation-only", verdict: "consistent", detail: "" });
 });
 
-test("Addresses no NS names are noted after what is inconsistent", () => {
+test("Every address below a cut is glue, named by some NS", async () => {
+	const g = await check("glue-in-use", baseZone(2026122100));
+	assert.equal(g.verdict, "consistent");
+	assert.equal(g.detail, "all 3 address records below a zone cut are " +
+	    "named by an NS record");
 	const z = baseZone(2026122100, "stray.example.\t3600\tIN\tA\t" +
 	    "192.0.2.8\nwww.example.\t3600\tIN\tTXT\t\"hello\"");
-	assert.equal(check("delegation-only", z).detail, "records that are " +
-	    "neither the apex's own nor part of a delegation: www.example. TXT; " +
-	    "addresses below a zone cut that no NS record names, so not glue: " +
-	    "stray.example. A");
+	assert.equal((await check("glue-in-use", z)).detail, "addresses below " +
+	    "a zone cut that no NS record names, so not glue: stray.example. A");
+	assert.equal((await check("delegation-only", z)).detail, "records " +
+	    "that are neither the apex's own nor part of a delegation: " +
+	    "www.example. TXT");
 });
 
-test("A DS with no NS at its TLD is no delegation", () => {
-	const r = check("delegation-only", baseZone(2026122100,
-	    "nowhere.\t3600\tIN\tDS\t1 13 2 " + "00".repeat(32)));
+test("Every root server has an IPv4 and an IPv6 address", async () => {
+	const r = await check("root-server-addresses", baseZone(2026122100));
+	assert.equal(r.verdict, "inconsistent");
+	assert.equal(r.detail, "missing: a.root-servers.net. AAAA, " +
+	    "b.root-servers.net. A, b.root-servers.net. AAAA");
+	const both = baseZone(2026122100, ["a.root-servers.net.\t518400\tIN" +
+	    "\tAAAA\t2001:503:ba3e::2:30", "b.root-servers.net.\t518400\tIN" +
+	    "\tA\t170.247.170.2", "b.root-servers.net.\t518400\tIN\tAAAA\t" +
+	    "2801:1b8:10::b"].join("\n"));
+	assert.deepEqual(await check("root-server-addresses", both),
+	    { check: "root-server-addresses", verdict: "consistent",
+	    detail: "all 2 name servers have both" });
+	/* From serial 2016102001, when the last one gained IPv6. */
+	const at = async (serial: number) => (await checkRevision(serial,
+	    null, NOW, parseZone(baseZone(serial)))).find((r) =>
+	    r.check === "root-server-addresses")?.verdict;
+	assert.equal(await at(2016102000), "not checked");
+	assert.equal(await at(2016102001), "inconsistent");
+});
+
+test("A DS with no NS at its TLD is no delegation", async () => {
+	const r = (await check("delegation-only", baseZone(2026122100,
+	    "nowhere.\t3600\tIN\tDS\t1 13 2 " + "00".repeat(32))));
 	assert.equal(r.verdict, "inconsistent");
 	assert.equal(r.detail, "DS, NSEC or RRSIG records at a TLD with no " +
 	    "delegation: nowhere. DS");
 });
 
-test("An address under no delegation is orphan glue", () => {
+test("An address under no delegation is orphan glue", async () => {
 	/* Still named by an NS record, but its TLD has lost its delegation. */
 	const z = baseZone(2026122100, ["xn--p1ai.\t172800\tIN\tNS\tns.gone.",
 	    "ns.gone.\t172800\tIN\tA\t192.0.2.5"].join("\n"));
-	const r = check("delegation-only", z);
+	const r = (await check("delegation-only", z));
 	assert.equal(r.verdict, "inconsistent");
 	assert.equal(r.detail, "orphan glue, addresses under no delegation " +
 	    "and so data of the root zone itself: ns.gone. A");
@@ -131,22 +165,23 @@ test("An address under no delegation is orphan glue", () => {
 const DS = (tld: string, alg: number, digest: number) =>
     `${tld}.\t86400\tIN\tDS\t1 ${alg} ${digest} ` + "00".repeat(32);
 
-test("DS algorithms are held to the reference in force on the day", () => {
+test("DS algorithms are held to the reference in force on the day",
+    async () => {
 	/* RSASHA1-NSEC3-SHA1: MUST NOT since RFC 9904, unmentioned before. */
 	const z = baseZone(2026122100, DS("example", 7, 2));
-	const r = check("ds-algorithm", z);
+	const r = (await check("ds-algorithm", z));
 	assert.equal(r.verdict, "inconsistent");
 	assert.match(r.detail, /MUST NOT, RFC 9904 and RFC 9905.*1 TLD, \.example$/);
-	assert.equal(check("ds-algorithm", z, Date.UTC(2025, 0, 1)).verdict,
+	assert.equal((await check("ds-algorithm", z, Date.UTC(2025, 0, 1))).verdict,
 	    "consistent");
-	assert.match(check("ds-algorithm", z, Date.UTC(2025, 0, 1)).detail,
+	assert.match((await check("ds-algorithm", z, Date.UTC(2025, 0, 1))).detail,
 	    /RFC 8624/);
 	/* The limits are inclusive: RFC 9904 is in force on its day. */
-	assert.equal(check("ds-algorithm", z, Date.UTC(2025, 11, 1)).verdict,
+	assert.equal((await check("ds-algorithm", z, Date.UTC(2025, 11, 1))).verdict,
 	    "inconsistent");
-	assert.equal(check("ds-algorithm", z, Date.UTC(2019, 0, 1)).verdict,
+	assert.equal((await check("ds-algorithm", z, Date.UTC(2019, 0, 1))).verdict,
 	    "not checked");
-	assert.equal(check("ds-algorithm", baseZone(2026122100)).verdict,
+	assert.equal((await check("ds-algorithm", baseZone(2026122100))).verdict,
 	    "consistent");
 	/*
 	 * A DS record's algorithm is its DNSKEY's, so it goes by the
@@ -155,50 +190,131 @@ test("DS algorithms are held to the reference in force on the day", () => {
 	 * column would be SHA-1, and 5 is no digest type at all.
 	 */
 	const rsasha1 = baseZone(2026122100, DS("example", 5, 2));
-	assert.match(check("ds-algorithm", rsasha1).detail, /^RSASHA1 \(MUST NOT/);
+	assert.match((await check("ds-algorithm", rsasha1)).detail,
+	    /^RSASHA1 \(MUST NOT/);
 	const ed448 = baseZone(2026122100, DS("example", 16, 2));
-	assert.equal(check("ds-algorithm", ed448).verdict, "consistent");
+	assert.equal((await check("ds-algorithm", ed448)).verdict, "consistent");
 });
 
-test("Codes the reference gives no level are named, not passed over", () => {
+test("Codes the reference gives no level are named, not passed over",
+    async () => {
 	const z = baseZone(2026122100, [DS("example", 200, 2),
 	    DS("xn--p1ai", 13, 9)].join("\n"));
-	const a = check("ds-algorithm", z);
+	const a = (await check("ds-algorithm", z));
 	assert.equal(a.verdict, "consistent");
 	assert.match(a.detail, /gives no level for .*200.*, so it is not checked$/);
-	assert.match(check("ds-digest", z).detail, /no level for .*9/);
-	const k = check("root-keys", baseZone(2026122100) +
+	assert.match((await check("ds-digest", z)).detail, /no level for .*9/);
+	const k = await check("ksk-algorithm", baseZone(2026122100) +
 	    ".\t172800\tIN\tDNSKEY\t257 3 200 AwEAAQ==");
 	assert.match(k.detail, /no level for .*200/);
 });
 
-test("DS digests are held to the reference in force on the day", () => {
+test("DS digests are held to the reference in force on the day", async () => {
 	const z = baseZone(2026122100, [DS("example", 13, 1),
 	    DS("xn--p1ai", 13, 1)].join("\n"));
-	const r = check("ds-digest", z);
+	const r = (await check("ds-digest", z));
 	assert.equal(r.verdict, "inconsistent");
 	assert.match(r.detail, /^SHA-1 .*: 2 TLDs, \.example, \.xn--p1ai$/);
-	assert.equal(check("ds-digest", z, Date.UTC(2020, 0, 1)).verdict,
+	assert.equal((await check("ds-digest", z, Date.UTC(2020, 0, 1))).verdict,
 	    "inconsistent");
-	assert.equal(check("ds-digest", z, Date.UTC(2019, 5, 10)).verdict,
+	assert.equal((await check("ds-digest", z, Date.UTC(2019, 5, 10))).verdict,
 	    "not checked");
 });
 
-test("The root zone's keys may be neither MUST NOT nor NOT RECOMMENDED",
-    () => {
-	assert.equal(check("root-keys", baseZone(2026122100) + KEY).verdict,
-	    "consistent");
+test("The root zone's KSKs and ZSKs are checked apart", async () => {
+	assert.equal((await check("ksk-algorithm", baseZone(2026122100) +
+	    KEY)).verdict, "consistent");
 	const sha1 = baseZone(2026122100) + KEY.replace(" 8 ", " 5 ");
-	assert.equal(check("root-keys", sha1).verdict, "inconsistent");
-	assert.equal(check("root-keys", sha1, Date.UTC(2020, 0, 1)).verdict,
+	assert.equal((await check("ksk-algorithm", sha1)).verdict,
 	    "inconsistent");
-	assert.equal(check("root-keys", sha1, Date.UTC(2010, 6, 15)).verdict,
-	    "not checked");
-	assert.equal(check("root-keys", baseZone(2026122100)).verdict,
+	assert.equal((await check("ksk-algorithm", sha1,
+	    Date.UTC(2020, 0, 1))).verdict, "inconsistent");
+	assert.equal((await check("ksk-algorithm", sha1,
+	    Date.UTC(2010, 6, 15))).verdict, "not checked");
+	assert.equal((await check("ksk-algorithm", baseZone(2026122100)))
+	    .verdict, "not checked");
+	/* A KSK has the SEP flag; a ZSK has not, and is judged alone. */
+	assert.equal((await check("zsk-algorithm", sha1)).detail,
+	    "the root zone had no ZSK");
+	const zsk = baseZone(2026122100) + KEY.replace("257 3 8", "256 3 5");
+	assert.equal((await check("zsk-algorithm", zsk)).verdict,
+	    "inconsistent");
+	assert.equal((await check("ksk-algorithm", zsk)).verdict,
 	    "not checked");
 });
 
-test("Summaries keep CHECKS' order, by day, worst verdict first", () => {
+test("ZONEMD is checked where there is one to check", async () => {
+	const keys = await makeKeys();
+	const zonemd = async (text: string) => (await checkRevision(2026122100,
+	    null, NOW, parseZone(text))).find((r) => r.check === "zonemd");
+	const z = await signedZone(2026122100, keys);
+	assert.equal((await zonemd(z))?.verdict, "consistent");
+	const changed = z.replace("192.0.2.1", "192.0.2.99");
+	assert.deepEqual(await zonemd(changed), { check: "zonemd",
+	    verdict: "inconsistent", detail: "ZONEMD digest does not match" });
+	assert.equal((await zonemd(baseZone(2026122100)))?.detail,
+	    "the root zone had no ZONEMD");
+	const hidden = z.replace(/(ZONEMD\t\d+ 1) 1 /, "$1 240 ");
+	assert.equal((await zonemd(hidden))?.verdict, "not checked");
+});
+
+test("Every signature verifies, the KSK's and the ZSK's apart", async () => {
+	const keys = await makeKeys();
+	for (const z of [await signedZone(2026122100, keys),
+	    await fullySigned(2026122100, keys)]) {
+		const k = await check("ksk-signatures", z, NOW, 2026122000,
+		    keys.anchors);
+		assert.deepEqual(k, { check: "ksk-signatures",
+		    verdict: "consistent", detail: "the one signature over the " +
+		    "DNSKEY RRset verifies" });
+		assert.equal((await check("zsk-signatures", z, NOW, 2026122000,
+		    keys.anchors)).verdict, "consistent");
+	}
+	const z = await fullySigned(2026122100, keys);
+	/* A DS changed after signing: the ZSK's work, not the KSK's. */
+	const bad = z.replace("12345 13 2", "12346 13 2");
+	const zr = await check("zsk-signatures", bad, NOW, 2026122000,
+	    keys.anchors);
+	assert.equal(zr.verdict, "inconsistent");
+	assert.equal(zr.detail, "1 that does not verify: example. DS");
+	assert.equal((await check("ksk-signatures", bad, NOW, 2026122000,
+	    keys.anchors)).verdict, "consistent");
+	/* Keys no trust anchor names. */
+	assert.equal((await check("ksk-signatures", z)).detail, "none " +
+	    "verifies with a key a root trust anchor names");
+	assert.equal((await check("zsk-signatures", baseZone(2026122100)))
+	    .detail, "the root zone was not signed");
+});
+
+/* NSEC lines for the test zone's names, NET's included. */
+const NSECS = [
+	".\t86400\tIN\tNSEC\texample. NS SOA NSEC",
+	"example.\t86400\tIN\tNSEC\tnet. NS DS NSEC",
+	"net.\t86400\tIN\tNSEC\txn--p1ai. NS NSEC",
+	"xn--p1ai.\t86400\tIN\tNSEC\t. NS NSEC",
+];
+
+test("The NSEC chain is complete, with the types at each name", async () => {
+	const z = baseZone(2026122100, NSECS.join("\n"));
+	assert.deepEqual(await check("nsec", z), { check: "nsec",
+	    verdict: "consistent", detail: "4 names, one chain" });
+	/* The next name is compared without regard to case. */
+	assert.equal((await check("nsec", z.replace("\tnet. NS DS",
+	    "\tNET. NS DS"))).verdict, "consistent");
+	assert.equal((await check("nsec", baseZone(2026122100,
+	    NSECS.filter((_, i) => i !== 2).join("\n")))).detail,
+	    "names with no NSEC: net.");
+	assert.equal((await check("nsec", z.replace("NS DS NSEC", "NS NSEC"))
+	    ).detail, "NSEC records whose types are not those at their name: " +
+	    "example.");
+	assert.equal((await check("nsec", z.replace("\t. NS NSEC",
+	    "\texample. NS NSEC"))).detail, "NSEC records that do not point " +
+	    "to the next name: xn--p1ai.");
+	assert.equal((await check("nsec", baseZone(2026122100))).verdict,
+	    "not checked");
+});
+
+test("Summaries keep CHECKS' order, by day, worst verdict first", async () => {
 	/* Last month whole, and this one so far. */
 	const dec = windowDays(Date.UTC(2026, 11, 21, 23, 59));
 	assert.deepEqual([dec[0], dec[dec.length - 1], dec.length],
@@ -243,7 +359,7 @@ test("Summaries keep CHECKS' order, by day, worst verdict first", () => {
 });
 
 test("Events say when a check starts or stops failing, not while it does",
-    () => {
+    async () => {
 	const r = (check: string, verdict: Verdict, detail = "x"):
 	    Result => ({ check, verdict, detail });
 	assert.deepEqual(complianceEvents([r("ds-digest", "consistent")],
@@ -257,8 +373,8 @@ test("Events say when a check starts or stops failing, not while it does",
 	    ["the DS digests check passing again"]);
 	assert.deepEqual(complianceEvents([r("serial", "not checked")],
 	    [r("serial", "inconsistent")]).length, 1);
-	assert.deepEqual(complianceEvents([r("root-keys", "not checked")],
-	    [r("root-keys", "consistent")]), [], "a first check is no news");
+	assert.deepEqual(complianceEvents([r("ksk-algorithm", "not checked")],
+	    [r("ksk-algorithm", "consistent")]), [], "a first check is no news");
 	assert.deepEqual(complianceEvents([r("ds-digest", "inconsistent")],
 	    [r("ds-digest", "not checked")]), [],
 	    "a reference not in force is no news either");

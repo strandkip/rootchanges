@@ -120,7 +120,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	const newer = await records(store, k);
 	const older = prev === null ? null : await records(store, prev);
 	const d: Diff = diffZones(older ?? [], newer);
-	const compliance = checkRevision(k.serial, prev?.serial ?? null,
+	const compliance = await checkRevision(k.serial, prev?.serial ?? null,
 	    k.fetchedAt, newer);
 	/*
 	 * The revision before's results, to see what changed, each judged
@@ -130,7 +130,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	 * inconsistent makes its own event.
 	 */
 	const earlier = prev === null || older === null ? [] :
-	    checkRevision(prev.serial, null, prev.fetchedAt, older);
+	    await checkRevision(prev.serial, null, prev.fetchedAt, older);
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
 		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,
