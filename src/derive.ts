@@ -123,8 +123,11 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	const compliance = checkRevision(k.serial, prev?.serial ?? null,
 	    k.fetchedAt, newer);
 	/*
-	 * The revision before's results, to see what changed. Its serial is
-	 * not checked here, so an inconsistent serial is always an event.
+	 * The revision before's results, to see what changed, each judged
+	 * by the references in force on its own date (decision 0013): a
+	 * pair either side of a reference's start can make an event. Its
+	 * serial is not checked here, so every revision whose serial is
+	 * inconsistent makes its own event.
 	 */
 	const earlier = prev === null || older === null ? [] :
 	    checkRevision(prev.serial, null, prev.fetchedAt, older);
