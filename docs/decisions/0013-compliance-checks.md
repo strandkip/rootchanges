@@ -125,7 +125,8 @@ follow it.
 
 | Check | Reference |
 |---|---|
-| The TLDs delegated against IANA's list | tlds-alpha-by-domain.txt; RDAP at rdap.iana.org |
+| IANA's database: every TLD delegated is in IANA's root zone database, under any status, since retired TLDs stay listed; one missing from a version generated before the revision is not checked until a newer one arrives | IANA's root zone database, as its JSON at data.iana.org/TLD/v1/tlds.json, fetched daily (Joe, 21 December 2026) |
+| Reserved names: no name the database lists as reserved (.example, .alt, .local and the rest) is delegated | the same; RFC 6761; IANA's Special-Use Domain Names registry |
 | Each TLD's name servers against IANA's RDAP | RDAP at rdap.iana.org |
 | Glue against what the DNS answers | decision 0011's records |
 | DS and NS changes against the TLDs' CDS, CDNSKEY and CSYNC, asked of each TLD's own name servers at most once a day and kept with when they were seen, as decision 0011 keeps addresses; a TLD that publishes none is not checked | RFC 7344, RFC 8078, RFC 7477 |

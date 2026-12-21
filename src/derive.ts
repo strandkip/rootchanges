@@ -36,6 +36,7 @@ import { parseZone, type RR } from "./zone.ts";
 import { type Stats, zoneStats } from "./stats.ts";
 import { checkRevision, complianceEvents, type Result } from
     "./compliance.ts";
+import { type TldDb } from "./ianadb.ts";
 import { batched, share, type Step } from "./work.ts";
 
 /*
@@ -77,6 +78,8 @@ export interface DeriveStore {
 	/* An archived revision's bytes, as received. */
 	read(object: string): Promise<Uint8Array | null>;
 	saveDerived(d: Derived, at: number): Promise<void>;
+	/* IANA's root zone database, as last fetched, or null. */
+	ianaDb(): Promise<TldDb | null>;
 	problem(at: number, text: string): Promise<void>;
 }
 
@@ -120,8 +123,9 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	const newer = await records(store, k);
 	const older = prev === null ? null : await records(store, prev);
 	const d: Diff = diffZones(older ?? [], newer);
+	const db = await store.ianaDb();
 	const compliance = await checkRevision(k.serial, prev?.serial ?? null,
-	    k.fetchedAt, newer);
+	    k.fetchedAt, newer, { db });
 	/*
 	 * The revision before's results, to see what changed, each judged
 	 * by the references in force on its own date (decision 0013): a
@@ -130,7 +134,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	 * inconsistent makes its own event.
 	 */
 	const earlier = prev === null || older === null ? [] :
-	    await checkRevision(prev.serial, null, prev.fetchedAt, older);
+	    await checkRevision(prev.serial, null, prev.fetchedAt, older, { db });
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
 		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,

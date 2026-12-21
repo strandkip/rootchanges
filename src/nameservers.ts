@@ -256,9 +256,9 @@ export const DATA_MAX = 512;
 /* A lookup that failed: an HTTP error, a body too big, or not JSON. */
 export class LookupError extends Error {}
 
-/* A response's JSON, refusing a body longer than max bytes. */
-export async function jsonMax(r: Response, max = BODY_MAX):
-    Promise<unknown> {
+/* A response's body, refusing one longer than max bytes. */
+export async function bytesMax(r: Response, max = BODY_MAX):
+    Promise<Uint8Array> {
 	if (!r.ok)
 		throw new LookupError(`HTTP ${r.status}`);
 	const parts: Uint8Array[] = [];
@@ -283,6 +283,13 @@ export async function jsonMax(r: Response, max = BODY_MAX):
 		all.set(p, at);
 		at += p.length;
 	}
+	return all;
+}
+
+/* A response's JSON, refusing a body longer than max bytes. */
+export async function jsonMax(r: Response, max = BODY_MAX):
+    Promise<unknown> {
+	const all = await bytesMax(r, max);
 	try {
 		return JSON.parse(new TextDecoder().decode(all));
 	} catch {

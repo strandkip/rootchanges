@@ -35,6 +35,7 @@ import { rdataText } from "./present.ts";
 import { algorithmName, digestName } from "./registry.ts";
 import { type RR } from "./zone.ts";
 import { checkZonemd } from "./zonemd.ts";
+import { type TldDb } from "./ianadb.ts";
 import { type Event } from "./events.ts";
 
 const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, NSEC = 47,
@@ -73,6 +74,10 @@ const ALG_REGISTRY: Reference = { text: "IANA, DNS Security Algorithm " +
 const DIGEST_REGISTRY: Reference = { text: "IANA, Digest Algorithms, its " +
     "\"Use for DNSSEC Delegation\" column (RFC 9904, RFC 9905)",
     url: "https://www.iana.org/assignments/ds-rr-types/" };
+
+const IANA_DB: Reference = { text: "IANA, Root Zone Database, as " +
+    "published in JSON at data.iana.org/TLD/v1/tlds.json",
+    url: "https://www.iana.org/domains/root/db" };
 
 const GLUE_TERMS: Reference = { text: "RFC 9499, section 7 (glue, zone " +
     "cut, delegation)",
@@ -145,6 +150,16 @@ export const CHECKS: Check[] = [
 	    title: "The root zone's ZSKs use algorithms that are neither " +
 	    "MUST NOT nor NOT RECOMMENDED for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
+	{ id: "iana-db", name: "IANA's database", group: 4,
+	    title: "Every TLD delegated is in IANA's root zone database, " +
+	    "under any status: retired TLDs stay listed there",
+	    references: [IANA_DB] },
+	{ id: "reserved-names", name: "reserved names", group: 4,
+	    title: "No name that IANA's root zone database lists as reserved " +
+	    "is delegated",
+	    references: [IANA_DB, rfc(6761),
+	    { text: "IANA, Special-Use Domain Names",
+	    url: "https://www.iana.org/assignments/special-use-domain-names/" }] },
 ];
 
 /*
@@ -477,13 +492,52 @@ function levelCheck(id: string, at: number, by: Map<number, Set<string>>,
 	    verdict: "inconsistent", detail: found.join("; ") + also };
 }
 
+const day = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+
+/*
+ * The delegated TLDs against IANA's root zone database, as last
+ * fetched. It keeps retired TLDs, so its newest version serves for the
+ * past as well. A TLD it lacks is inconsistent only if the database
+ * was generated after the revision: one delegated since may simply not
+ * be in it yet, and is not checked until a newer version arrives, when
+ * the revisions since the last are checked again.
+ */
+function ianaChecks(at: number, rrs: RR[], db: TldDb | null): Result[] {
+	if (db === null)
+		return ["iana-db", "reserved-names"].map((check) => ({ check,
+		    verdict: "not checked", detail: "IANA's root zone database " +
+		    "has not been fetched yet" }));
+	const status = new Map(db.tlds.map((t) => [t.name, t.status]));
+	const tlds = [...new Set(rrs.filter((r) => r.type === NS &&
+	    r.owner.length === 1).map((r) => owner(r).replace(/\.$/, "")))];
+	const missing = tlds.filter((t) => !status.has(t)).map((t) => `.${t}`);
+	const reserved = tlds.filter((t) => status.get(t) === "reserved")
+	    .map((t) => `.${t}`);
+	const nReserved = db.tlds.filter((t) => t.status === "reserved").length;
+	const as = `IANA's root zone database as generated on ${day(db.generated)}`;
+	return [missing.length === 0 ? { check: "iana-db",
+	    verdict: "consistent", detail: `all ${tlds.length} delegated TLDs ` +
+	    `are in ${as}` } : db.generated < at ? { check: "iana-db",
+	    verdict: "not checked", detail: `not in ${as}, which is older ` +
+	    `than this revision: ${examples(missing)}` } : { check: "iana-db",
+	    verdict: "inconsistent", detail: `delegated but not in ${as}: ` +
+	    examples(missing) },
+	    reserved.length === 0 ? { check: "reserved-names",
+	    verdict: "consistent", detail: `none of the ${nReserved} names ` +
+	    `reserved in ${as} is delegated` } : { check: "reserved-names",
+	    verdict: "inconsistent", detail: `delegated, though reserved in ` +
+	    `${as}: ${examples(reserved)}` }];
+}
+
 /*
  * A revision's results. at is the revision's date, which decides the
  * references in force; previous is the serial before it in the
  * archive, or null.
  */
 export async function checkRevision(serial: number, previous: number | null,
-    at: number, rrs: RR[], anchors = ROOT_ANCHORS): Promise<Result[]> {
+    at: number, rrs: RR[], { anchors = ROOT_ANCHORS, db = null }:
+    { anchors?: TrustAnchor[], db?: TldDb | null } = {}):
+    Promise<Result[]> {
 	const out: Result[] = [];
 	out.push(previous === null ? { check: "serial", verdict: "not checked",
 	    detail: "the first revision in the archive" } :
@@ -514,6 +568,7 @@ export async function checkRevision(serial: number, previous: number | null,
 		    levelCheck(id, at, keys, (l) => l.signing, algorithmName,
 		    ["MUST NOT", "NOT RECOMMENDED"], ""));
 	}
+	out.push(...ianaChecks(at, rrs, db));
 	return out;
 }
 
