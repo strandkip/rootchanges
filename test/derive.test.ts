@@ -109,7 +109,7 @@ test("The first revision is a baseline, the next says what changed", async () =>
 	assert.deepEqual(first.changes.lines, []);
 	assert.equal(first.added, 0);
 	assert.equal(first.full, null);
-	assert.match(first.summary, /: the first in the archive, with 2 TLDs\. https:\/\/rootchanges\.strandkip\.nl\/2026121900\n$/);
+	assert.match(first.summary, /: the first in the archive, with 2 TLDs\. https:\/\/rootchanges\.org\/2026121900\n$/);
 	const second = a.derived.get(2026121901)!;
 	assert.equal(second.changes.previous, 2026121900);
 	assert.deepEqual(second.changes.lines, [{ tld: "new",
@@ -191,16 +191,16 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "  example: DS added: 12345 13 2 (ECDSAP256SHA256, SHA-256), now " +
 	    "signed.\n\n" +
 	    "1 delegation changed; 1,442 TLDs. " +
-	    "https://rootchanges.strandkip.nl/2026121901\n");
+	    "https://rootchanges.org/2026121901\n");
 	assert.equal(summaryText({ ...changes, lines: [] }),
 	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
 	    "DNSSEC checked): the serial and signatures only since 2026121900. " +
-	    "https://rootchanges.strandkip.nl/2026121901\n");
+	    "https://rootchanges.org/2026121901\n");
 	assert.equal(summaryText({ ...changes, lines: [], origin:
 	    "root-zone-history", checks: 0, rrsig: { added: 0, removed: 0 } }),
 	    "Root zone 2026121901 (from root-zone-history, dated 2026-12-19 " +
 	    "12:03 UTC, not checked): the serial only since 2026121900. " +
-	    "https://rootchanges.strandkip.nl/2026121901\n",
+	    "https://rootchanges.org/2026121901\n",
 	    "an archive's copy, from before the root was signed");
 	assert.match(summaryText({ ...changes, origin: "root-zone-history",
 	    checks: 1 }), /^Root zone 2026121901 \(from root-zone-history, dated 2026-12-19 12:03 UTC, every signature checked\), changes/);

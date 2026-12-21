@@ -27,6 +27,7 @@
  * archive's files are served from fetch().
  */
 
+import { moved } from "./summary.ts";
 import { inboxStep } from "./inbox.ts";
 import { canonicalKey, canonicalStep, servedContent } from "./canonical.ts";
 import { workersNet } from "./net.ts";
@@ -172,6 +173,14 @@ export default {
 			return new Response("Method not allowed\n", { status: 405,
 			    headers: { allow: "GET, HEAD" } });
 		const url = new URL(req.url);
+		const to = moved(url);
+		if (to !== null) {
+			const h = headers("text/plain; charset=utf-8");
+			h.set("location", to);
+			h.set("cache-control", "public, max-age=86400");
+			return new Response(req.method === "HEAD" ? null :
+			    `Moved to ${to}\n`, { status: 301, headers: h });
+		}
 		const store = new CloudStore(env.DB, env.ARCHIVE);
 		const th = themeOf(url.pathname);
 		if (th !== null) {

@@ -49,7 +49,7 @@ test("The sidecar says what the file is, how it was made and why it is " +
 		detail: "after 2017010101" }] }));
 	assert.equal(j.serial, 2017010200);
 	assert.equal(j.file.url,
-	    "https://rootchanges.strandkip.nl/2017010200.zone.gz");
+	    "https://rootchanges.org/2017010200.zone.gz");
 	assert.equal(j.file.sha256, "cd".repeat(32));
 	assert.equal(j.records.digest, records);
 	assert.deepEqual(j.confidence, { level: 4, of: 5,
@@ -86,7 +86,7 @@ test("The sidecar of ZONEMD-checked records gives the digest", () => {
 	assert.deepEqual(j.confidence.zonemd, { checked: true,
 	    digest: "77".repeat(48) });
 	assert.equal(j.copies[0].file,
-	    "https://rootchanges.strandkip.nl/zones/2026/2026122100.axfr.gz");
+	    "https://rootchanges.org/zones/2026/2026122100.axfr.gz");
 });
 
 test("The sidecar takes the evidence from whichever copy holds it", () => {
