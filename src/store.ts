@@ -240,8 +240,17 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    "WHERE serial = ?1").bind(rev.serial).all<{ sha256: string }>();
 		if (seen.results.some((r) => r.sha256 === rev.sha256))
 			return;
-		const key = objectKey(rev, seen.results.length === 0, quarantined);
-		await this.bucket.put(key, await gzip(body), {
+		/*
+		 * Never over another object: a revision is never rewritten. Two
+		 * runs filing copies of one serial at once could both take it to
+		 * be the first, so each object is written only if its name is
+		 * free. A name already holding these same bytes, from a run that
+		 * stopped before its row, or from the other run, is used as it
+		 * is; a first copy's name holding other bytes means another copy
+		 * came first, so this one gets its hash in its name.
+		 */
+		const gz = await gzip(body);
+		const options = {
 			httpMetadata: { contentType: "application/gzip" },
 			customMetadata: {
 				serial: String(rev.serial), sha256: rev.sha256,
@@ -253,15 +262,26 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 				provenance: rev.provenance, origin: rev.origin,
 				dataSource: rev.dataSource,
 			},
-		});
+			onlyIf: new Headers({ "if-none-match": "*" }),
+		};
+		const written = async (k: string) =>
+		    await this.bucket.put(k, gz, options) !== null ||
+		    (await this.bucket.head(k))?.customMetadata?.sha256 ===
+		    rev.sha256;
+		let key = objectKey(rev, seen.results.length === 0, quarantined);
+		if (!await written(key)) {
+			key = objectKey(rev, false, quarantined);
+			if (!await written(key))
+				throw new Error(`${key} holds other bytes`);
+		}
 		/*
 		 * Graded as if alone, which is what its records being unknown
 		 * makes it, but marked as graded by no rule, so that it is
 		 * graded with its serial's other copies even if its records are
 		 * never worked out (decision 0014).
 		 */
-		await this.db.prepare("INSERT INTO revisions (serial, sha256, " +
-		    "kind, source, fetched_at, size, verified, detail, zonemd, " +
+		await this.db.prepare("INSERT OR IGNORE INTO revisions (serial, " +
+		    "sha256, kind, source, fetched_at, size, verified, detail, zonemd, " +
 		    "anchor, provenance, object, quarantined, origin, checks, " +
 		    "confidence, filed_at, data_source, agreeing, graded) VALUES " +
 		    "(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, " +
