@@ -39,7 +39,7 @@ is, mercifully, not written in awk.
   and are counted rather than listed. The first revision in the
   archive is a baseline, not twenty thousand additions.
 
-The site has three themes (decision 0012). The front page introduces
+The site has five themes (decisions 0012 and 0013). The front page introduces
 each with a small visualisation or two and links to its page; `/llms.txt`
 does the same as Markdown text, for robots and agents, and each theme's
 page has a text twin at the same address with `.txt` added.
@@ -66,7 +66,12 @@ page has a text twin at the same address with `.txt` added.
   no TLD's DS records, nor the root zone's own keys, use an algorithm
   or digest type the reference in force on the day says must not be
   used. A reference applies only from the date it took effect, so
-  revisions from before RFC 8624 are not checked against it.
+  revisions from before RFC 8624 are not checked against it. Each check
+  has a short name; the page and the front page draw the last 30 days,
+  a row per check and a column per day, each day marked by the worst
+  verdict among its revisions, and blank where none is held. A check
+  that finds something inconsistent where the revision before did not
+  is an event, and so is one consistent again.
 
 Each revision has a page, `/SERIAL`, its
 text, `/SERIAL.txt`, and every record added or removed, `/SERIAL.diff`.

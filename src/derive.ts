@@ -34,7 +34,8 @@ import { Axfr, WireError } from "./wire.ts";
 import { ZoneError } from "./name.ts";
 import { parseZone, type RR } from "./zone.ts";
 import { type Stats, zoneStats } from "./stats.ts";
-import { checkRevision, type Result } from "./compliance.ts";
+import { checkRevision, complianceEvents, type Result } from
+    "./compliance.ts";
 import { batched, share, type Step } from "./work.ts";
 
 /*
@@ -119,12 +120,22 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	const newer = await records(store, k);
 	const older = prev === null ? null : await records(store, prev);
 	const d: Diff = diffZones(older ?? [], newer);
+	const compliance = checkRevision(k.serial, prev?.serial ?? null,
+	    k.fetchedAt, newer);
+	/*
+	 * The revision before's results, to see what changed. Its serial is
+	 * not checked here, so an inconsistent serial is always an event.
+	 */
+	const earlier = prev === null || older === null ? [] :
+	    checkRevision(prev.serial, null, prev.fetchedAt, older);
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
 		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,
 		tlds: d.tlds,
 		lines: prev === null ? [] : d.lines, rrsig: d.rrsig, nsec: d.nsec,
-		events: prev === null ? [] : d.events, found: k.found ?? null,
+		events: prev === null ? [] : [...d.events,
+		    ...complianceEvents(earlier, compliance)],
+		found: k.found ?? null,
 	};
 	return {
 		changes, added: prev === null ? 0 : d.added.length,
@@ -132,8 +143,7 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 		summary: summaryText(changes),
 		full: prev === null ? null : fullDiff(prev.serial, k.serial, d, rrText),
 		stats: zoneStats(k.serial, newer),
-		compliance: checkRevision(k.serial, prev?.serial ?? null,
-		    k.fetchedAt, newer),
+		compliance,
 		error: null,
 	};
 }

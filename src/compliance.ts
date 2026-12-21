@@ -32,6 +32,7 @@ import { nameText } from "./name.ts";
 import { rdataText } from "./present.ts";
 import { algorithmName, digestName } from "./registry.ts";
 import { type RR } from "./zone.ts";
+import { type Event } from "./events.ts";
 
 const A = 1, NS = 2, SOA = 6, AAAA = 28, DS = 43, RRSIG = 46, NSEC = 47,
     DNSKEY = 48, ZONEMD = 63;
@@ -51,6 +52,7 @@ export interface Reference {
 
 export interface Check {
 	id: string;
+	name: string;		/* short, lower case unless a proper noun */
 	group: number;		/* decision 0013's groups */
 	title: string;
 	references: Reference[];
@@ -70,14 +72,16 @@ const DIGEST_REGISTRY: Reference = { text: "IANA, Digest Algorithms, its " +
     url: "https://www.iana.org/assignments/ds-rr-types/" };
 
 export const CHECKS: Check[] = [
-	{ id: "serial", group: 1, title: "The serial increases, in serial " +
-	    "number arithmetic", references: [rfc(1034, "4.3.5"), rfc(1982)] },
-	{ id: "delegation-only", group: 1, title: "The root zone is " +
-	    "delegation-only: beside its apex's own records (SOA, NS, DNSKEY, " +
-	    "ZONEMD, NSEC and RRSIG) it holds only delegations (NS, DS, NSEC " +
-	    "and RRSIG at each TLD) and address records below a zone cut, " +
-	    "whether or not an NS record names them (those it does are " +
-	    "glue); an address under no delegation is orphan glue",
+	{ id: "serial", name: "serial", group: 1,
+	    title: "The serial increases, in serial number arithmetic",
+	    references: [rfc(1034, "4.3.5"), rfc(1982)] },
+	{ id: "delegation-only", name: "delegation-only", group: 1,
+	    title: "The root zone is delegation-only: beside its apex's own " +
+	    "records (SOA, NS, DNSKEY, ZONEMD, NSEC and RRSIG) it holds only " +
+	    "delegations (NS, DS, NSEC and RRSIG at each TLD) and address " +
+	    "records below a zone cut, whether or not an NS record names them " +
+	    "(those it does are glue); an address under no delegation is " +
+	    "orphan glue",
 	    references: [{ text: "observed practice: no published list of " +
 	    "the types allowed in the root zone was found", url: "" },
 	    { text: "RFC 9499, section 7 (glue, zone cut, delegation)",
@@ -91,14 +95,17 @@ export const CHECKS: Check[] = [
 	    { text: "RZERC003, Adding Zone Data Protections to the Root " +
 	    "Zone (ZONEMD at the apex)",
 	    url: "https://community.icann.org/x/wwDyF" }] },
-	{ id: "ds-algorithm", group: 2, title: "No TLD's DS records are for " +
-	    "an algorithm that must not be used for signing",
+	{ id: "ds-algorithm", name: "DS algorithms", group: 2,
+	    title: "No TLD's DS records are for an algorithm that must not be " +
+	    "used for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
-	{ id: "ds-digest", group: 2, title: "No TLD's DS records use a digest " +
-	    "type that must not be used for delegation",
+	{ id: "ds-digest", name: "DS digests", group: 2,
+	    title: "No TLD's DS records use a digest type that must not be " +
+	    "used for delegation",
 	    references: [rfc(8624, "3.3"), DIGEST_REGISTRY] },
-	{ id: "root-keys", group: 2, title: "The root zone's own keys use " +
-	    "algorithms that are neither MUST NOT nor NOT RECOMMENDED for signing",
+	{ id: "root-keys", name: "root zone keys", group: 2,
+	    title: "The root zone's own keys use algorithms that are neither " +
+	    "MUST NOT nor NOT RECOMMENDED for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
 ];
 
@@ -292,34 +299,123 @@ export function checkRevision(serial: number, previous: number | null,
 	return out;
 }
 
+/* What a check found on one day: its worst verdict, of n revisions. */
+export type DayState = Verdict | "waiting" | "none";
+
+export interface Day {
+	day: number;		/* YYYYMMDD, UTC */
+	state: DayState;	/* "waiting": held, not checked yet; "none": not held */
+	n: number;		/* revisions held that day */
+}
+
 /* One check's results across the revisions shown. */
 export interface CheckSummary {
 	check: Check;
+	/* Over the window: verdicts, and the days, oldest first. */
 	counts: Record<Verdict, number>;
+	days: Day[];
 	newest: { serial: number; verdict: Verdict; detail: string } | null;
 	/* The first and newest revisions found inconsistent, if any. */
 	first: number | null;
 	last: number | null;
 }
 
-/* The store's rows, as one summary for each check, in CHECKS' order. */
-export function summarise(rows: {
-	counts: { check: string; verdict: string; n: number }[];
+/* How far the checks have got through the revisions held. */
+export interface Progress {
+	checked: number;
+	held: number;
+	first: number | null;	/* the oldest and newest serials checked */
+	last: number | null;
+}
+
+export interface Compliance {
+	window: number[];	/* its days, YYYYMMDD, oldest first */
+	checks: CheckSummary[];
+	progress: Progress;
+}
+
+/* The days a compliance page covers. */
+export const WINDOW_DAYS = 30;
+
+/* The window's days, YYYYMMDD, ending on now's UTC day. */
+export function windowDays(now: number, n = WINDOW_DAYS): number[] {
+	const out: number[] = [];
+	for (let i = n - 1; i >= 0; i--) {
+		const d = new Date(now - i * 86_400_000);
+		out.push(d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 +
+		    d.getUTCDate());
+	}
+	return out;
+}
+
+/* What the store gives for a compliance page. */
+export interface ComplianceRows {
+	days: { day: number; check: string; verdict: string; n: number }[];
+	held: { day: number; n: number }[];
 	newest: { serial: number; check: string; verdict: string;
 	    detail: string }[];
 	spans: { check: string; first: number; last: number }[];
-}): CheckSummary[] {
-	return CHECKS.map((check) => {
+	progress: Progress;
+}
+
+const VERDICTS: Verdict[] = ["consistent", "inconsistent", "not checked"];
+
+/* The store's rows, as one summary for each check, in CHECKS' order. */
+export function summarise(rows: ComplianceRows, window: number[]):
+    Compliance {
+	const held = new Map(rows.held.map((h) => [h.day, h.n]));
+	const checks = CHECKS.map((check) => {
 		const counts = { "consistent": 0, "inconsistent": 0,
 		    "not checked": 0 } as Record<Verdict, number>;
-		for (const r of rows.counts)
-			if (r.check === check.id && r.verdict in counts)
-				counts[r.verdict as Verdict] = r.n;
+		const byDay = new Map<number, Record<string, number>>();
+		for (const r of rows.days) {
+			if (r.check !== check.id || !VERDICTS.includes(r.verdict as
+			    Verdict))
+				continue;
+			counts[r.verdict as Verdict] += r.n;
+			byDay.set(r.day, { ...byDay.get(r.day), [r.verdict]: r.n });
+		}
+		const days = window.map((day): Day => {
+			const v = byDay.get(day) ?? {};
+			const state: DayState = (v["inconsistent"] ?? 0) > 0 ?
+			    "inconsistent" : (v["consistent"] ?? 0) > 0 ? "consistent" :
+			    (v["not checked"] ?? 0) > 0 ? "not checked" :
+			    (held.get(day) ?? 0) > 0 ? "waiting" : "none";
+			return { day, state, n: held.get(day) ?? 0 };
+		});
 		const n = rows.newest.find((r) => r.check === check.id);
 		const sp = rows.spans.find((r) => r.check === check.id);
-		return { check, counts, newest: n === undefined ? null :
+		return { check, counts, days, newest: n === undefined ? null :
 		    { serial: n.serial, verdict: n.verdict as Verdict,
 		    detail: n.detail }, first: sp?.first ?? null,
 		    last: sp?.last ?? null };
 	});
+	return { window, checks, progress: rows.progress };
+}
+
+/*
+ * Events from a revision's results against the revision before's: a
+ * check that finds something inconsistent where it did not before, and
+ * one that is consistent again (Joe, 21 December 2026). A check that
+ * stays inconsistent is no news, however long it lasts.
+ */
+export function complianceEvents(before: Result[], after: Result[]):
+    Event[] {
+	const was = new Map(before.map((r) => [r.check, r.verdict]));
+	const out: Event[] = [];
+	for (const c of CHECKS) {
+		const r = after.find((x) => x.check === c.id);
+		if (r === undefined)
+			continue;
+		const w = was.get(c.id);
+		if (r.verdict === "inconsistent" && w !== "inconsistent")
+			out.push({ tld: ".", kind: "compliance",
+			    text: `The ${c.name} check found something inconsistent: ` +
+			    `${r.detail}.`, short: `the ${c.name} check failing` });
+		else if (r.verdict === "consistent" && w === "inconsistent")
+			out.push({ tld: ".", kind: "compliance",
+			    text: `The ${c.name} check is consistent again.`,
+			    short: `the ${c.name} check passing again` });
+	}
+	return out;
 }

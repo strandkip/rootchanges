@@ -26,6 +26,7 @@
  * beyond the newest 100 (docs/decisions/0003).
  */
 
+import type { ComplianceRows } from "./compliance.ts";
 import type { SizeRow } from "./size.ts";
 import type { KeyRow } from "./keys.ts";
 import type { SourceHeld, SourceRow } from "./sources.ts";
@@ -591,30 +592,45 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	/* Each check's results across the revisions shown (decision 0013). */
-	async complianceRows(): Promise<{
-		counts: { check: string; verdict: string; n: number }[];
-		newest: { serial: number; check: string; verdict: string;
-		    detail: string }[];
-		spans: { check: string; first: number; last: number }[];
-	}> {
-		const shown = "serial IN (SELECT serial FROM shown)";
-		const [c, n, s] = await this.db.batch([
-			this.db.prepare(`SELECT "check", verdict, count(*) AS n FROM ` +
-			    `compliance WHERE ${shown} GROUP BY "check", verdict`),
+	/*
+	 * Compliance, for the revisions shown: each check's verdicts by day
+	 * from the day from (YYYYMMDD), the revisions held each such day,
+	 * the newest revision's results, the span of inconsistent ones, and
+	 * how many revisions have been checked so far.
+	 */
+	async complianceRows(from: number): Promise<ComplianceRows> {
+		const shown = "serial IN (SELECT serial FROM shown WHERE " +
+		    "quarantined = 0)";
+		const since = from * 100;
+		const [d, h, n, s, p, q] = await Promise.all([
+			this.db.prepare(`SELECT serial / 100 AS day, "check", verdict, ` +
+			    `count(*) AS n FROM compliance WHERE ${shown} AND serial >= ` +
+			    `?1 GROUP BY day, "check", verdict`).bind(since).all(),
+			this.db.prepare("SELECT serial / 100 AS day, count(DISTINCT " +
+			    "serial) AS n FROM shown WHERE quarantined = 0 AND serial >= " +
+			    "?1 GROUP BY day").bind(since).all(),
 			this.db.prepare(`SELECT serial, "check", verdict, detail FROM ` +
 			    "compliance WHERE serial = (SELECT max(serial) FROM " +
-			    `compliance WHERE ${shown})`),
+			    `compliance WHERE ${shown})`).all(),
 			this.db.prepare(`SELECT "check", min(serial) AS first, ` +
 			    "max(serial) AS last FROM compliance WHERE verdict = " +
-			    `'inconsistent' AND ${shown} GROUP BY "check"`),
+			    `'inconsistent' AND ${shown} GROUP BY "check"`).all(),
+			this.db.prepare("SELECT count(DISTINCT serial) AS checked, " +
+			    "min(serial) AS first, max(serial) AS last FROM compliance " +
+			    `WHERE ${shown}`).first(),
+			this.db.prepare("SELECT count(DISTINCT serial) AS held FROM " +
+			    "shown WHERE quarantined = 0").first(),
 		]);
+		const pr = p as { checked: number; first: number | null;
+		    last: number | null } | null;
 		return {
-			counts: c.results as { check: string; verdict: string;
-			    n: number }[],
-			newest: n.results as { serial: number; check: string;
-			    verdict: string; detail: string }[],
-			spans: s.results as { check: string; first: number;
-			    last: number }[],
+			days: d.results as ComplianceRows["days"],
+			held: h.results as ComplianceRows["held"],
+			newest: n.results as ComplianceRows["newest"],
+			spans: s.results as ComplianceRows["spans"],
+			progress: { checked: pr?.checked ?? 0, first: pr?.first ?? null,
+			    last: pr?.last ?? null,
+			    held: (q as { held: number } | null)?.held ?? 0 },
 		};
 	}
 

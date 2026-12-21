@@ -40,11 +40,11 @@ import { sizePoints } from "./size.ts";
 import { signPoints } from "./signing.ts";
 import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
-import { summarise } from "./compliance.ts";
+import { summarise, windowDays } from "./compliance.ts";
 import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     type PageData, recordsHeader, type RevisionData, revisionPage,
     revisionText, signPage, signTextPage, sizePage, sizeTextPage,
-    notable, complianceText, compliancePage, sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from
+    notable, sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from
     "./page.ts";
 import { poll, pollDue } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
@@ -82,7 +82,14 @@ async function themeData(store: CloudStore,
 	const now = Date.now();
 	const d: PageData = { revisions: [], count: 0, servers: [],
 	    problems: [], changes: new Map(), coverage: coverage([], now),
-	    size: [], signing: [], keys: [], events: [], said: new Map(), now };
+	    size: [], signing: [], keys: [], events: [], said: new Map(),
+	    compliance: null, now };
+	if (which === "compliance" || which === "") {
+		const w = windowDays(now);
+		d.compliance = summarise(await store.complianceRows(w[0]), w);
+		if (which === "compliance")
+			return d;
+	}
 	if (which === "archive") {
 		const [revisions, problems, hist, count, held, filling] =
 		    await Promise.all([store.revisions(50), store.problems(10),
@@ -233,18 +240,6 @@ export default {
 			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
-		}
-		if (url.pathname === "/compliance" ||
-		    url.pathname === "/compliance.txt") {
-			const text = url.pathname === "/compliance.txt";
-			const h = headers(text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			if (req.method === "HEAD")
-				return new Response(null, { headers: h });
-			const s = summarise(await store.complianceRows());
-			return new Response(text ? complianceText(s) :
-			    compliancePage(s), { headers: h });
 		}
 		if (url.pathname === "/sources" || url.pathname === "/sources.txt") {
 			const text = url.pathname === "/sources.txt";

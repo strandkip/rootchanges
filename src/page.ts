@@ -36,8 +36,9 @@ import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
-import { type CheckSummary, type Reference, type Verdict } from
-    "./compliance.ts";
+import { and } from "./events.ts";
+import { type CheckSummary, type Compliance, type Day, type Reference,
+    type Verdict } from "./compliance.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow, headlineOf } from "./store.ts";
@@ -78,6 +79,8 @@ export interface PageData {
 	events: ChangeRow[];
 	/* Their events' sentences, where the page shows them. */
 	said: Map<number, string[]>;
+	/* The compliance theme's results, where the page shows them. */
+	compliance: Compliance | null;
 	now: number;
 }
 
@@ -136,7 +139,13 @@ details.section > summary { margin: 1.2rem 0 0.5rem; }
 details.section > summary h2 { display: inline; margin: 0; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
-${STRIP_STYLE}${CHART_STYLE}`;
+${STRIP_STYLE}${CHART_STYLE}
+svg.verdicts .ok { fill: var(--s6); }
+svg.verdicts .fail { fill: var(--bad); }
+svg.verdicts .cross { stroke: var(--bg); stroke-width: 2; fill: none; }
+svg.verdicts .skip { fill: none; stroke: var(--dim); stroke-width: 1.5; }
+svg.verdicts .wait { fill: var(--dim); }
+p svg.verdicts { vertical-align: -2px; }`;
 
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "jabley@strandkip.nl";
@@ -277,7 +286,11 @@ const EVENTS: Theme = { path: "/events", name: "Events",
     about: "Changes worth telling people about: TLDs added and removed, " +
     "delegations changed, keys rolled. A revision whose only changes are " +
     "the serial and signatures is not an event." };
-const THEMES = [ARCHIVE, TODAY, HISTORY, EVENTS];
+const COMPLIANCE: Theme = { path: "/compliance", name: "Compliance",
+    about: "Each revision checked against what governs the root zone, " +
+    "every check citing its reference: an RFC, an IANA registry, or, " +
+    "where nothing is written, observed practice, saying so." };
+const THEMES = [ARCHIVE, TODAY, HISTORY, EVENTS, COMPLIANCE];
 
 /* Which revisions the events come from (decision 0012). */
 /* What the words about keys mean, and whose they are. */
@@ -325,7 +338,8 @@ function nav(here: Theme | null): string {
  * and whether it is the text twin; null for any other address.
  * /llms.txt is the front page's text.
  */
-const THEME = /^\/(?:(archive|today|history|events)(\.txt)?|(llms)\.txt)?$/;
+const THEME =
+    /^\/(?:(archive|today|history|events|compliance)(\.txt)?|(llms)\.txt)?$/;
 
 export function themeOf(path: string):
     { which: keyof typeof THEME_PAGES; text: boolean } | null {
@@ -343,6 +357,7 @@ export const THEME_PAGES = {
 	today: [todayPage, todayText],
 	history: [historyPage, historyText],
 	events: [eventsPage, eventsText],
+	compliance: [compliancePage, complianceText],
 } as const;
 
 function htmlHead(name: string, text: string, refresh: boolean): string {
@@ -391,9 +406,9 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "> Every revision of the DNS root zone, kept as it was published, " +
 	    "and what changed in each.", "",
 	    `The same as HTML, for people: ${SITE}/`, "",
-	    "The site has three themes: the archive; visualisations of the " +
-	    "root zone, today and over time; and events. Each has a page, given here " +
-	    "as text.", "",
+	    "The site has five themes: the archive; visualisations of the " +
+	    "root zone, today and over time; events; and compliance. Each " +
+	    "has a page, given here as text.", "",
 	    ...THEMES.flatMap((t) => [`## ${t.name}`, "", t.about, "",
 	    `${SITE}${t.path}.txt`, ""]),
 	    "## Other addresses", "",
@@ -404,8 +419,6 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "revisions back-filled from archives are not in them.",
 	    `- ${SITE}/sources.txt and ${SITE}/coverage.txt: where the ` +
 	    "revisions come from, and which days are held.",
-	    `- ${SITE}/compliance.txt: each revision checked against what ` +
-	    "governs the root zone, every check with its reference.",
 	    `- ${SITE}/size.txt, ${SITE}/dnssec.txt and ${SITE}/keys.txt: ` +
 	    "the numbers behind the visualisations, day by day.", "",
 	    ...aboutText(contact)].join("\n");
@@ -480,6 +493,14 @@ ${events.length === 0 ? "<p>None lately.</p>" :
 	    `<ul>\n${events.map((c) => eventItem(c)).join("\n")}\n</ul>`}
 <p class="dim"><a href="/events">Events</a> has more.</p>
 
+${themeHead(COMPLIANCE)}
+${d.compliance === null ? "<p>Nothing checked yet.</p>" :
+	    `<p>${esc(newestFailing(d.compliance))}</p>
+${complianceStrip(d.compliance)}
+${STRIP_KEY}`}
+<p class="dim"><a href="/compliance">Compliance</a> has each check, its
+references and what it found.</p>
+
 ${footer(contact, "/llms.txt")}
 </body>
 </html>
@@ -548,10 +569,6 @@ years where another source would help most.</p>
 have kept. <a href="/sources">The sources</a> lists each, with thanks
 to those who kept it, how much it holds, and on what terms.</p>
 
-<h2>Compliance</h2>
-<p><a href="/compliance">Compliance</a> checks each revision against
-what governs the root zone, citing a reference for every check.</p>
-
 <details class="section">
 <summary><h2>Newest revisions</h2></summary>
 ${d.revisions.length === 0 ? "<p>None yet.</p>" : `<table>
@@ -588,10 +605,7 @@ export function archiveText(d: PageData, contact = CONTACT): string {
 	    "## Sources", "", "The revisions come from our own fetches and " +
 	    "from archives others have kept. Each, with thanks to those who " +
 	    `kept it, how much it holds, and on what terms: ${SITE}/sources.txt`,
-	    "", "## Compliance", "", "Each revision checked against what " +
-	    "governs the root zone, citing a reference for every check: " +
-	    `${SITE}/compliance.txt`, "",
-	    "## Newest revisions", ""];
+	    "", "## Newest revisions", ""];
 	if (d.revisions.length === 0)
 		l.push("None yet.", "");
 	else {
@@ -1048,22 +1062,19 @@ export function sourcesTextPage(list: SourceStats[]): string {
 	    .join("\n");
 }
 
-const COMPLIANCE_LEDE = "Each revision checked against what governs " +
-    "the root zone. Every check cites its reference, and a reference " +
-    "applies only from the date it took effect, so the past is never " +
-    "held to a rule written after it. An inconsistency is a finding, not " +
-    "an accusation: it says what was expected, what was seen, and where " +
-    "the expectation is written. Where nothing is written, the " +
-    "reference is observed practice, and says so.";
+const COMPLIANCE_LEDE = "A reference applies only from the date it " +
+    "took effect, so the past is never held to a rule written after it. " +
+    "An inconsistency is a finding, not an accusation: it says what was " +
+    "expected, what was seen, and where the expectation is written.";
+
+/* A check's short name, as a heading. */
+function cap(s: string): string {
+	return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 function refHtml(r: Reference): string {
 	return r.url === "" ? esc(r.text) :
 	    `<a href="${esc(r.url)}">${esc(r.text)}</a>`;
-}
-
-function countsText(s: CheckSummary): string {
-	return (["consistent", "inconsistent", "not checked"] as Verdict[])
-	    .map((v) => `${thousands(s.counts[v])} ${v}`).join(", ");
 }
 
 function newestText(s: CheckSummary): string {
@@ -1074,44 +1085,172 @@ function newestText(s: CheckSummary): string {
 
 function spanText(s: CheckSummary): string {
 	return s.first === null || s.last === null ? "" :
-	    `Inconsistent from ${s.first} to ${s.last}, not necessarily ` +
-	    "throughout.";
+	    `Inconsistent in revisions from ${s.first} to ${s.last}, not ` +
+	    "necessarily throughout.";
 }
 
-export function compliancePage(list: CheckSummary[], contact = CONTACT):
-    string {
-	return `<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Compliance - rootchanges</title>
-<link rel="alternate" type="text/plain" href="/compliance.txt">
-<style>${STYLE}</style>
-</head>
-<body>
-${nav(ARCHIVE)}
-<h1>Compliance</h1>
-<p class="lede">${esc(COMPLIANCE_LEDE)}</p>
-${list.map((s) => `<h2>${esc(s.check.title)}</h2>
+/* The window's verdicts, as a sentence. */
+function windowText(c: Compliance, s: CheckSummary): string {
+	const n = s.counts.consistent + s.counts.inconsistent +
+	    s.counts["not checked"];
+	if (n === 0)
+		return `Nothing checked in the last ${c.window.length} days yet.`;
+	return `In the last ${c.window.length} days, ${thousands(n)} ` +
+	    `revision${n === 1 ? "" : "s"} checked: ` +
+	    (["consistent", "inconsistent", "not checked"] as Verdict[])
+	    .filter((v) => s.counts[v] > 0)
+	    .map((v) => `${thousands(s.counts[v])} ${v}`).join(", ") + ".";
+}
+
+/* How far the checks have got, as a sentence. */
+export function progressText(c: Compliance): string {
+	const p = c.progress;
+	if (p.checked === 0)
+		return "No revision has been checked yet.";
+	if (p.checked >= p.held)
+		return `All ${thousands(p.held)} revisions held have been checked.`;
+	return `Checked so far: ${thousands(p.checked)} of the ` +
+	    `${thousands(p.held)} revisions held, from ${p.first} to ` +
+	    `${p.last}. The rest are being checked now, newest first, a few ` +
+	    "each minute.";
+}
+
+/* Which checks the newest revision checked fails, as a sentence. */
+export function newestFailing(c: Compliance): string {
+	const all = c.checks.filter((s) => s.newest !== null);
+	if (all.length === 0)
+		return "Nothing checked yet.";
+	const bad = all.filter((s) => s.newest?.verdict === "inconsistent");
+	const serial = all[0].newest?.serial;
+	return bad.length === 0 ? `In ${serial}, the newest revision checked, ` +
+	    `all ${all.length} checks find it consistent.` :
+	    `In ${serial}, the newest revision checked, ${bad.length} of ` +
+	    `${all.length} checks find something inconsistent: ` +
+	    and(bad.map((s) => s.check.name)) + ".";
+}
+
+/* The marks: ✓, ✗, – and ·, with blank for a day with nothing held. */
+const MARK: Record<Day["state"], string> = { "consistent": "✓",
+    "inconsistent": "✗", "not checked": "–", "waiting": "·", "none": " " };
+
+const STRIP_WORDS = "✓ consistent, ✗ inconsistent, – not checked, · " +
+    "held but not checked yet; a blank day has no revision held.";
+
+/* A mark from the strip, at its size, for the key beside it. */
+function swatch(state: Day["state"]): string {
+	const body = state === "consistent" ?
+	    '<rect width="14" height="14" rx="3" class="ok"/>' :
+	    state === "inconsistent" ? '<rect width="14" height="14" rx="3" ' +
+	    'class="fail"/><path d="M4 4l6 6m0 -6l-6 6" class="cross"/>' :
+	    state === "not checked" ? '<rect x="1" y="1" width="12" ' +
+	    'height="12" rx="3" class="skip"/>' :
+	    '<circle cx="7" cy="7" r="2" class="wait"/>';
+	return `<svg class="verdicts" width="14" height="14" viewBox="0 0 14 ` +
+	    `14" aria-hidden="true">${body}</svg>`;
+}
+
+const STRIP_KEY = `<p class="dim">Each column is a day, UTC, its mark
+the worst of that day's revisions: ${swatch("consistent")} consistent,
+${swatch("inconsistent")} inconsistent, ${swatch("not checked")} not
+checked, ${swatch("waiting")} held but not checked yet; a blank day has
+no revision held.</p>`;
+
+function dayText(day: number): string {
+	const y = Math.floor(day / 10000), m = Math.floor(day / 100) % 100;
+	return `${day % 100} ${"JanFebMarAprMayJunJulAugSepOctNovDec"
+	    .slice((m - 1) * 3, m * 3)} ${y}`;
+}
+
+/* The window as an SVG: a row per check, a column per day. */
+export function complianceStrip(c: Compliance): string {
+	if (c.window.length === 0)
+		return "";
+	const LABEL = 128, PITCH = 18, CELL = 14, ROW = 22;
+	const w = LABEL + c.window.length * PITCH, h = c.checks.length * ROW + 18;
+	const out: string[] = [];
+	c.checks.forEach((s, i) => {
+		const y = i * ROW + 2;
+		out.push(`<text x="0" y="${y + 11}" class="tick">` +
+		    `${esc(cap(s.check.name))}</text>`);
+		s.days.forEach((d, j) => {
+			const x = LABEL + j * PITCH;
+			const t = `<title>${esc(`${dayText(d.day)}, ${s.check.name}: ` +
+			    (d.state === "waiting" ? "held, not checked yet" :
+			    d.state) + (d.n > 0 ? ` (${thousands(d.n)} revision` +
+			    `${d.n === 1 ? "" : "s"} held)` : ""))}</title>`;
+			if (d.state === "consistent")
+				out.push(`<rect x="${x}" y="${y}" width="${CELL}" ` +
+				    `height="${CELL}" rx="3" class="ok">${t}</rect>`);
+			else if (d.state === "inconsistent")
+				out.push(`<g><rect x="${x}" y="${y}" width="${CELL}" ` +
+				    `height="${CELL}" rx="3" class="fail"/>` +
+				    `<path d="M${x + 4} ${y + 4}l6 6m0 -6l-6 6" ` +
+				    `class="cross"/>${t}</g>`);
+			else if (d.state === "not checked")
+				out.push(`<rect x="${x + 1}" y="${y + 1}" ` +
+				    `width="${CELL - 2}" height="${CELL - 2}" rx="3" ` +
+				    `class="skip">${t}</rect>`);
+			else if (d.state === "waiting")
+				out.push(`<circle cx="${x + CELL / 2}" cy="${y + CELL / 2}" ` +
+				    `r="2" class="wait">${t}</circle>`);
+		});
+	});
+	const ty = c.checks.length * ROW + 14;
+	const first = c.window[0], last = c.window[c.window.length - 1];
+	out.push(`<text x="${LABEL}" y="${ty}" class="tick">` +
+	    `${esc(dayText(first))}</text>`);
+	out.push(`<text x="${w}" y="${ty}" class="tick" text-anchor="end">` +
+	    `${esc(dayText(last))}</text>`);
+	return `<svg class="strip verdicts" viewBox="0 0 ${w} ${h}" ` +
+	    `width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg" ` +
+	    `role="img" ` +
+	    `aria-label="Each check's verdicts, day by day, from ` +
+	    `${esc(dayText(first))} to ${esc(dayText(last))}">\n` +
+	    out.join("\n") + "\n</svg>";
+}
+
+/* The same, as text, one line per check. */
+function stripText(c: Compliance): string[] {
+	if (c.window.length === 0)
+		return [];
+	const wide = Math.max(...c.checks.map((s) => s.check.name.length));
+	return ["```", `${"".padEnd(wide)}  ${dayText(c.window[0])} to ` +
+	    dayText(c.window[c.window.length - 1]),
+	    ...c.checks.map((s) => `${cap(s.check.name).padEnd(wide)}  ` +
+	    s.days.map((d) => MARK[d.state]).join("")), "```", "",
+	    `Each column is a day, UTC, its mark the worst of that day's ` +
+	    `revisions: ${STRIP_WORDS}`];
+}
+
+export function compliancePage(d: PageData, contact = CONTACT): string {
+	const c = d.compliance;
+	return themePage(COMPLIANCE, `<p>${esc(COMPLIANCE_LEDE)}</p>
+${c === null ? "<p>Nothing checked yet.</p>" : `<h2>The last ${c.window.length} days</h2>
+${complianceStrip(c)}
+${STRIP_KEY}
+<p>${esc(progressText(c))}</p>
+${c.checks.map((s) => `<h2>${esc(cap(s.check.name))}</h2>
+<p>${esc(s.check.title)}.</p>
 <p class="dim">Reference: ${s.check.references.map(refHtml).join("; ")}.</p>
 <p>${esc(newestText(s)).replace(/^Newest, ([0-9]+)/,
 	    "Newest, <a href=\"/$1\">$1</a>")}</p>
-<p>Revisions: ${esc(countsText(s))}.${spanText(s) === "" ? "" :
-	    ` ${esc(spanText(s))}`}</p>`).join("\n")}
-${footer(contact, "/compliance.txt")}
-</body>
-</html>
-`;
+<p>${esc(windowText(c, s))}${spanText(s) === "" ? "" :
+	    ` ${esc(spanText(s))}`}</p>`).join("\n")}`}`, contact);
 }
 
-export function complianceText(list: CheckSummary[]): string {
-	return ["# Compliance", "", COMPLIANCE_LEDE, "",
-	    ...list.flatMap((s) => [`## ${s.check.title}`, "",
+export function complianceText(d: PageData, contact = CONTACT): string {
+	const c = d.compliance;
+	return [`# ${COMPLIANCE.name}`, "", COMPLIANCE.about, "",
+	    COMPLIANCE_LEDE, "",
+	    ...(c === null ? ["Nothing checked yet.", ""] : [
+	    `## The last ${c.window.length} days`, "", ...stripText(c), "",
+	    progressText(c), "",
+	    ...c.checks.flatMap((s) => [`## ${cap(s.check.name)}`, "",
+	    `${s.check.title}.`, "",
 	    `Reference: ${s.check.references.map((r) => r.url === "" ? r.text :
 	    `${r.text} (${r.url})`).join("; ")}.`, "", newestText(s), "",
-	    `Revisions: ${countsText(s)}.` + (spanText(s) === "" ? "" :
-	    ` ${spanText(s)}`), ""]), TERMS_LINE, ""].join("\n");
+	    windowText(c, s) + (spanText(s) === "" ? "" : ` ${spanText(s)}`),
+	    ""])]), ...aboutText(contact)].join("\n");
 }
 
 /* The size of the root in the newest revision, as a sentence. */
