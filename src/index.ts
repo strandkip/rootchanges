@@ -74,7 +74,8 @@ const RUN_MS = 45_000;
 const REVISION = /^\/([1-9][0-9]{0,9})(\.txt|\.diff|\.zone\.gz)?$/;
 
 /* What a theme's page shows, read for that page alone. */
-async function themeData(store: CloudStore, which: string):
+async function themeData(store: CloudStore,
+    which: keyof typeof THEME_PAGES):
     Promise<PageData> {
 	const now = Date.now();
 	const d: PageData = { revisions: [], count: 0, servers: [],
