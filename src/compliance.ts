@@ -195,18 +195,28 @@ function levelCheck(id: string, at: number, by: Map<number, Set<string>>,
 	if (l === null)
 		return { check: id, verdict: "not checked", detail: "no reference " +
 		    "in force: RFC 8624 was published on 11 June 2019" };
-	const found: string[] = [];
+	const found: string[] = [], unknown: string[] = [];
 	for (const [n, tlds] of [...by].sort(([a], [b]) => a - b)) {
 		const level = table(l)[n];
+		if (level === undefined)
+			unknown.push(name(n));
 		if (level !== undefined && bad.includes(level))
 			found.push(`${name(n)} (${level}, ${l.reference})` +
 			    (what === "" ? "" : `: ${tlds.size} ${what}` +
 			    `${tlds.size === 1 ? "" : "s"}, ` +
 			    examples([...tlds].map((t) => `.${t}`))));
 	}
+	/*
+	 * A code the reference gives no level, such as one assigned after
+	 * it, cannot be held to it: the detail says so, and the verdict
+	 * rests on the codes it covers.
+	 */
+	const also = unknown.length === 0 ? "" : "; the reference gives " +
+	    `no level for ${unknown.join(", ")}, so ${unknown.length === 1 ?
+	    "it is" : "they are"} not checked`;
 	return found.length === 0 ? { check: id, verdict: "consistent",
-	    detail: `as ${l.reference} has it` } : { check: id,
-	    verdict: "inconsistent", detail: found.join("; ") };
+	    detail: `as ${l.reference} has it${also}` } : { check: id,
+	    verdict: "inconsistent", detail: found.join("; ") + also };
 }
 
 /*

@@ -117,12 +117,13 @@ test("An e-mail address appears only when there is one", () => {
 test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
 	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
-	    sourcesPage([])]) {
+	    sourcesPage([]), compliancePage([])]) {
 		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.strandkip\.nl\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
 	}
 	for (const text of [textPage(data, ""), archiveText(data),
 	    todayText(data), historyText(data), eventsText(data),
-	    coverageTextPage(coverage([], 0)), sourcesTextPage([])])
+	    coverageTextPage(coverage([], 0)), sourcesTextPage([]),
+	    complianceText([])])
 		assert.match(text, /\n\nThe analysis and visualisations here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
@@ -209,6 +210,7 @@ test("Every page links to the themes, marking the one it is in", () => {
 	assert.match(nav(eventsPage(data)), /<a href="\/events" aria-current="page">/);
 	assert.match(nav(coveragePage(coverage([], 0))), /<a href="\/archive" aria-current="page">/);
 	assert.match(nav(sourcesPage([])), /<a href="\/archive" aria-current="page">/);
+	assert.match(nav(compliancePage([])), /<a href="\/archive" aria-current="page">/);
 	const rev = revisionPage({ serial: 2026121901, copies: [], records: null,
 	    changes: null, lines: [], said: [], older: 2026121900, newer: null });
 	assert.match(nav(rev), /<a href="\/archive" aria-current="page">/);

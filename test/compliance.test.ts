@@ -99,6 +99,28 @@ test("DS algorithms are held to the reference in force on the day", () => {
 	    "not checked");
 	assert.equal(check("ds-algorithm", baseZone(2026122100)).verdict,
 	    "consistent");
+	/*
+	 * A DS record's algorithm is its DNSKEY's, so it goes by the
+	 * algorithm registry's signing column: RSASHA1 is MUST NOT there
+	 * since RFC 9904, while 1 in the digest registry's delegation
+	 * column would be SHA-1, and 5 is no digest type at all.
+	 */
+	const rsasha1 = baseZone(2026122100, DS("example", 5, 2));
+	assert.match(check("ds-algorithm", rsasha1).detail, /^RSASHA1 \(MUST NOT/);
+	const ed448 = baseZone(2026122100, DS("example", 16, 2));
+	assert.equal(check("ds-algorithm", ed448).verdict, "consistent");
+});
+
+test("Codes the reference gives no level are named, not passed over", () => {
+	const z = baseZone(2026122100, [DS("example", 200, 2),
+	    DS("xn--p1ai", 13, 9)].join("\n"));
+	const a = check("ds-algorithm", z);
+	assert.equal(a.verdict, "consistent");
+	assert.match(a.detail, /gives no level for .*200.*, so it is not checked$/);
+	assert.match(check("ds-digest", z).detail, /no level for .*9/);
+	const k = check("root-keys", baseZone(2026122100) +
+	    ".\t172800\tIN\tDNSKEY\t257 3 200 AwEAAQ==");
+	assert.match(k.detail, /no level for .*200/);
 });
 
 test("DS digests are held to the reference in force on the day", () => {
