@@ -51,6 +51,12 @@ export interface TldDb {
 }
 
 const WORD = /^[a-z][a-z-]{0,31}$/;
+/*
+ * The statuses IANA's file uses. Another is refused, so that a new one
+ * is seen as a failure to read the file, not passed over as not
+ * reserved.
+ */
+export const STATUSES = ["active", "retired", "reserved", "eligible"];
 const LABEL = /^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/;
 
 /* The parts of the file that are used, checked; anything odd refuses it. */
@@ -68,7 +74,7 @@ export function parseTldDb(j: unknown): TldDb {
 	for (const d of o.domains) {
 		const { name, status, type } = (d ?? {}) as Record<string, unknown>;
 		if (typeof name !== "string" || !LABEL.test(name) ||
-		    typeof status !== "string" || !WORD.test(status) ||
+		    typeof status !== "string" || !STATUSES.includes(status) ||
 		    typeof type !== "string" || !WORD.test(type) || seen.has(name))
 			throw new LookupError("a TLD that is not as expected");
 		seen.add(name);
@@ -98,8 +104,11 @@ export function ianaDbStep(store: IanaStore,
 		const at = await store.ianaAskedAt();
 		return at !== null && at > now - DAY ? [] : [IANA_DB];
 	}, async (url) => {
-		/* A failure counts as asked, so that it waits a day too. */
-		await store.noteIanaAsked(now, null);
+		/*
+		 * Noted as asked before asking, so that a run that dies on the
+		 * way waits a day too, and as unanswered until it is answered.
+		 */
+		await store.noteIanaAsked(now, "no answer yet");
 		try {
 			const bytes = await bytesMax(await get(url), IANA_DB_MAX);
 			let j: unknown;
@@ -112,6 +121,7 @@ export function ianaDbStep(store: IanaStore,
 			const held = await store.ianaDb();
 			if (held === null || held.generated !== db.generated)
 				await store.saveIanaDb(db, bytes, now);
+			await store.noteIanaAsked(now, null);
 		} catch (e) {
 			const error = e instanceof Error ? e.message : String(e);
 			await store.noteIanaAsked(now, error);

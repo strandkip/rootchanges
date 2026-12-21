@@ -407,6 +407,11 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 */
 	async saveIanaDb(db: TldDb, bytes: Uint8Array, at: number):
 	    Promise<void> {
+		/*
+		 * The key comes from the version alone, so that a retry after
+		 * the batch below fails writes the same object again, and none
+		 * is left without its row. Keep it so.
+		 */
 		const object = "references/iana/tlds-" +
 		    new Date(db.generated).toISOString().replace(/[-:]/g, "")
 		    .replace(/\.\d+Z$/, "Z") + ".json.gz";

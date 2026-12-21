@@ -333,7 +333,8 @@ export default {
 			    canonicalStep(store, at), glueStep(store, at),
 			    dnsStep(store, net, at), cymruStep(store, net, at),
 			    radarStep(store, net, at), ianaDbStep(store, (u) => fetch(u,
-			    { headers: { "user-agent": "rootchanges" } }), at)]
+			    { headers: { "user-agent": "rootchanges",
+			    accept: "application/json" } }), at)]
 			    .map(quiet), until);
 		})());
 	},

@@ -64,6 +64,8 @@ test("Anything odd in IANA's file refuses all of it", () => {
 		    status: "active", type: "generic" }]), "twice"],
 		[file("2026-12-18T00:00:00Z", 1000, [{ name: "x",
 		    status: 1, type: "generic" }]), "a status that is no word"],
+		[file("2026-12-18T00:00:00Z", 1000, [{ name: "x",
+		    status: "withheld", type: "generic" }]), "a status unknown"],
 		[JSON.stringify({ meta: {}, domains: [] }), "empty"],
 	] as const)
 		assert.throws(() => parseTldDb(JSON.parse(bad)), /./, why);
@@ -107,6 +109,7 @@ test("IANA's database is asked for once a day, and kept when new",
 	await run(T);
 	assert.deepEqual(urls, [IANA_DB]);
 	assert.equal(store.saved.length, 1);
+	assert.deepEqual(store.asked, [[T, "no answer yet"], [T, null]]);
 	await run(T + DAY - 1);
 	assert.equal(urls.length, 1, "not again within a day");
 	await run(T + DAY);
