@@ -88,3 +88,26 @@ test("The sidecar of ZONEMD-checked records gives the digest", () => {
 	assert.equal(j.copies[0].file,
 	    "https://rootchanges.strandkip.nl/zones/2026/2026122100.axfr.gz");
 });
+
+test("The sidecar takes the evidence from whichever copy holds it", () => {
+	const j = JSON.parse(recordsSidecar({ serial: 2026122100, records,
+	    file: { sha256: "cd".repeat(32), size: 500 },
+	    copies: [
+		{ ...copy, checks: 0, confidence: 5, agreeing: 2, anchor: null },
+		{ ...copy, origin: "rootchanges", checks: 2, confidence: 5,
+		    agreeing: 2, zonemd: "77".repeat(48), anchor: 38696 },
+		{ ...copy, checks: 1, confidence: 5, agreeing: 2, anchor: 1 }],
+	    sources: [], compliance: [] }));
+	assert.equal(j.confidence.basis, "ZONEMD and DNSSEC");
+	assert.deepEqual(j.confidence.zonemd, { checked: true,
+	    digest: "77".repeat(48) });
+	assert.equal(j.confidence.dnssec.anchor_key_tag, 38696);
+	/* With no copy holding the records, no confidence is claimed. */
+	const none = JSON.parse(recordsSidecar({ serial: 2026122100, records,
+	    file: { sha256: "cd".repeat(32), size: 500 },
+	    copies: [{ ...copy, quarantined: true }], sources: [],
+	    compliance: [] }));
+	assert.equal(none.confidence, null);
+	assert.deepEqual(none.copies, []);
+	assert.equal(none.other_copies, 1);
+});

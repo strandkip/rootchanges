@@ -68,9 +68,19 @@ const iso = (ms: number) => new Date(ms).toISOString();
 export function recordsSidecar(i: SidecarInput): string {
 	const same = i.copies.filter((c) => !c.quarantined &&
 	    c.content === i.records);
-	const best = same.reduce((a, c) => c.confidence > a.confidence ||
-	    (c.confidence === a.confidence && c.checks > a.checks) ? c : a,
-	    same[0]);
+	/*
+	 * The evidence for the records, whichever copy holds it: the best
+	 * check among them, as the rule takes it, the ZONEMD digest from a
+	 * copy whose ZONEMD checked, the trust anchor from one whose
+	 * signatures did, and the most copies any of them counts.
+	 */
+	const best = same.length === 0 ? undefined : {
+		confidence: Math.max(...same.map((c) => c.confidence)),
+		checks: Math.max(...same.map((c) => c.checks)),
+		agreeing: Math.max(...same.map((c) => c.agreeing)),
+		zonemd: same.find((c) => c.checks === 2)?.zonemd ?? null,
+		anchor: same.find((c) => c.checks >= 1)?.anchor ?? null,
+	};
 	const src = new Map(i.sources.map((s) => [s.name, s]));
 	const url = `${SITE}/${i.serial}.zone.gz`;
 	const out = {
