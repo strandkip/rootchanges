@@ -776,12 +776,16 @@ For robots, the same as text: <a href="${esc(text)}">${esc(text.slice(1))}</a>.<
 
 /* The counts kept out of the summary, in a sentence. */
 function churn(c: ChangeRow): string {
-	return `In all, ${thousands(c.added)} record` +
+	const all = `In all, ${thousands(c.added)} record` +
 	    `${c.added === 1 ? " was" : "s were"} added and ` +
-	    `${thousands(c.removed)} removed, among them ` +
-	    `${thousands(c.rrsig_added)} and ${thousands(c.rrsig_removed)} ` +
-	    `RRSIGs and ${thousands(c.nsec_added)} and ` +
-	    `${thousands(c.nsec_removed)} NSECs.`;
+	    `${thousands(c.removed)} removed`;
+	const kinds = ([[c.rrsig_added, c.rrsig_removed, "signatures (RRSIG)"],
+	    [c.nsec_added, c.nsec_removed, "NSEC records"]] as
+	    [number, number, string][]).filter(([a, r]) => a + r > 0)
+	    .map(([a, r, what]) => `${thousands(a)} added and ` +
+	    `${thousands(r)} removed were ${what}`);
+	return kinds.length === 0 ? `${all}.` :
+	    `${all}; of those, ${kinds.join(", and ")}.`;
 }
 
 /* What a revision's page says about its changes, as text. */

@@ -258,6 +258,21 @@ test("A revision's page says what each check found", () => {
 	assert.match(revisionText(base), /\nChecks: not checked yet\.\n/);
 });
 
+test("A revision's churn names only the kinds of record that changed", () => {
+	const row = { serial: 2026122000, previous: 2026121901, fetched_at: 0,
+	    computed_at: 0, tlds: 1, changed: 0, apex: 0, added: 2795,
+	    removed: 2794, rrsig_added: 2792, rrsig_removed: 2792,
+	    nsec_added: 0, nsec_removed: 0, events: 0, headline: "",
+	    compliance: 0, summary: "s", error: null };
+	const page = (c: typeof row) => revisionPage({ serial: c.serial,
+	    copies: [], records: null, changes: c, lines: [], said: [],
+	    older: null, newer: null });
+	assert.match(page(row), /In all, 2,795 records were added and 2,794 removed; of those, 2,792 added and 2,792 removed were signatures \(RRSIG\)\./);
+	assert.doesNotMatch(page(row), /NSEC/);
+	assert.match(page({ ...row, added: 1, removed: 0, rrsig_added: 0,
+	    rrsig_removed: 0 }), /In all, 1 record was added and 0 removed\./);
+});
+
 test("Events leave out revisions with nothing to tell", () => {
 	const row = { serial: 2026122100, previous: 2026122000, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 0, apex: 0, added: 1, removed: 1,

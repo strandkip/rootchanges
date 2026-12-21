@@ -117,7 +117,7 @@ test("A revision's page lists its changes, its neighbours and its files", () => 
 	    /<h1>Root zone 2026121901: \.example signed<\/h1>/);
 	assert.match(p, /<a href="\/2026121901.diff">The full diff<\/a>/);
 	assert.match(p, /<a href="\/zones\/2026\/2026121901.axfr.gz">AXFR<\/a>/);
-	assert.match(p, /In all, 40 records were added and 39 removed, among them 30 and 30 RRSIGs and 2 and 2 NSECs\./);
+	assert.match(p, /In all, 40 records were added and 39 removed; of those, 30 added and 30 removed were signatures \(RRSIG\), and 2 added and 2 removed were NSEC records\./);
 	assert.ok(!/<script/i.test(p));
 	const t = revisionText(data);
 	assert.match(t, /^Root zone 2026121901 <&> \u0001 changed\n\nIn all,/);
