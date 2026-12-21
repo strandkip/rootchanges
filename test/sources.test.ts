@@ -25,17 +25,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { densityText, heldText, sourceStats } from "../src/sources.ts";
-import { archivePage, archiveText, MOVED } from "../src/page.ts";
-import { coverage } from "../src/coverage.ts";
-
-const page = (list: ReturnType<typeof sourceStats>) => archivePage({
-    revisions: [], count: 0, servers: [], problems: [], changes: new Map(),
-    coverage: coverage([], 0), size: [], signing: [], keys: [],
-    sources: list, events: [], now: 0 });
-const text = (list: ReturnType<typeof sourceStats>) => archiveText({
-    revisions: [], count: 0, servers: [], problems: [], changes: new Map(),
-    coverage: coverage([], 0), size: [], signing: [], keys: [],
-    sources: list, events: [], now: 0 });
+import { sourcesPage, sourcesTextPage } from "../src/page.ts";
 
 const SOURCES = [
 	{ name: "rootchanges", title: "rootchanges", url: "https://r.example/",
@@ -78,31 +68,25 @@ test("Each source's zones, span, days held and gaps", () => {
 	    "2 of 1,097 days (0.2%), 1 gap, the longest 1,095 days");
 });
 
-test("The archive credits each source, escaped", () => {
+test("The sources page credits each source, escaped", () => {
 	const s = sourceStats(SOURCES, [h("saveroot", 20140305, 1)]);
-	const p = page(s);
+	const p = sourcesPage(s);
 	assert.match(p, /<tr><td><a href="https:\/\/s\.example\/">saveroot<\/a><\/td><td>1 zone, 2014030500 to 2014030500<\/td><td>1 of 1 day \(100\.0%\), no gaps<\/td><\/tr>/);
-	assert.match(p, /<h3>saveroot<\/h3>\n<p>Someone's &lt;archive&gt; &amp; more\. <a href="https:\/\/s\.example\/">/);
+	assert.match(p, /<h2>saveroot<\/h2>\n<p>Someone's &lt;archive&gt; &amp; more\. <a href="https:\/\/s\.example\/">/);
 	assert.doesNotMatch(p, /<script/);
-	assert.match(page([]), /<h2 id="sources">Sources<\/h2>\n<p>[^<]*<\/p>\n<p>None yet\.<\/p>/);
-	const t = text(s);
+	assert.match(sourcesPage([]), /<p>None yet\.<\/p>/);
+	const t = sourcesTextPage(s);
 	assert.match(t, /\n\| saveroot \| https:\/\/s\.example\/ \| 1 zone, 2014030500 to 2014030500 \| 1 of 1 day \(100\.0%\), no gaps \|\n/);
-	assert.match(t, /\n### saveroot\n\nSomeone's <archive> & more\.\n\n/);
+	assert.match(t, /\n## saveroot\n\nSomeone's <archive> & more\.\n\n/);
 });
 
-test("The archive gives each source's terms, and whether they allow derived data",
+test("The sources page gives each source's terms, and whether they allow derived data",
     () => {
 	const s = sourceStats(SOURCES, []);
-	const p = page(s);
+	const p = sourcesPage(s);
 	assert.match(p, /<p>Terms: Ours to give\. Its terms allow derived datasets: where it holds a revision's records, they may be downloaded here\.<\/p>/);
 	assert.match(p, /<p>Terms: Not &lt;known&gt;\. Nothing derived from it is offered for download here, until its terms are known to allow it; it still counts towards confidence\.<\/p>/);
-	const t = text(s);
+	const t = sourcesTextPage(s);
 	assert.match(t, /\nTerms: Ours to give\. Its terms allow derived datasets: /);
 	assert.match(t, /\nTerms: Not <known>\. Nothing derived from it is offered /);
-});
-
-test("The old sources page sends people to the archive", () => {
-	assert.equal(MOVED["/sources"], "/archive#sources");
-	assert.equal(MOVED["/sources.txt"], "/archive.txt");
-	assert.match(page([]), /<h2 id="sources">/);
 });

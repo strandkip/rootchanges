@@ -46,8 +46,7 @@ page has a text twin at the same address with `.txt` added.
 
 - `/archive`: how revisions are fetched and checked, coverage, with
   what is being back-filled and a link to `/coverage` for the detail,
-  the sources with their credit and terms (`/sources`, where they used
-  to be, redirects here), the newest revisions with their files, how each server last
+  a link to `/sources`, the newest revisions with their files, how each server last
   answered, and recent problems.
 - `/today`: the newest revision's TLDs by type, its DS records by
   algorithm and digest type, and the root zone's own keys.
@@ -81,7 +80,7 @@ and `/keys.txt`. Days the archive holds no revision for are left blank
 in every chart, not filled from the day before. The longest such gap, if
 it is a month or more and a tenth of the chart's span, from its first
 day to its last, is squeezed into a break in the time axis, so that the
-days held get the room. `/archive` lists where the revisions come from,
+days held get the room. `/sources` lists where the revisions come from,
 with credit to those who kept them, how much of the root zone's history each
 holds, and what its terms allow. Each revision's records can be
 downloaded, those held with most confidence, headed by what they are

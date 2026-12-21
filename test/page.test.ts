@@ -26,7 +26,7 @@ import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
 import { archivePage, archiveText, byRecent, coveragePage, coverageTextPage,
     CSP, eventsPage, eventsText, frontPage, historyPage, historyText,
-    notable, revisionPage, textPage,
+    notable, revisionPage, sourcesPage, sourcesTextPage, textPage,
     THEME_PAGES, themeOf, todayPage, todayText } from "../src/page.ts";
 import { typeBar } from "../src/size.ts";
 import { type Revision } from "../src/poll.ts";
@@ -71,7 +71,7 @@ const data = {
 	changes: new Map(),
 	coverage: coverage([], 0),
 	size: [],
-	signing: [], keys: [], sources: [], events: [],
+	signing: [], keys: [], events: [],
 	now: 0,
 };
 const page = archivePage(data);
@@ -115,12 +115,13 @@ test("An e-mail address appears only when there is one", () => {
 
 test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
-	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0))]) {
+	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
+	    sourcesPage([])]) {
 		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.strandkip\.nl\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
 	}
 	for (const text of [textPage(data, ""), archiveText(data),
 	    todayText(data), historyText(data), eventsText(data),
-	    coverageTextPage(coverage([], 0))])
+	    coverageTextPage(coverage([], 0)), sourcesTextPage([])])
 		assert.match(text, /\n\nThe analysis and visualisations here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
@@ -181,11 +182,11 @@ test("The front page introduces the three themes, on four pages, and holds no ta
 	assert.match(l, /^# rootchanges\n/);
 	for (const t of ["archive", "today", "history", "events"])
 		assert.match(l, new RegExp(`\\nhttps://rootchanges\\.strandkip\\.nl/${t}\\.txt\\n`));
-	assert.match(l, /https:\/\/rootchanges\.strandkip\.nl\/coverage\.txt: which days are held/);
+	assert.match(l, /\/sources\.txt and https:\/\/rootchanges\.strandkip\.nl\/coverage\.txt/);
 });
 
 test("The archive's methodology comes first; servers and problems are folded", () => {
-	const order = [...page.matchAll(/<h2[^>]*>([^<]*)<\/h2>/g)].map((m) => m[1]);
+	const order = [...page.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
 	assert.deepEqual(order, ["Coverage", "Sources", "Newest revisions",
 	    "Servers", "Recent problems"]);
 	const folded = [...page.matchAll(/<details class="section">\n<summary><h2>([^<]*)<\/h2><\/summary>/g)]
@@ -202,6 +203,7 @@ test("Every page links to the themes, marking the one it is in", () => {
 	assert.match(nav(historyPage(data)), /<a href="\/history" aria-current="page">/);
 	assert.match(nav(eventsPage(data)), /<a href="\/events" aria-current="page">/);
 	assert.match(nav(coveragePage(coverage([], 0))), /<a href="\/archive" aria-current="page">/);
+	assert.match(nav(sourcesPage([])), /<a href="\/archive" aria-current="page">/);
 	const rev = revisionPage({ serial: 2026121901, copies: [], records: null,
 	    changes: null, lines: [], older: 2026121900, newer: null });
 	assert.match(nav(rev), /<a href="\/archive" aria-current="page">/);
@@ -263,11 +265,12 @@ test("Both pages say what confidence means", () => {
 		assert.match(p, /Confidence runs from 1 to 5: 5 when a revision's ZONEMD and DNSSEC check, 4 when every signature checks but there is no ZONEMD/);
 });
 
-test("The front page, the archive and coverage reload each minute", () => {
+test("The front page, the archive, coverage and sources reload each minute", () => {
 	const refresh = /<meta http-equiv="refresh" content="60">/;
 	assert.match(page, refresh);
 	assert.match(frontPage(data), refresh);
 	assert.match(coveragePage(coverage([], 0)), refresh);
+	assert.match(sourcesPage([]), refresh);
 });
 
 test("The history page links the tables' pages, not their text", () => {
@@ -318,23 +321,16 @@ test("The type bar's names wrap rather than run off its edge", () => {
 	assert.ok(ys.every((y) => y < h));
 });
 
-test("The archive credits each source, with its terms, and says what is being back-filled", () => {
-	const src = { name: "x", title: "example/archive", url:
-	    "https://example.org/archive", credit: "Kept by <someone>.",
-	    terms: "Unknown.", derived: 0, zones: 2, earliest: 2014030500,
-	    latest: 2014030600, span: 2, days: 2, gaps: 0, longest: 0 };
-	const now = Date.UTC(2026, 11, 21, 12);
-	const c = coverage([{ date: 20140305, n: 1 }], now,
+test("The archive says what is being back-filled, and points at the sources", () => {
+	const c = coverage([{ date: 20140305, n: 1 }], Date.UTC(2026, 11, 21, 12),
 	    [{ source: "example/archive", zones: 7, first: 2014030500,
 	    last: 2014030600 }]);
-	const p = archivePage({ ...data, sources: [src], coverage: c });
-	assert.match(p, /<h3>example\/archive<\/h3>\n<p>Kept by &lt;someone&gt;\. <a href="https:\/\/example\.org\/archive">/);
-	assert.match(p, /<p>Terms: Unknown\. Nothing derived from it is offered/);
-	assert.match(p, /being back-filled/i);
-	assert.ok(p.indexOf("Being back-filled now") > 0 && p.indexOf("Being back-filled now") < p.indexOf('<svg class="strip"'));
-	const t = archiveText({ ...data, sources: [src], coverage: c });
-	assert.match(t, /\n### example\/archive\n\nKept by <someone>\.\n\nTerms: Unknown\. /);
-	assert.match(t, /being back-filled/i);
-	assert.doesNotMatch(archivePage({ ...data, sources: [src] }),
-	    /being back-filled/i);
+	const p = archivePage({ ...data, coverage: c });
+	const at = p.indexOf("Being back-filled now: example/archive, 7 zones");
+	assert.ok(at > 0 && at < p.indexOf('<svg class="strip"'));
+	assert.match(archiveText({ ...data, coverage: c }),
+	    /\n\nBeing back-filled now: example\/archive, 7 zones/);
+	assert.doesNotMatch(archivePage(data), /Being back-filled/);
+	assert.match(p, /<a href="\/sources">The sources<\/a> lists each/);
+	assert.match(archiveText(data), /on what terms: https:\/\/rootchanges\.strandkip\.nl\/sources\.txt/);
 });
