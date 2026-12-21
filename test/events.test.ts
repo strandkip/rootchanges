@@ -97,6 +97,10 @@ test("A TLD's name servers, glue and DS", () => {
 	assert.deepEqual(said(zone(1), zone(2, ["example.\t86400\tIN\tDS\t999 13 2 " +
 	    "04".repeat(32)], [/^example\.\t86400\tIN\tDS/])),
 	    ["example ds: .example's DS records changed: key 999 added and key 12345 removed; the keys are ECDSAP256SHA256, comparable to a 128-bit symmetric key, a traditional algorithm."]);
+	assert.deepEqual(said(zone(1), zone(2, ["example.\t86400\tIN\tDS\t12345 13 2 " +
+	    "02".repeat(32)], [/^example\.\t86400\tIN\tDS/])),
+	    ["example ds: .example's DS records changed."],
+	    "the same tag with a new digest: no keys to describe");
 });
 
 test("The root zone's own keys are named, never 'the apex'", () => {
