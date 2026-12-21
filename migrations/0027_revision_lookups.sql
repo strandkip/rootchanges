@@ -13,8 +13,11 @@ CREATE TABLE ns_due (
 ALTER TABLE dns_lookups ADD COLUMN serial INTEGER;
 CREATE INDEX dns_lookups_serial ON dns_lookups (serial);
 
--- The newest revision already recorded, if we fetched it, is looked up
--- for at once, rather than waiting for the next.
+-- The newest recorded revision, if we fetched it, is looked up for at
+-- once, rather than waiting for the next fetch. If it came from an
+-- archive, nothing is queued: ns_names.last_serial then names that
+-- revision, so an earlier fetch's names cannot be told apart, and the
+-- next fetch queues its own.
 INSERT OR IGNORE INTO ns_due (serial, name) SELECT n.last_serial, n.name
     FROM ns_names n WHERE n.last_serial = (SELECT max(serial) FROM
     ns_recorded) AND EXISTS (SELECT 1 FROM revisions r WHERE r.serial =
