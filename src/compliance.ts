@@ -160,7 +160,9 @@ export const CHECKS: Check[] = [
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
 	{ id: "glue-dns", name: "glue and the DNS", group: 4,
 	    title: "Every glue address is one the DNS gives for its name " +
-	    "server, in the first lookup within two days after the revision",
+	    "server, looked up for the revision just after it was fetched, " +
+	    "or, for one from before such lookups, in the first lookup " +
+	    "within two days after it",
 	    references: [{ text: "IANA, Technical requirements for " +
 	    "authoritative name servers (consistency between glue and " +
 	    "authoritative data)",
@@ -540,8 +542,9 @@ function glueDns(rrs: RR[], lookups: Map<string, string[]> | null):
 		return { check: id, verdict: "not checked", detail: "no glue" };
 	const asked = [...glue].filter(([n]) => lookups?.has(n));
 	if (asked.length === 0)
-		return { check: id, verdict: "not checked", detail: "no lookup " +
-		    "of its name servers within two days after it" };
+		return { check: id, verdict: "not checked", detail: "no answered " +
+		    "lookup of its name servers, made for it or within two days " +
+		    "after it" };
 	const wrong: string[] = [], extra: string[] = [];
 	for (const [n, addresses] of asked) {
 		const dns = new Set(lookups!.get(n));

@@ -41,6 +41,15 @@ const DAY = 86_400_000;
 /* How many of each kind of lookup one scheduled run makes at most. */
 export const LOOKUP_BATCH = 50;
 
+/*
+ * A revision we fetch has its name servers looked up straight after,
+ * up to this many names a run, this many at once (Joe, 21 December
+ * 2026): about 4,000 names take some thirty runs. Each name is two
+ * queries and a write, which keeps a run well inside its subrequests.
+ */
+export const REVISION_LOOKUPS = 150;
+export const LOOKUPS_AT_ONCE = 10;
+
 export const GLUE = "root zone glue";
 export const DNS = "dns";
 export const CYMRU = "Team Cymru";
@@ -55,14 +64,23 @@ export interface NsStore {
 	/* The newest revision shown, unless its name servers are recorded. */
 	unrecordedNewest(): Promise<Kept | null>;
 	read(object: string): Promise<Uint8Array | null>;
-	/* The names and glue of a revision; names it lacks drop out. */
+	/*
+	 * The names and glue of a revision; names it lacks drop out. With
+	 * queue, each name is also due to be looked up for the revision.
+	 */
 	recordGlue(serial: number, at: number, names: string[],
-	    glue: [string, string][]): Promise<void>;
+	    glue: [string, string][], queue?: boolean): Promise<void>;
+	/* Names due to be looked up for a revision, newest revision first. */
+	revisionNamesDue(limit: number):
+	    Promise<{ serial: number; name: string }[]>;
 	/* Names not looked up in the DNS since before. */
 	namesDue(before: number, limit: number): Promise<string[]>;
-	/* answered: both queries had an answer, NOERROR or NXDOMAIN. */
+	/*
+	 * answered: both queries had an answer, NOERROR or NXDOMAIN. With
+	 * serial, the lookup was for that revision, and is no longer due.
+	 */
 	recordDns(name: string, at: number, addresses: string[],
-	    detail: string, answered: boolean): Promise<void>;
+	    detail: string, answered: boolean, serial?: number): Promise<void>;
 	/* Addresses current in either provenance, not asked of source since before. */
 	addressesDue(source: string, before: number, limit: number):
 	    Promise<string[]>;
@@ -185,39 +203,72 @@ export function glueStep(store: NsStore, now: number): Step {
 		 * for the next run, rather than recorded with no name servers.
 		 */
 		const ns = nameServers(k.kind, b);
-		await store.recordGlue(k.serial, now, ns.names, ns.glue);
+		/*
+		 * Only our own fetches are looked up for: the DNS today says
+		 * nothing of a revision from an archive.
+		 */
+		await store.recordGlue(k.serial, now, ns.names, ns.glue,
+		    k.origin === "rootchanges");
 	});
+}
+
+/* Looks one name up, A and AAAA, and records what the DNS gave. */
+async function lookUp(store: NsStore, net: Lookup, now: number,
+    name: string, serial?: number): Promise<void> {
+	const found: string[] = [];
+	const notes: string[] = [];
+	let answered = true;
+	for (const type of [A, AAAA]) {
+		let a: Answer;
+		try {
+			a = await net.query(name, type);
+		} catch {
+			notes.push(`${type === A ? "A" : "AAAA"} failed`);
+			answered = false;
+			continue;
+		}
+		if (a.status !== 0 && a.status !== 3)
+			answered = false;
+		notes.push(`${type === A ? "A" : "AAAA"} ${a.status === 0 ?
+		    (a.ad ? "validated" : "not validated") : `rcode ${a.status}`}`);
+		for (const r of a.records) {
+			const b = r.type === type ? parseAddress(r.data) : null;
+			if (b !== null && b.length === (type === A ? 4 : 16))
+				found.push(addressText(b));
+		}
+	}
+	await store.recordDns(name, now, [...new Set(found)],
+	    `from ${net.resolver}: ${notes.join(", ")}`, answered, serial);
 }
 
 /* Looks name servers up in the DNS, each at most once a day. */
 export function dnsStep(store: NsStore, net: Lookup, now: number,
     limit = LOOKUP_BATCH): Step {
-	return batched(() => store.namesDue(now - DAY, limit), async (name) => {
-		const found: string[] = [];
-		const notes: string[] = [];
-		let answered = true;
-		for (const type of [A, AAAA]) {
-			let a: Answer;
-			try {
-				a = await net.query(name, type);
-			} catch {
-				notes.push(`${type === A ? "A" : "AAAA"} failed`);
-				answered = false;
-				continue;
-			}
-			if (a.status !== 0 && a.status !== 3)
-				answered = false;
-			notes.push(`${type === A ? "A" : "AAAA"} ${a.status === 0 ?
-			    (a.ad ? "validated" : "not validated") : `rcode ${a.status}`}`);
-			for (const r of a.records) {
-				const b = r.type === type ? parseAddress(r.data) : null;
-				if (b !== null && b.length === (type === A ? 4 : 16))
-					found.push(addressText(b));
-			}
-		}
-		await store.recordDns(name, now, [...new Set(found)],
-		    `from ${net.resolver}: ${notes.join(", ")}`, answered);
-	});
+	return batched(() => store.namesDue(now - DAY, limit),
+	    (name) => lookUp(store, net, now, name));
+}
+
+/*
+ * Looks up the name servers of revisions we fetched, several at once,
+ * before the run's other work, and none begun at or after until. Each
+ * lookup records its own time, so that a revision's lookups say when
+ * each was made. Returns how many were done.
+ */
+export async function revisionLookups(store: NsStore, net: Lookup,
+    until: number, { limit = REVISION_LOOKUPS, atOnce = LOOKUPS_AT_ONCE,
+    now = () => Date.now() }: { limit?: number; atOnce?: number;
+    now?: () => number } = {}): Promise<number> {
+	if (now() >= until)
+		return 0;
+	const due = await store.revisionNamesDue(limit);
+	let done = 0;
+	for (let i = 0; i < due.length && now() < until; i += atOnce) {
+		const chunk = due.slice(i, i + atOnce);
+		const results = await Promise.allSettled(chunk.map((d) =>
+		    lookUp(store, net, now(), d.name, d.serial)));
+		done += results.filter((r) => r.status === "fulfilled").length;
+	}
+	return done;
 }
 
 /* Asks Team Cymru who originates each address, at most once a day. */

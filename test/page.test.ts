@@ -26,7 +26,7 @@ import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
 import { archivePage, archiveText, byRecent, coveragePage, coverageTextPage,
     compliancePage, complianceText, CSP, eventsPage, eventsText, frontPage,
-    historyPage, historyText, notable, revisionPage, sourcesPage, sourcesTextPage, textPage,
+    historyPage, historyText, notable, revisionPage, revisionText, sourcesPage, sourcesTextPage, textPage,
     THEME_PAGES, themeOf, todayPage, todayText } from "../src/page.ts";
 import { typeBar } from "../src/size.ts";
 import { CHECKS, summarise, windowDays } from "../src/compliance.ts";
@@ -238,6 +238,26 @@ test("A revision too far from the one before says so, with no diff", () => {
 	assert.equal(notable(row), false);
 });
 
+test("A revision's page says what each check found", () => {
+	const base = { serial: 2026121901, copies: [], records: null,
+	    changes: null, lines: [], said: [], older: null, newer: null };
+	const checks = [
+		{ check: "glue-dns", verdict: "inconsistent", detail: "glue the " +
+		    "DNS does not give: ans1.canar.sd. 196.29.180.14" },
+		{ check: "serial", verdict: "consistent", detail: "after 2026121900" },
+		{ check: "retired", verdict: "consistent", detail: "unknown check" },
+	];
+	const html = revisionPage({ ...base, checks });
+	assert.match(html, /<h2>Checks<\/h2>\n<p>Each check is held to the references in force on the revision's own date; <a href="\/compliance">Compliance<\/a> has each/);
+	assert.match(html, /<tr><td>Serial<\/td><td>consistent<\/td><td>after 2026121900<\/td><\/tr>\n<tr><td>Glue and the DNS<\/td><td><span class="bad">inconsistent<\/span><\/td><td>glue the DNS does not give: ans1\.canar\.sd\. 196\.29\.180\.14<\/td><\/tr>/,
+	    "in the checks' order");
+	assert.doesNotMatch(html, /unknown check/, "only checks still listed");
+	const text = revisionText({ ...base, checks });
+	assert.match(text, /\n  Glue and the DNS: inconsistent; glue the DNS does not give: ans1\.canar\.sd\. 196\.29\.180\.14\n/);
+	assert.match(revisionPage(base), /<h2>Checks<\/h2>\n<p>Not checked yet\.<\/p>/);
+	assert.match(revisionText(base), /\nChecks: not checked yet\.\n/);
+});
+
 test("Events leave out revisions with nothing to tell", () => {
 	const row = { serial: 2026122100, previous: 2026122000, fetched_at: 0,
 	    computed_at: 0, tlds: 1, changed: 0, apex: 0, added: 1, removed: 1,
@@ -397,7 +417,12 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	assert.match(p, /Reference: observed practice: no published list[^<]*; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9499#section-7">RFC 9499, section 7 \(glue, zone cut, delegation\)<\/a>; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9471">RFC 9471<\/a>; <a href="[^"]*sac-048-en\.pdf">SSAC, SAC048, section 4\.2 \(orphan glue\)<\/a>; <a href="https:\/\/www\.iana\.org\/help\/nameserver-requirements">/);
 	assert.match(p, /Newest, <a href="\/2026122100">2026122100<\/a>: inconsistent, SHA-1 .*\.a &amp; \.b\./);
 	assert.match(p, /<h2>Since 1 Nov 2026<\/h2>/);
-	assert.match(p, /Since 1 Nov 2026, 54 revisions checked: 54 inconsistent\. Inconsistent in revisions from 2019061100 to 2026122100/);
+	assert.match(p, /Since 1 Nov 2026, 54 revisions checked: 54 inconsistent\. Inconsistent in revisions from <a href="\/2019061100">2019061100<\/a> to <a href="\/2026122100">2026122100<\/a>, not necessarily throughout; each revision's page says what was found\./);
+	/* One revision is named once. */
+	const one = complianceText({ ...data, compliance: { ...COMPLIANCE,
+	    checks: COMPLIANCE.checks.map((c) => ({ ...c, first: c.last })) } });
+	assert.match(one, /Inconsistent in 2026122100, whose page says what was found\./);
+	assert.doesNotMatch(one, /from 2026122100 to 2026122100/);
 	assert.match(p, /Nothing checked since 1 Nov 2026 yet\./);
 	assert.match(p, /Checked so far: 1,200 of the 17,000 revisions held, from 2022010100 to 2026122100\./);
 	assert.match(p, /<a href="\/compliance" aria-current="page">/);

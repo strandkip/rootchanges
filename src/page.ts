@@ -38,8 +38,8 @@ import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
 import { type Line } from "./diff.ts";
 import { and } from "./events.ts";
 import { basisText } from "./confidence.ts";
-import { type CheckSummary, type Compliance, type Day, type Reference,
-    type Verdict } from "./compliance.ts";
+import { CHECKS, type CheckSummary, type Compliance, type Day,
+    type Reference, type Verdict } from "./compliance.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
 import { type ChangeRow, headlineOf } from "./store.ts";
@@ -97,6 +97,8 @@ export interface RevisionData {
 	said: string[];		/* its events' sentences */
 	older: number | null;
 	newer: number | null;
+	/* Its checks' results (decision 0013); none until it is checked. */
+	checks?: { check: string; verdict: string; detail: string }[];
 }
 
 export const CSP = "default-src 'none'; style-src 'unsafe-inline'; " +
@@ -807,6 +809,41 @@ function changesProse(d: RevisionData): string {
 	return "";
 }
 
+/* A revision's check results, in the order the checks are listed. */
+function checkRows(d: RevisionData):
+    { name: string; verdict: string; detail: string }[] {
+	const got = d.checks ?? [];
+	return CHECKS.flatMap((c) => got.filter((r) => r.check === c.id)
+	    .map((r) => ({ name: cap(c.name), verdict: r.verdict,
+	    detail: r.detail })));
+}
+
+const CHECKS_LEDE = "Each check is held to the references in force on " +
+    "the revision's own date; Compliance has each check, its reference, " +
+    "and how the root zone has fared lately.";
+
+function checksHtml(d: RevisionData): string {
+	const rows = checkRows(d);
+	return `<h2>Checks</h2>
+<p>${rows.length === 0 ? "Not checked yet." :
+	    esc(CHECKS_LEDE).replace("Compliance",
+	    '<a href="/compliance">Compliance</a>')}</p>${rows.length === 0 ? "" :
+	    `\n<table>
+<tr><th>Check</th><th>Verdict</th><th>What was found</th></tr>
+${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.verdict ===
+	    "inconsistent" ? `<span class="bad">${esc(r.verdict)}</span>` :
+	    esc(r.verdict)}</td><td>${esc(r.detail)}</td></tr>`).join("\n")}
+</table>`}`;
+}
+
+function checksText(d: RevisionData): string[] {
+	const rows = checkRows(d);
+	return rows.length === 0 ? ["Checks: not checked yet."] :
+	    [`Checks, as at ${SITE}/compliance: ${CHECKS_LEDE}`, "",
+	    ...rows.map((r) => `  ${r.name}: ${r.verdict}` +
+	    (r.detail === "" ? "" : `; ${r.detail}`))];
+}
+
 export function revisionPage(d: RevisionData, contact = CONTACT): string {
 	const c = d.changes;
 	const near = [d.older === null ? "" :
@@ -856,6 +893,8 @@ ${prose === "" ? "" : `<p>${esc(prose)}</p>`}
 ${d.said.length === 0 ? "" : `<ul>\n${d.said.map((s) =>
 	    `<li>${esc(s)}</li>`).join("\n")}\n</ul>\n`}${lines}
 ${full}
+
+${checksHtml(d)}
 
 <h2>Files</h2>
 <p>${recordsProse(d, true)}</p>
@@ -934,6 +973,7 @@ export function revisionText(d: RevisionData): string {
 			l.push("", churn(c));
 		l.push("", `Every record added or removed: ${SITE}/${d.serial}.diff`);
 	}
+	l.push("", ...checksText(d));
 	l.push("", recordsProse(d, false), "", "Files, each gzipped:");
 	for (const r of d.copies)
 		l.push(`  ${r.object === null ? NOT_OFFERED :
@@ -1099,9 +1139,18 @@ function newestText(s: CheckSummary): string {
 }
 
 function spanText(s: CheckSummary): string {
-	return s.first === null || s.last === null ? "" :
-	    `Inconsistent in revisions from ${s.first} to ${s.last}, not ` +
-	    "necessarily throughout.";
+	if (s.first === null || s.last === null)
+		return "";
+	if (s.first === s.last)
+		return `Inconsistent in ${s.first}, whose page says what was ` +
+		    "found.";
+	return `Inconsistent in revisions from ${s.first} to ${s.last}, not ` +
+	    "necessarily throughout; each revision's page says what was found.";
+}
+
+/* Serials in text already escaped, as links to their pages. */
+function serialLinks(html: string): string {
+	return html.replace(/\b([12][0-9]{9})\b/g, "<a href=\"/$1\">$1</a>");
 }
 
 /* The window's verdicts, as a sentence. */
@@ -1270,7 +1319,7 @@ ${c.checks.map((s) => `<h2>${esc(cap(s.check.name))}</h2>
 <p>${esc(newestText(s)).replace(/^Newest, ([0-9]+)/,
 	    "Newest, <a href=\"/$1\">$1</a>")}</p>
 <p>${esc(windowText(c, s))}${spanText(s) === "" ? "" :
-	    ` ${esc(spanText(s))}`}</p>`).join("\n")}`}`, contact);
+	    ` ${serialLinks(esc(spanText(s)))}`}</p>`).join("\n")}`}`, contact);
 }
 
 export function complianceText(d: PageData, contact = CONTACT): string {

@@ -48,8 +48,9 @@ reference: never work in it). Get the DNS exactly right.
   `src/work.ts`: how a scheduled run shares its time among the
   inbox, working out, canonical forms and the name servers' lookups.
   `src/nameservers.ts`: the newest revision's name servers, their
-  addresses from glue and from the DNS, and who originates each,
-  from Team Cymru and Cloudflare Radar (decision 0011).
+  addresses from glue and from the DNS (daily, and for each revision
+  we fetch, from `ns_due`, by `revisionLookups`), and who originates
+  each, from Team Cymru and Cloudflare Radar (decision 0011).
   `src/ianadb.ts`: IANA's root zone database, fetched daily as JSON,
   each version kept in R2 under `references/`, for the compliance
   checks (decision 0013).
@@ -70,7 +71,8 @@ reference: never work in it). Get the DNS exactly right.
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, the themes' pages (`/archive`, `/today`, `/history`,
   `/events`, decision 0012; `/compliance`, decision 0013) and the
-  rest, each with its text twin.
+  rest, each with its text twin; each revision's page lists what its
+  checks found.
   `src/index.ts`: the Worker.
 - `migrations/`: D1's schema, applied by CI before each deploy. A
   revision whose `stats` row lacks a column added later (`keys` is
@@ -175,6 +177,12 @@ reference: never work in it). Get the DNS exactly right.
   address, `Team Cymru` or `Cloudflare Radar` for an origin, each with
   when it was first and last seen (Joe, 20 December 2026, decision
   0011). Keep every source's answer; never merge them into one.
+  Each revision we fetch has its name servers looked up for it, straight
+  after, before a run's other work (`revisionLookups`): the glue check
+  compares the revision with those, not with the daily round, which
+  could miss most names while back-fill work took the runs (Joe, 21
+  December 2026). Archive revisions get none: today's DNS says nothing
+  of them.
 - Text that names a key by its tag describes it too: its algorithm,
   an RSA key's modulus, the symmetric key it is comparable to (NIST SP
   800-57 Part 1, table 2) and whether its algorithm is traditional or

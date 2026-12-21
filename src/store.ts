@@ -353,7 +353,9 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	/*
 	 * Also pending again, once: a revision worked out before the
 	 * window for its glue's lookups closed, from when lookups began,
-	 * so that its glue is checked against them (decision 0013).
+	 * so that its glue is checked against them (decision 0013); and,
+	 * once, a revision whose own lookups were all made after it was
+	 * worked out.
 	 */
 	async pending(limit: number): Promise<Kept[]> {
 		const { results } = await this.db.prepare("SELECT r.serial, " +
@@ -366,7 +368,10 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    "((s.serial IS NULL OR s.keys IS NULL OR c.events IS NULL OR " +
 		    "c.compliance IS NULL OR (c.computed_at < c.fetched_at + ?2 " +
 		    "AND ?3 >= c.fetched_at + ?2 AND c.fetched_at >= (SELECT " +
-		    "min(at) FROM dns_lookups) - ?2)) " +
+		    "min(at) FROM dns_lookups) - ?2) OR (EXISTS (SELECT 1 FROM " +
+		    "dns_lookups l WHERE l.serial = c.serial AND l.at > " +
+		    "c.computed_at) AND NOT EXISTS (SELECT 1 FROM ns_due n WHERE " +
+		    "n.serial = c.serial))) " +
 		    "AND c.error IS NULL) " +
 		    "ORDER BY r.serial DESC LIMIT ?1").bind(limit, LOOKUP_WINDOW,
 		    this.now()).all<Kept>();
@@ -374,14 +379,20 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	/*
-	 * The first answered lookup of each name in the window after at:
-	 * what the DNS said each name server's addresses were just after a
-	 * revision.
+	 * What the DNS said each name server's addresses were just after a
+	 * revision: the answered lookups made for it, if any were, or else
+	 * the first answered lookup of each name in the window after at.
 	 */
-	async lookupsAfter(at: number): Promise<Map<string, string[]>> {
-		const { results } = await this.db.prepare("SELECT name, addresses " +
+	async lookupsFor(serial: number, at: number):
+	    Promise<Map<string, string[]>> {
+		const made = await this.db.prepare("SELECT 1 FROM dns_lookups " +
+		    "WHERE serial = ?1 LIMIT 1").bind(serial).first();
+		const { results } = await (made !== null ? this.db.prepare(
+		    "SELECT name, addresses FROM dns_lookups WHERE serial = ?1 AND " +
+		    "answered = 1 ORDER BY at DESC").bind(serial) : this.db.prepare(
+		    "SELECT name, addresses " +
 		    "FROM dns_lookups WHERE answered = 1 AND at >= ?1 AND at < ?2 " +
-		    "ORDER BY at DESC").bind(at, at + LOOKUP_WINDOW)
+		    "ORDER BY at DESC").bind(at, at + LOOKUP_WINDOW))
 		    .all<{ name: string, addresses: string }>();
 		/* Newest first, so that each name's first lookup is set last. */
 		return new Map(results.map((r) => [r.name,
@@ -545,8 +556,11 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	async recordGlue(serial: number, at: number, names: string[],
-	    glue: [string, string][]): Promise<void> {
+	    glue: [string, string][], queue = false): Promise<void> {
 		const stmts = [
+			...(queue ? names.map((n) => this.db.prepare("INSERT OR " +
+			    "IGNORE INTO ns_due (serial, name) VALUES (?1, ?2)")
+			    .bind(serial, n)) : []),
 			...names.map((n) => this.db.prepare("INSERT INTO ns_names " +
 			    "(name, first_serial, last_serial) VALUES (?1, ?2, ?2) " +
 			    "ON CONFLICT (name) DO UPDATE SET last_serial = " +
@@ -579,14 +593,26 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		return results.map((r) => r.name);
 	}
 
+	async revisionNamesDue(limit: number):
+	    Promise<{ serial: number; name: string }[]> {
+		const { results } = await this.db.prepare("SELECT serial, name " +
+		    "FROM ns_due ORDER BY serial DESC, name LIMIT ?1").bind(limit)
+		    .all<{ serial: number; name: string }>();
+		return results;
+	}
+
 	async recordDns(name: string, at: number, addresses: string[],
-	    detail: string, answered: boolean): Promise<void> {
+	    detail: string, answered: boolean, serial?: number): Promise<void> {
 		await this.db.batch([
 			this.db.prepare("UPDATE ns_names SET checked_at = ?2 WHERE " +
 			    "name = ?1").bind(name, at),
 			this.db.prepare("INSERT OR REPLACE INTO dns_lookups (name, at, " +
-			    "answered, addresses) VALUES (?1, ?2, ?3, ?4)").bind(name, at,
-			    answered ? 1 : 0, JSON.stringify([...addresses].sort())),
+			    "answered, addresses, serial) VALUES (?1, ?2, ?3, ?4, ?5)")
+			    .bind(name, at, answered ? 1 : 0,
+			    JSON.stringify([...addresses].sort()), serial ?? null),
+			...(serial === undefined ? [] : [this.db.prepare("DELETE FROM " +
+			    "ns_due WHERE serial = ?1 AND name = ?2").bind(serial,
+			    name)]),
 			...addresses.map((a) => this.upsertAddress(name, a, DNS,
 			    detail, at)),
 		]);
