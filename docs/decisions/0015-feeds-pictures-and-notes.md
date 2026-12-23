@@ -3,7 +3,7 @@
 - **Status:** Accepted (Joe, 23 December 2026)
 - **Recorded:** 23 December 2026
 - **Adds to:** decision 0012 (events and their annotations)
-- **Built:** 1, in pull request 59; 2, in pull request 60; 3 and 4 follow, in that order
+- **Built:** 1, in pull request 59; 2, in pull request 60; 4, in pull request 62; 3 follows
 
 ## Context
 
@@ -52,10 +52,14 @@ event: notes that belong to the history, not to the feed.
    23 December 2026); a form that commits notes could be added later
    without changing where they live.
    They are shown with what they are attached to (the revision's page,
-   the events page, the TLD's page) and in the feed entry. Editing a
-   note changes its entry's `updated` time. Notes are the site's own
-   work, under CC BY 4.0 (decision 0009). A note that matches nothing
-   held is listed among the site's problems, not dropped.
+   the events page, a TLD's feed) and in the feed entry, and all
+   together at `/notes`. Editing a note changes its entry's `updated`
+   time, if its `revised` date is moved. Notes are the site's own
+   work, under CC BY 4.0 (decision 0009). A note naming an event that
+   nothing held matches is not dropped: `/notes` lists it as matching
+   nothing yet. (This said "listed among the site's problems" when
+   agreed; those are what a run of the Worker met, kept in D1, and a
+   note is neither, so it is flagged where every note is listed.)
 
 ## Consequences
 

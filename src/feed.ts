@@ -25,6 +25,7 @@
  */
 
 import { type ChangeRow, headlineOf } from "./store.ts";
+import { type Note, noteDay, noteHtml } from "./notes.ts";
 import { FEED_IDS, lineText, SITE, title, where } from "./summary.ts";
 
 export const FEED_ENTRIES = 50;
@@ -97,11 +98,13 @@ interface Entry {
 	link: string;
 	updated: number;
 	content: string;
+	notes: Note[];
 }
 
 function atom(id: string, name: string, self: string, alternate: string,
     entries: Entry[]): string {
-	const updated = Math.max(0, ...entries.map((e) => e.updated));
+	const updated = Math.max(0, ...entries.flatMap((e) => [e.updated,
+	    ...e.notes.map(noteDay)]));
 	return `<?xml version="1.0" encoding="utf-8"?>
 <feed xmlns="http://www.w3.org/2005/Atom">
 <id>${xml(id)}</id>
@@ -114,15 +117,20 @@ ${entries.map((e) => `<entry>
 <id>${xml(e.id)}</id>
 <title>${xml(e.title)}</title>
 <link rel="alternate" type="text/html" href="${xml(e.link)}"/>
-<updated>${stamp(e.updated)}</updated>
-<content type="html">${xml(entryHtml(e.content))}</content>
+<updated>${stamp(Math.max(e.updated, ...e.notes.map(noteDay)))}</updated>
+<content type="html">${xml(entryHtml(e.content) + e.notes.map((n) =>
+    `${noteHtml(n, 3, SITE)}\n`).join(""))}</content>
 </entry>
 `).join("")}</feed>
 `;
 }
 
 /* The revisions with events, newest first, with their summaries. */
-export function revisionsFeed(rows: ChangeRow[]): string {
+/* No notes, for a feed that has none to give. */
+const NONE = (): Note[] => [];
+
+export function revisionsFeed(rows: ChangeRow[],
+    notes: (serial: number) => Note[] = NONE): string {
 	return atom(`${FEED_IDS}/feed`, "Root zone changes", `${SITE}/feed`,
 	    `${SITE}/`, rows.map((r) => ({
 		id: `${FEED_IDS}/${r.serial}`,
@@ -130,12 +138,14 @@ export function revisionsFeed(rows: ChangeRow[]): string {
 		link: `${SITE}/${r.serial}`,
 		updated: r.fetched_at,
 		content: shorten(r.summary, `${SITE}/${r.serial}`),
+		notes: notes(r.serial),
 	    })));
 }
 
 /* One TLD's changes, newest first. */
 export function tldFeed(tld: string,
-    rows: { serial: number; text: string; fetched_at: number }[]): string {
+    rows: { serial: number; text: string; fetched_at: number }[],
+    notes: (serial: number) => Note[] = NONE): string {
 	const self = `${SITE}/tld/${tld}/feed`;
 	return atom(`${FEED_IDS}/tld/${tld}/feed`,
 	    `Root zone changes for ${where(tld)}`, self,
@@ -146,5 +156,6 @@ export function tldFeed(tld: string,
 		updated: r.fetched_at,
 		content: shorten(lineText({ tld, text: r.text }, r.serial),
 		    `${SITE}/${r.serial}`),
+		notes: notes(r.serial),
 	    })));
 }

@@ -60,4 +60,9 @@ tlds:
 	    >src/tlds.ts.new
 	mv src/tlds.ts.new src/tlds.ts
 
-.PHONY: all test regress fuzz typecheck build check dev tlds
+notes:
+	$(NODE) --experimental-strip-types --no-warnings tools/notes.ts \
+	    >src/notes.data.ts.new
+	mv src/notes.data.ts.new src/notes.data.ts
+
+.PHONY: all test regress fuzz typecheck build check dev tlds notes
