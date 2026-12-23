@@ -46,6 +46,21 @@ export const ICONS: Record<string, { type: string; body: Uint8Array |
 	    body: fromBase64(ICON_DATA.png180) },
 };
 
+/*
+ * The answer to a request for an icon, or null if the path is not one:
+ * a HEAD as its GET would be, without the body. h makes the site's
+ * usual headers for a type.
+ */
+export function iconResponse(path: string, head: boolean,
+    h: (type: string) => Headers): Response | null {
+	const icon = ICONS[path];
+	if (icon === undefined)
+		return null;
+	const headers = h(icon.type);
+	headers.set("cache-control", "max-age=86400");
+	return new Response(head ? null : icon.body, { headers });
+}
+
 /* The address the feeds give as their icon and logo. */
 export const FEED_ICON = "/apple-touch-icon.png";
 

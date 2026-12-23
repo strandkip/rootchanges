@@ -26,14 +26,23 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { revisionsFeed } from "../src/feed.ts";
 import { ICON_DATA } from "../src/icons.data.ts";
-import { FEED_ICON, ICON_LINKS, ICONS } from "../src/icons.ts";
-import { render } from "../tools/icons.ts";
+import { FEED_ICON, ICON_LINKS, iconResponse, ICONS } from "../src/icons.ts";
+import { coverage } from "../src/coverage.ts";
+import { coveragePage, historyPage, notesPage, type PageData,
+    revisionPage, sourcesPage } from "../src/page.ts";
+import { render, served } from "../tools/icons.ts";
 
 test("The icon's module is what art/ makes", () => {
 	assert.equal(readFileSync("src/icons.data.ts", "utf8"), render(),
 	    "run make icons, and commit both");
-	assert.equal(ICON_DATA.svg, readFileSync("art/rootchanges-avatar.svg",
-	    "utf8"));
+	assert.equal(ICON_DATA.svg, served(readFileSync(
+	    "art/rootchanges-avatar.svg", "utf8")));
+	/* Served without the drawers' comments, and still whole. */
+	assert.doesNotMatch(ICON_DATA.svg, /<!--|-->/);
+	assert.match(ICON_DATA.svg, /^<svg [^>]*>\n  <g id="seagull">/);
+	assert.match(ICON_DATA.svg, /<\/svg>\n?$/);
+	assert.equal(served("<svg>\n  <!-- a\n  b -->\n  <g/>\n</svg>\n"),
+	    "<svg>\n  <g/>\n</svg>\n");
 });
 
 test("The icons served are what they say", () => {
@@ -56,6 +65,24 @@ test("The icons served are what they say", () => {
 	assert.ok(ICONS[FEED_ICON] !== undefined, "the feeds' icon is served");
 });
 
+test("The icons are answered, to GET and to HEAD", async () => {
+	const h = (type: string) => new Headers({ "content-type": type });
+	for (const [path, icon] of Object.entries(ICONS)) {
+		const get = iconResponse(path, false, h) as Response;
+		assert.equal(get.status, 200, path);
+		assert.equal(get.headers.get("content-type"), icon.type, path);
+		assert.equal(get.headers.get("cache-control"), "max-age=86400");
+		const body = new Uint8Array(await get.arrayBuffer());
+		assert.deepEqual(body, typeof icon.body === "string" ?
+		    new TextEncoder().encode(icon.body) : icon.body, path);
+		const head = iconResponse(path, true, h) as Response;
+		assert.equal(head.headers.get("content-type"), icon.type);
+		assert.equal(await head.text(), "", `${path}, HEAD`);
+	}
+	assert.equal(iconResponse("/favicon.png", false, h), null);
+	assert.equal(iconResponse("/", false, h), null);
+});
+
 test("Every page links the icon, and the feeds name it", () => {
 	for (const path of ["/favicon.svg", "/favicon.ico",
 	    "/apple-touch-icon.png"])
@@ -63,6 +90,17 @@ test("Every page links the icon, and the feeds name it", () => {
 	const page = readFileSync("src/page.ts", "utf8");
 	assert.equal(page.split("<head>").length - 1,
 	    page.split("${ICON_LINKS}\n<style>").length - 1, "every head");
+	/* And as rendered, inside each kind of page's head. */
+	const d: PageData = { revisions: [], count: 0, servers: [],
+	    problems: [], changes: new Map(), coverage: coverage([], 0),
+	    size: [], signing: [], keys: [], events: [], said: new Map(),
+	    compliance: null, now: 0 };
+	const pages = [historyPage(d), coveragePage(coverage([], 0)),
+	    sourcesPage([]), notesPage([])];
+	for (const p of pages) {
+		const head = p.slice(p.indexOf("<head>"), p.indexOf("</head>"));
+		assert.ok(head.includes(ICON_LINKS), p.slice(0, 200));
+	}
 	const f = revisionsFeed([]);
 	assert.match(f, /<icon>https:\/\/rootchanges\.org\/apple-touch-icon\.png<\/icon>\n<logo>https:\/\/rootchanges\.org\/apple-touch-icon\.png<\/logo>/);
 });

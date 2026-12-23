@@ -42,6 +42,11 @@ export function ico(size: number, png: Buffer): Buffer {
 	return Buffer.concat([head, png]);
 }
 
+/* An SVG as served: without its comments, which are for its drawers. */
+export function served(svg: string): string {
+	return svg.replace(/[ \t]*<!--[\s\S]*?-->\n?/g, "");
+}
+
 export function render(dir = "art"): string {
 	const file = (name: string) => readFileSync(`${dir}/${name}`);
 	return `/*
@@ -54,7 +59,8 @@ export function render(dir = "art"): string {
  */
 
 export const ICON_DATA = {
-	svg: ${JSON.stringify(file("rootchanges-avatar.svg").toString("utf8"))},
+	svg: ${JSON.stringify(served(file("rootchanges-avatar.svg")
+	    .toString("utf8")))},
 	png180: "${file("rootchanges-avatar-180.png").toString("base64")}",
 	ico: "${ico(32, file("rootchanges-avatar-32.png")).toString("base64")}",
 };

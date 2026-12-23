@@ -27,7 +27,7 @@
  * archive's files are served from fetch().
  */
 
-import { ICONS } from "./icons.ts";
+import { iconResponse } from "./icons.ts";
 import { movedResponse } from "./summary.ts";
 import { inboxStep } from "./inbox.ts";
 import { canonicalKey, canonicalStep, servedContent } from "./canonical.ts";
@@ -398,13 +398,10 @@ export default {
 			return new Response(req.method === "HEAD" ? null : obj.body,
 			    { headers: h });
 		}
-		const icon = ICONS[url.pathname];
-		if (icon !== undefined) {
-			const h = headers(icon.type);
-			h.set("cache-control", "max-age=86400");
-			return new Response(req.method === "HEAD" ? null : icon.body,
-			    { headers: h });
-		}
+		const icon = iconResponse(url.pathname, req.method === "HEAD",
+		    headers);
+		if (icon !== null)
+			return icon;
 		if (url.pathname === "/robots.txt")
 			return new Response("User-agent: *\nAllow: /\n",
 			    { headers: headers("text/plain; charset=utf-8") });
