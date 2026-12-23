@@ -1,0 +1,64 @@
+# 0015. Feed entries are written for people, show the history behind a change, and can carry notes
+
+- **Status:** Accepted (Joe, 23 December 2026)
+- **Recorded:** 23 December 2026
+- **Adds to:** decision 0012 (events and their annotations)
+
+## Context
+
+The Atom feeds carried each revision's summary as plain text. Readers
+run its lines together into one block. The feeds also had an entry for
+every revision, including the ones that only re-signed the zone, and
+those are of no interest to a person. Joe asked for entries in
+paragraphs, for the uninteresting revisions to be left out, and for an
+entry to show the visualisation that puts its change in context. He
+also asked for a way to attach words of his own, and links, to an
+event: notes that belong to the history, not to the feed.
+
+## Decision
+
+1. **Entries are HTML.** Each entry's content is `type="html"`. Its
+   summary keeps its shape: each sentence is a paragraph, the list of
+   delegations is a list, and the site's own addresses are links.
+   Nothing else in a summary becomes markup.
+2. **The feed carries events.** `/feed` has an entry only for a
+   revision with at least one event (decision 0012). A revision that
+   changed only its serial, signatures, NSEC records or ZONEMD has
+   none. Such revisions keep their pages, and no entry's ID changes.
+3. **Entries show their history.** An entry whose events have a
+   visualisation includes it, drawn as it was at that revision: a TLD
+   added or removed gets the number of TLDs over time; a KSK, the keys
+   chart; a DS change, the DS share; a ZSK, a chart of the ZSKs over
+   the six months before. Readers do not run SVG in a feed, and some
+   fetch images through proxies that may refuse it. So each picture is
+   made once, as PNG, by Cloudflare's Browser Run (Cloudflare Images
+   does not rasterise SVG), and kept in R2 under `derived/`, named by
+   its serial, so that an old entry's picture never changes. Browser
+   Run is called with `fetch` and an API token kept as a Worker
+   secret, so it adds no dependency. Back-filled revisions are never
+   posted (decision 0012), so they never need a picture.
+4. **Notes.** A note is Joe's words, with titled https links, attached
+   to an event, to a TLD, to a TLD over a span of dates, or to a span
+   of dates alone. It is attached by those natural keys (serial, kind
+   of event and its subject; TLD; dates), never by a row in `events`,
+   which is worked out and can be rebuilt. Notes are written at a
+   route of the site behind Cloudflare Access, not through GitHub.
+   Unlike everything else in D1, notes cannot be rebuilt, so each
+   version of each note is kept in R2, under `notes/`, as the archive's
+   zones are: never deleted or rewritten. D1 holds an index of them.
+   They are shown with what they are attached to (the revision's page,
+   the events page, the TLD's page) and in the feed entry. Editing a
+   note changes its entry's `updated` time. Notes are the site's own
+   work, under CC BY 4.0 (decision 0009). A note that no longer
+   matches anything is reported, not dropped.
+
+## Consequences
+
+- Feeds are larger: markup roughly doubles a long entry, which is
+  still cut at `SUMMARY_MAX` characters of its text.
+- Pictures in posts need a Browser Run token, created by Joe. Workers
+  Paid includes ten browser hours a month, far more than a few
+  pictures a day need.
+- The curated list of notable moments in the root zone's history
+  (the first DS, the first AAAA, each KSK rollover) becomes a set of
+  notes, some attached to a date alone.

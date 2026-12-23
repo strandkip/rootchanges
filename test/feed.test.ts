@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { revisionsFeed, shorten, SUMMARY_MAX, tldFeed, xml } from
+import { entryHtml, revisionsFeed, shorten, SUMMARY_MAX, tldFeed, xml } from
     "../src/feed.ts";
 import { recordsHeader, revisionPage, revisionText, type RevisionData } from "../src/page.ts";
 import { type ChangeRow } from "../src/store.ts";
@@ -50,7 +50,8 @@ test("The feed has one entry per revision, escaped", () => {
 	assert.equal((f.match(/<entry>/g) ?? []).length, 2);
 	assert.match(f, /<title>Root zone 2026121901: 1 delegation changed<\/title>/);
 	assert.match(f, /<title>Root zone 2026121900: the first in the archive<\/title>/);
-	assert.match(f, /<content type="text">Root zone 2026121901 &lt;&amp;&gt; \uFFFD changed\n<\/content>/);
+	/* HTML, escaped once as HTML and once more as XML. */
+	assert.match(f, /<content type="html">&lt;p&gt;Root zone 2026121901 &amp;lt;&amp;amp;&amp;gt; \uFFFD changed&lt;\/p&gt;\n<\/content>/);
 	assert.ok(!/[\u0000-\u0008]/.test(f));
 	assert.match(revisionsFeed([]), /<updated>1970-01-01T00:00:00Z<\/updated>/);
 });
@@ -69,7 +70,9 @@ test("A long summary is cut at a line, saying where the rest is", () => {
 	    "https://x/2026121900\\n$"));
 	assert.ok(kept > 100);
 	const f = revisionsFeed([{ ...row, summary: long }]);
-	assert.ok(f.length < SUMMARY_MAX + 2000, `${f.length}`);
+	/* Cut as text, so its markup, escaped, adds a few times as much. */
+	assert.ok(f.length < SUMMARY_MAX * 4, `${f.length}`);
+	assert.match(f, /\.\.\. and [0-9,]+ more lines: &lt;a href=/);
 	/* One line longer than the limit: cut at a space, not in a word. */
 	const words = "word ".repeat(3000);
 	const w = shorten(words, "L");
@@ -78,8 +81,35 @@ test("A long summary is cut at a line, saying where the rest is", () => {
 	/* A TLD's feed is cut the same way. */
 	const t = tldFeed("com", [{ serial: 2026121900, fetched_at: 0,
 	    text: `com: ${"ns changed ".repeat(2000)}` }]);
-	assert.match(t, /\.\.\. and 1 more line: https:\/\/rootchanges\.org\/2026121900/);
+	assert.match(t, /\.\.\. and 1 more line: &lt;a href=&quot;https:\/\/rootchanges\.org\/2026121900&quot;/);
 	assert.ok(t.length < SUMMARY_MAX + 1000, `${t.length}`);
+});
+
+test("A summary is paragraphs, its delegations a list, its links links", () => {
+	const s = "Root zone 2026122000 (fetched 20 Dec, ZONEMD and DNSSEC), " +
+	    "changes since 2026121901:\n\nA new ZSK was published.\n" +
+	    "example lost its DS.\n\nIn detail:\n\n  com: NS a.example " +
+	    "added.\n  example: DS 1 8 2 removed.\n  ... and 3 more lines: " +
+	    "https://rootchanges.org/2026122000\n\nIn all, 9 records were " +
+	    "added; 1,442 TLDs. https://rootchanges.org/2026122000\n";
+	assert.equal(entryHtml(s),
+	    "<p>Root zone 2026122000 (fetched 20 Dec, ZONEMD and DNSSEC), " +
+	    "changes since 2026121901:</p>\n" +
+	    "<p>A new ZSK was published.</p>\n<p>example lost its DS.</p>\n" +
+	    "<p>In detail:</p>\n<ul>\n<li>com: NS a.example added.</li>\n" +
+	    "<li>example: DS 1 8 2 removed.</li>\n<li>... and 3 more lines: " +
+	    "<a href=\"https://rootchanges.org/2026122000\">" +
+	    "https://rootchanges.org/2026122000</a></li>\n</ul>\n" +
+	    "<p>In all, 9 records were added; 1,442 TLDs. " +
+	    "<a href=\"https://rootchanges.org/2026122000\">" +
+	    "https://rootchanges.org/2026122000</a></p>\n");
+	/* A link at the end of a sentence keeps its full stop outside. */
+	assert.equal(entryHtml("See https://rootchanges.org/keys."),
+	    "<p>See <a href=\"https://rootchanges.org/keys\">" +
+	    "https://rootchanges.org/keys</a>.</p>\n");
+	/* Only the site's own addresses become links. */
+	assert.equal(entryHtml("https://example.com/x <b>"),
+	    "<p>https://example.com/x &lt;b&gt;</p>\n");
 });
 
 test("A TLD's feed has its own lines", () => {
@@ -88,7 +118,7 @@ test("A TLD's feed has its own lines", () => {
 	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/tld\/xn--p1ai\/feed<\/id>/);
 	assert.match(f, /<title>Root zone changes for xn--p1ai<\/title>/);
 	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/2026121901#xn--p1ai<\/id>/);
-	assert.match(f, /<content type="text">xn--p1ai: NS a.example removed \(root zone 2026121901\).<\/content>/);
+	assert.match(f, /<content type="html">&lt;p&gt;xn--p1ai: NS a.example removed \(root zone 2026121901\).&lt;\/p&gt;\n<\/content>/);
 	assert.equal(xml("\"'\t\n\u007f\u{1F426}\uFFFE\uD800"),
 	    "&quot;'\t\n\u007f\u{1F426}\uFFFD\uFFFD");
 });

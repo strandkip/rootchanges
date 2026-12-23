@@ -20,3 +20,4 @@ why.
 | [0012](0012-the-site-in-three-themes.md) | The site is organised in three themes: the archive, visualisations of the root zone, and events | Accepted |
 | [0013](0013-compliance-checks.md) | Each revision is checked against what governs the root zone, and every check cites its reference | Accepted |
 | [0014](0014-confidence-from-evidence.md) | Confidence is worked out from evidence kept with each copy, by a written rule | Accepted |
+| [0015](0015-feeds-pictures-and-notes.md) | Feed entries are written for people, show the history behind a change, and can carry notes | Accepted |
