@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync,
     writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -136,6 +136,7 @@ test("From a clone without contents, only the years asked for are fetched",
 	const repo = join(top, "repo");
 	for (const [p, z] of [
 		["archive/1993/root.19930311.zone", baseZone(19930311)],
+		["archive/1993/root.19930231.zone", baseZone(19930231)],
 		["archive/2009/root.2009010100.zone", baseZone(2009010100)],
 		["archive/2010/root.2010010100.zone", baseZone(2010010100)],
 		["archive/2011/root.2011010100.zone", baseZone(2011010100)],
@@ -154,7 +155,7 @@ test("From a clone without contents, only the years asked for are fetched",
 	const missing = () => execFileSync("git", ["-C", clone, "rev-list",
 	    "--objects", "--missing=print", "HEAD"], { encoding: "utf-8" })
 	    .split("\n").filter((l) => l.startsWith("?")).length;
-	assert.equal(missing(), 5, "nothing fetched yet");
+	assert.equal(missing(), 6, "nothing fetched yet");
 	const out = join(top, "out");
 	const run = (...args: string[]) => spawnSync("sh",
 	    ["tools/import", "-o", out, "root-zone-history", clone, ...args],
@@ -163,7 +164,7 @@ test("From a clone without contents, only the years asked for are fetched",
 	assert.equal(r.status, 0, r.stderr);
 	assert.deepEqual(readdirSync(join(out, "inbox", "root-zone-history")),
 	    ["root.2010010100.json", "root.2010010100.zone.gz"]);
-	assert.equal(missing(), 4, "only 2010's zone was fetched");
+	assert.equal(missing(), 5, "only 2010's zone was fetched");
 	/* In one go, by checking out that year and no other. */
 	assert.deepEqual(readdirSync(join(clone, "archive")), ["2010"]);
 	/* A range with no years in it says so, rather than reading none. */
@@ -177,6 +178,12 @@ test("From a clone without contents, only the years asked for are fetched",
 	const old = JSON.parse(readFileSync(join(out, "inbox",
 	    "root-zone-history", "root.19930311.json"), "utf-8"));
 	assert.equal(old.fetchedAt, Date.UTC(1993, 2, 11), "dated by its serial");
+	assert.ok(!existsSync(join(out, "inbox", "root-zone-history",
+	    "root.19930231.json")), "31 February is no day");
+	/* A range must be ten digits, and says how to take 1993. */
+	const short = run("19930311");
+	assert.equal(short.status, 2);
+	assert.match(short.stderr, /a range from 0 takes YYYYMMDD serials too/);
 });
 
 /* dig's output for a zone transfer: comments, and the SOA again at the end. */
@@ -320,17 +327,19 @@ test("saveroot's history: one copy of each serial's records, from a server not n
 	const corrupt = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"],
 	    { encoding: "utf-8" }).trim();
 	commit("2014-03-06T20:00:00Z", axfr(baseZone(2014030600)));
+	/* A serial in the YYYYMMDD form of 1993 and 1994 is taken too. */
+	commit("2014-03-06T21:00:00Z", axfr(baseZone(19940810)));
 
 	const out = join(top, "out");
 	const r = spawnSync("sh", ["tools/import", "-o", out, "-x", corrupt,
 	    "saveroot", repo], { encoding: "utf-8" });
 	assert.equal(r.status, 0, r.stderr);
-	assert.equal(r.stderr, "import: 2 zones from saveroot\n");
+	assert.equal(r.stderr, "import: 3 zones from saveroot\n");
 	const dir = join(out, "inbox", "saveroot");
 	const names = readdirSync(dir).filter((f) => f.endsWith(".json")).sort();
 	for (const f of names)
-		assert.match(f, /^root\.20140[0-9]{5}\.[0-9]+-[0-9]+\.json$/);
-	const first = JSON.parse(readFileSync(join(dir, names[0]), "utf-8"));
+		assert.match(f, /^root\.(20140[0-9]{5}|19940810)\.[0-9]+-[0-9]+\.json$/);
+	const first = JSON.parse(readFileSync(join(dir, names[1]), "utf-8"));
 	assert.deepEqual({ ...first, provenance: undefined }, {
 		source: "AXFR, in github.com/fanf2/saveroot",
 		fetchedAt: Date.UTC(2014, 2, 5, 22, 15, 49),
@@ -344,11 +353,11 @@ test("saveroot's history: one copy of each serial's records, from a server not n
 		await bucket.put(`inbox/saveroot/${f}`,
 		    new Uint8Array(readFileSync(join(dir, f))));
 	const store = new CloudStore(d.d1, bucket as any);
-	assert.equal(await fileInbox(store, NOW), 2);
+	assert.equal(await fileInbox(store, NOW), 3);
 	assert.deepEqual(d.db.prepare("SELECT serial, data_source AS ds FROM " +
 	    "revisions WHERE origin = 'saveroot' ORDER BY serial").all()
 	    .map((x: any) => `${x.serial} ${x.ds}`),
-	    ["2014030501 unknown", "2014030600 unknown"]);
+	    ["19940810 unknown", "2014030501 unknown", "2014030600 unknown"]);
 	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
 	assert.deepEqual({ ...d.db.prepare("SELECT usable, derived FROM sources " +
 	    "WHERE name = 'saveroot'").get() }, { usable: 1, derived: 0 },
