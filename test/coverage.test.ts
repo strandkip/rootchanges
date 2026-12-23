@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage, coverageText, dayOf, DAY_MS, fillingText, isoDay,
-    type Held, needText, strip, yearLabel } from "../src/coverage.ts";
+    type Held, needText, normalSerial, strip, yearLabel } from "../src/coverage.ts";
 import { coveragePage, coverageTextPage, GAPS_LISTED } from "../src/page.ts";
 
 const day = (s: string) => Date.parse(s + "T00:00:00Z") / DAY_MS;
@@ -48,6 +48,18 @@ test("A serial's day is its date, if it is one", () => {
 	assert.equal(dayOf(1993031), null, "seven digits");
 	assert.equal(dayOf(199303111), null, "nine digits");
 	assert.equal(isoDay(day("1999-03-04")), "1999-03-04");
+});
+
+test("A serial's normal form: YYYYMMDDNN as it is, YYYYMMDD as YYYYMMDD99", () => {
+	assert.equal(normalSerial(2026122203), 2026122203);
+	assert.equal(normalSerial(19930311), 1993031199);
+	assert.equal(normalSerial(1993031), null, "seven digits");
+	assert.equal(normalSerial(199303111), null, "nine digits");
+	assert.equal(normalSerial(42), null);
+	assert.equal(normalSerial(1.5), null);
+	assert.equal(normalSerial(null), null);
+	assert.ok(normalSerial(19940810)! < normalSerial(1999053100)!,
+	    "in the order published");
 });
 
 test("A day of 1993, from a YYYYMMDD serial, is held on its date", () => {

@@ -91,22 +91,35 @@ export interface Coverage {
 }
 
 /*
- * A serial's date, YYYYMMDD, unchecked: the root zone's serials have
- * been YYYYMMDDNN since 1999, and before that, in 1993 and 1994 at
- * least, were YYYYMMDD (Joe, 23 December 2026). Anything else, null.
+ * A serial in one form, YYYYMMDDNN, for working with inside rootchanges
+ * and never for showing (Joe, 23 December 2026). The root zone's
+ * serials have been YYYYMMDDNN since 1999; before that, in 1993 and
+ * 1994 at least, they were YYYYMMDD, which becomes YYYYMMDD99. That
+ * could be mistaken for a published serial only if the same day had
+ * been published in both forms. Anything else is null: serials come
+ * from the network, so this does not throw.
  */
-export function serialDate(serial: number | null): number | null {
+export function normalSerial(serial: number | null): number | null {
 	if (serial === null || !Number.isInteger(serial))
 		return null;
 	if (serial >= 1e9 && serial < 1e10)
-		return Math.floor(serial / 100);
-	return serial >= 1e7 && serial < 1e8 ? serial : null;
+		return serial;
+	return serial >= 1e7 && serial < 1e8 ? serial * 100 + 99 : null;
 }
 
-/* serialDate in SQL, for a column named serial: NULL if not a date. */
-export const SERIAL_DATE_SQL = "(CASE WHEN serial >= 1000000000 AND " +
-    "serial < 10000000000 THEN serial / 100 WHEN serial >= 10000000 AND " +
-    "serial < 100000000 THEN serial END)";
+/* normalSerial in SQL, for a column named serial: NULL if neither form. */
+export const NORMAL_SERIAL_SQL = "(CASE WHEN serial >= 1000000000 AND " +
+    "serial < 10000000000 THEN serial WHEN serial >= 10000000 AND " +
+    "serial < 100000000 THEN serial * 100 + 99 END)";
+
+/* A serial's date, YYYYMMDD, unchecked, or null if it is not a date. */
+export function serialDate(serial: number | null): number | null {
+	const n = normalSerial(serial);
+	return n === null ? null : Math.floor(n / 100);
+}
+
+/* serialDate in SQL, for a column named serial. */
+export const SERIAL_DATE_SQL = `(${NORMAL_SERIAL_SQL} / 100)`;
 
 /*
  * A serial's day, in days since 1970, or null if it is not a date. The

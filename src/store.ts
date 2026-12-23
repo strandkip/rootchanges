@@ -32,7 +32,8 @@ import type { KeyRow } from "./keys.ts";
 import type { SourceHeld, SourceRow } from "./sources.ts";
 import type { SignRow } from "./signing.ts";
 import { type History } from "./servers.ts";
-import { type Filling, type Held, SERIAL_DATE_SQL } from "./coverage.ts";
+import { type Filling, type Held, NORMAL_SERIAL_SQL, SERIAL_DATE_SQL }
+    from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
 import { headlineText } from "./events.ts";
@@ -798,16 +799,23 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	async complianceRows(from: number): Promise<ComplianceRows> {
 		const shown = "serial IN (SELECT serial FROM shown WHERE " +
 		    "quarantined = 0)";
+		/*
+		 * From the first normal serial of that day. The bound on the
+		 * serial itself, which YYYYMMDD serials pass, lets SQLite use
+		 * the index on it.
+		 */
 		const since = from * 100;
+		const after = `(serial >= ?1 OR serial < 100000000) AND ` +
+		    `${NORMAL_SERIAL_SQL} >= ?1`;
 		const [d, h, n, s, p, q] = await Promise.all([
 			this.db.prepare(`SELECT ${SERIAL_DATE_SQL} AS day, "check", ` +
 			    "verdict, " +
-			    `count(*) AS n FROM compliance WHERE ${shown} AND serial >= ` +
-			    `?1 GROUP BY day, "check", verdict`).bind(since).all(),
+			    `count(*) AS n FROM compliance WHERE ${shown} AND ${after} ` +
+			    `GROUP BY day, "check", verdict`).bind(since).all(),
 			this.db.prepare(`SELECT ${SERIAL_DATE_SQL} AS day, ` +
 			    "count(DISTINCT " +
-			    "serial) AS n FROM shown WHERE quarantined = 0 AND serial >= " +
-			    "?1 GROUP BY day").bind(since).all(),
+			    "serial) AS n FROM shown WHERE quarantined = 0 AND " +
+			    `${after} GROUP BY day`).bind(since).all(),
 			this.db.prepare(`SELECT serial, "check", verdict, detail FROM ` +
 			    "compliance WHERE serial = (SELECT max(serial) FROM " +
 			    `compliance WHERE ${shown})`).all(),

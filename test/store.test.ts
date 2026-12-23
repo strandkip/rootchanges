@@ -361,6 +361,17 @@ test("Compliance comes by day from the window's first day", async (t) => {
 	    [[2026111900, 2026122000]]);
 	assert.deepEqual(r.progress, { checked: 3, held: 4, first: 2026111900,
 	    last: 2026122001 });
+
+	/* A window in 1993 takes a YYYYMMDD serial by its normal form. */
+	add.run(19930310, "e", 5);
+	add.run(19930311, "f", 6);
+	res.run(19930310, "ds-digest", "consistent", "");
+	res.run(19930311, "ds-digest", "consistent", "");
+	const old = await store.complianceRows(19930311);
+	assert.deepEqual(old.days.filter((x) => x.day < 20000000)
+	    .map((x) => [x.day, x.n]), [[19930311, 1]]);
+	assert.deepEqual(old.held.filter((x) => x.day < 20000000)
+	    .map((x) => [x.day, x.n]), [[19930311, 1]]);
 });
 
 test("Revisions from a source not yet usable are held but never shown",
