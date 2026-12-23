@@ -26,6 +26,7 @@
  * JavaScript, each with the same as Markdown text, for robots.
  */
 
+import { ICON_LINKS } from "./icons.ts";
 import { type Coverage, coverageText, fillingText, isoDay, needText,
     runText, strip, STRIP_STYLE, yearBars, yearLabel, type YearNeed }
     from "./coverage.ts";
@@ -391,6 +392,7 @@ function htmlHead(name: string, text: string, refresh: boolean): string {
 ${refresh ? `${REFRESH}\n` : ""}<title>${esc(name)}</title>
 <link rel="alternate" type="text/plain" href="${esc(text)}">
 <link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
+${ICON_LINKS}
 <style>${STYLE}</style>
 </head>
 <body>`;
@@ -922,6 +924,7 @@ added or removed, as text.</p>` : "";
 <title>${esc(heading)} - rootchanges</title>
 <link rel="alternate" type="text/plain" href="/${d.serial}.txt">
 <link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
+${ICON_LINKS}
 <style>${STYLE}</style>
 </head>
 <body>
@@ -1072,6 +1075,7 @@ export function coveragePage(c: Coverage, contact = CONTACT): string {
 ${REFRESH}
 <title>Coverage - rootchanges</title>
 <link rel="alternate" type="text/plain" href="/coverage.txt">
+${ICON_LINKS}
 <style>${STYLE}</style>
 </head>
 <body>
@@ -1118,6 +1122,7 @@ export function sourcesPage(list: SourceStats[], contact = CONTACT):
 ${REFRESH}
 <title>Sources - rootchanges</title>
 <link rel="alternate" type="text/plain" href="/sources.txt">
+${ICON_LINKS}
 <style>${STYLE}</style>
 </head>
 <body>
@@ -1498,6 +1503,7 @@ function tabledPage(t: Tabled, contact: string): string {
 ${REFRESH}
 <title>${esc(t.title)} - rootchanges</title>
 <link rel="alternate" type="text/plain" href="${t.path}.txt">
+${ICON_LINKS}
 <style>${STYLE}</style>
 </head>
 <body>

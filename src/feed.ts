@@ -24,6 +24,7 @@
  * each TLD's own changes at /tld/NAME/feed.
  */
 
+import { FEED_ICON } from "./icons.ts";
 import { type ChangeRow, headlineOf } from "./store.ts";
 import { type Note, noteDay, noteHtml } from "./notes.ts";
 import { CAPTIONS, type Picture } from "./pictures.ts";
@@ -134,6 +135,8 @@ function atom(id: string, name: string, self: string, alternate: string,
 <title>${xml(name)}</title>
 <updated>${stamp(updated)}</updated>
 <author><name>rootchanges</name></author>
+<icon>${SITE}${FEED_ICON}</icon>
+<logo>${SITE}${FEED_ICON}</logo>
 <link rel="self" type="application/atom+xml" href="${xml(self)}"/>
 <link rel="alternate" type="text/html" href="${xml(alternate)}"/>
 ${entries.map((e) => `<entry>

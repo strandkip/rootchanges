@@ -207,6 +207,10 @@ https://rootchanges.org/. The root zone and the archived
 files are not covered, and where any part is not protected by
 copyright, no rights are claimed in it. Every page says so.
 
+The site's icon, the gull under a bell jar, in `art/` and
+`src/icons.data.ts`, is © Joe Abley, all rights reserved: see
+[LICENCE.artwork](LICENCE.artwork).
+
 `test/rfc8976` holds RFC 8976's example zones, which are IETF text
 under BCP 78, not under LICENCE. The root zone itself is IANA's,
 published for anyone to fetch.

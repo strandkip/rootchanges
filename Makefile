@@ -65,4 +65,9 @@ notes:
 	    >src/notes.data.ts.new
 	mv src/notes.data.ts.new src/notes.data.ts
 
-.PHONY: all test regress fuzz typecheck build check dev tlds notes
+icons:
+	$(NODE) --experimental-strip-types --no-warnings tools/icons.ts \
+	    >src/icons.data.ts.new
+	mv src/icons.data.ts.new src/icons.data.ts
+
+.PHONY: all test regress fuzz typecheck build check dev tlds notes icons
