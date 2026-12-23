@@ -203,8 +203,8 @@ test("The text page lists every run", () => {
 	const t = keysTextPage(ROLL);
 	assert.match(t, /\n\| Key \| Doing \| From \| Serial \| To \| Serial \|\n/);
 	assert.match(t, /\n\| KSK-2017 \(20326, RSASHA256, 2048 bits\) \| revoked \| 2026-10-13 \| 2026101300 \| 2026-10-13 \| 2026101300 \|\n/);
-	assert.match(t, /\nIn 2026101400, the root zone's DNSKEY RRset holds 2 keys: KSK-2024 .*\.\n\nThe analysis and visualisations here .*\n$/);
-	assert.match(keysTextPage([]), /\|\n\nNothing worked out yet\.\n\nThe analysis/);
+	assert.match(t, /\nIn 2026101400, the root zone's DNSKEY RRset holds 2 keys: KSK-2024 .*\.\n\nAnalysis and visualisations © .*\n$/);
+	assert.match(keysTextPage([]), /\|\n\nNothing worked out yet\.\n\nAnalysis and visualisations/);
 	const h = keysPage(ROLL);
 	assert.match(h, /<h1>The root zone's own keys<\/h1>/);
 	assert.match(h, /<tr><td>KSK-2017 \(20326, RSASHA256, 2048 bits\)<\/td><td>revoked<\/td><td>2026-10-13<\/td><td class="num"><a href="\/2026101300">2026101300<\/a><\/td>/);
