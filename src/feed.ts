@@ -121,7 +121,7 @@ ${entries.map((e) => `<entry>
 `;
 }
 
-/* Every revision, newest first, with its summary. */
+/* The revisions with events, newest first, with their summaries. */
 export function revisionsFeed(rows: ChangeRow[]): string {
 	return atom(`${FEED_IDS}/feed`, "Root zone changes", `${SITE}/feed`,
 	    `${SITE}/`, rows.map((r) => ({

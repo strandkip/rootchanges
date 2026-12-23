@@ -26,6 +26,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { test } from "node:test";
 import { CloudStore, gunzip, gzip, recordsFile } from "../src/store.ts";
 import { database, MemoryBucket } from "./helpers.ts";
+import { notable } from "../src/page.ts";
 
 
 test("held counts the distinct unquarantined serials of each day",
@@ -375,6 +376,48 @@ test("Compliance comes by day from the window's first day", async (t) => {
 	assert.deepEqual(old.held.filter((x) => x.day > 20000000)
 	    .map((x) => [x.day, x.n]),
 	    [[20261119, 1], [20261220, 2], [20261221, 1]], "and every later day");
+});
+
+test("The feed has our revisions with events, and no others", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const rev = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined) VALUES (?, ?, 'zone', 's', ?, 1, " +
+	    "1, '', NULL, NULL, 'p', 'o', 0)");
+	const chg = d.db.prepare("INSERT INTO changes (serial, previous, " +
+	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
+	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
+	    "error, events) VALUES (?, ?, 0, 0, 0, ?, ?, 0, 0, 0, 0, 0, 0, '', " +
+	    "?, ?)");
+	const rows: [number, number | null, number, number, string | null,
+	    number | null][] = [
+		[2026122000, null, 1, 0, null, null],	/* a baseline */
+		[2026122001, 2026122000, 1, 0, null, 2],	/* events */
+		[2026122002, 2026122001, 0, 0, null, 0],	/* signatures only */
+		[2026122003, 2026122002, 1, 0, null, null],	/* not classified */
+		[2026122100, 2026122003, 0, 1, null, null],	/* the apex, likewise */
+		[2026122101, 2026122100, 1, 0, "failed", 1],	/* an error */
+	];
+	for (const [i, [serial, previous, changed, apex, error, events]] of
+	    rows.entries()) {
+		rev.run(serial, `h${i}`, i);
+		chg.run(serial, previous, changed, apex, error, events);
+	}
+	const store = new CloudStore(d.d1, {} as any);
+	const feed = await store.feedChanges(10);
+	assert.deepEqual(feed.map((r) => r.serial),
+	    [2026122100, 2026122003, 2026122001]);
+	/* The same revisions the events page calls notable. */
+	const all = await store.recentChanges(10);
+	assert.deepEqual(all.filter(notable).map((r) => r.serial),
+	    feed.map((r) => r.serial));
+	assert.equal((await store.feedChanges(1)).length, 1);
 });
 
 test("Revisions from a source not yet usable are held but never shown",
