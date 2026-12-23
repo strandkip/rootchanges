@@ -24,7 +24,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage, coverageText, dayOf, DAY_MS, fillingText, isoDay,
-    type Held, needText, normalSerial, strip, yearLabel } from "../src/coverage.ts";
+    type Held, needText, normalSerial, strip, yearBars, yearLabel }
+    from "../src/coverage.ts";
 import { coveragePage, coverageTextPage, GAPS_LISTED } from "../src/page.ts";
 
 const day = (s: string) => Date.parse(s + "T00:00:00Z") / DAY_MS;
@@ -207,4 +208,28 @@ test("Sources filed in the last hour are named as being back-filled", () => {
 	const none = coverage([{ date: 20050101, n: 1 }], NOON("2005-01-02"));
 	assert.equal(fillingText(none), "");
 	assert.doesNotMatch(coveragePage(none), /back-filled/);
+});
+
+test("The front page's years: a bar a year, its share of days held", () => {
+	assert.equal(yearBars(coverage([], 0)), "", "nothing held, no bars");
+	/* From the first day held to today, cut at the ends of years. */
+	const c = coverage([{ date: 20241230, n: 1 }, { date: 20241231, n: 2 },
+	    { date: 20260101, n: 1 }, { date: 20260102, n: 1 }],
+	    Date.UTC(2026, 0, 3, 12));
+	const b = yearBars(c);
+	assert.match(b, /aria-label="Days held each year, 2024 to 2026"/);
+	assert.deepEqual([...b.matchAll(/<title>([^<]*)<\/title>/g)]
+	    .map((m) => m[1]), ["2024: 2 days held of 2",
+	    "2025: 0 days held of 365", "2026: 2 days held of 3"]);
+	/* Two days of three: two thirds of the 60 high, standing on the base. */
+	assert.match(b, /<title>2026:[^]*?<rect x="517\.3" y="24" width="256\.7" height="40" class="h1"\/><\/g>/);
+	assert.match(b, /<title>2025:[^<]*<\/title><rect [^>]*class="none"\/><\/g>/, "an empty year is its background alone");
+	/* The ends are labelled; a fifth year near them is not. */
+	assert.deepEqual([...b.matchAll(/class="tick">(\d+)</g)].map((m) => m[1]),
+	    ["2024", "2026"]);
+	const long = yearBars(coverage([{ date: 20090101, n: 1 }],
+	    Date.UTC(2026, 11, 23)));
+	assert.deepEqual([...long.matchAll(/class="tick">(\d+)</g)]
+	    .map((m) => m[1]), ["2009", "2015", "2020", "2026"],
+	    "2010 is too near 2009");
 });
