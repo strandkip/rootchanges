@@ -53,7 +53,9 @@ event: notes that belong to the history, not to the feed.
    without changing where they live.
    They are shown with what they are attached to (the revision's page,
    the events page, a TLD's feed) and in the feed entry, and all
-   together at `/notes`. Editing a note changes its entry's `updated`
+   together at `/notes`. A note about dates alone is shown on its
+   revisions' pages and at `/notes`, but not on the events page or in
+   the feeds, where it would repeat under every entry in its span. Editing a note changes its entry's `updated`
    time, if its `revised` date is moved. Notes are the site's own
    work, under CC BY 4.0 (decision 0009). A note naming an event that
    nothing held matches is not dropped: `/notes` lists it as matching

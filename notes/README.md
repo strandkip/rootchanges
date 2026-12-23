@@ -40,6 +40,13 @@ The header is one `key: value` a line:
   - `from DATE to DATE`, or `on DATE`: every revision in those days.
 - `link: URL TITLE`: an https link, and the words it is shown as.
 
+A note about an event or a TLD is shown with that event: on the
+revision's page, on the events page, and in the feeds. A note about
+dates alone is shown on the pages of the revisions in them, but not in
+the events page or the feeds, where it would repeat under every entry.
+/notes lists them all, by the earliest thing each is about, newest
+first.
+
 Then the words: paragraphs, separated by blank lines. An https address
 becomes a link, and so does `[words](https://...)`; nothing else is
 markup.

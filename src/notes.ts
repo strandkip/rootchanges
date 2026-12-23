@@ -28,13 +28,8 @@
  */
 
 import { esc } from "./chart.ts";
-import { type Kind } from "./events.ts";
+import { type Kind, KINDS } from "./events.ts";
 import { normalSerial, serialDate } from "./coverage.ts";
-
-export const KINDS: Kind[] = ["tld-added", "tld-removed", "ns", "glue",
-    "signed", "unsigned", "ds-algorithm", "ds", "key-added", "key-removed",
-    "key-revoked", "root-servers", "root-addresses", "soa", "zonemd",
-    "compliance"];
 
 export type About =
     | { kind: "event"; serial: number; event: Kind; tld: string }
@@ -77,7 +72,7 @@ function about(v: string, where: string): About {
 		const serial = Number(w[1]);
 		if (!/^[0-9]+$/.test(w[1]) || normalSerial(serial) === null)
 			throw new NoteError(`${where}: ${w[1]} is not a serial`);
-		if (!(KINDS as string[]).includes(w[2]))
+		if (!(KINDS as readonly string[]).includes(w[2]))
 			throw new NoteError(`${where}: ${w[2]} is not a kind of ` +
 			    `event: ${KINDS.join(", ")}`);
 		if (!TLD.test(w[3]))
@@ -256,14 +251,15 @@ export function aboutText(a: About): string {
 /* A note, in HTML, with its heading at the level given. */
 export function noteHtml(n: Note, h = 3, site = ""): string {
 	return `<section class="note">
-<h${h} id="${n.id}">${esc(n.title)}</h${h}>
+<h${h} id="${esc(n.id)}">${esc(n.title)}</h${h}>
 ${n.body.map((p) => `<p>${inline(p)}</p>`).join("\n")}
 ${n.links.length === 0 ? "" : `<ul>\n${n.links.map((l) =>
 	    `<li><a href="${esc(l.url)}">${esc(l.title)}</a></li>`).join("\n")}
-</ul>\n`}<p class="dim">${esc(n.author)}, ${n.written}${n.revised ===
-	    null ? "" : `, revised ${n.revised}`}. About ${esc(n.about
-	    .map(aboutText).join("; "))}. <a href="${HISTORY}${n.id}.md">Its ` +
-	    `history</a>, and <a href="${site}/notes#${n.id}">all notes</a>.` +
+</ul>\n`}<p class="dim">${esc(`${n.author}, ${n.written}${n.revised ===
+	    null ? "" : `, revised ${n.revised}`}. About ${n.about
+	    .map(aboutText).join("; ")}.`)} <a href="${esc(HISTORY + n.id)}.md">` +
+	    `Its history</a>, and <a href="${esc(`${site}/notes#${n.id}`)}">all ` +
+	    "notes</a>." +
 	    "</p>\n</section>";
 }
 
@@ -274,7 +270,8 @@ export function noteText(n: Note, site: string): string[] {
 	    ...(n.links.length === 0 ? [] : [""]),
 	    `${n.author}, ${n.written}${n.revised === null ? "" :
 	    `, revised ${n.revised}`}. About ${n.about.map(aboutText)
-	    .join("; ")}. Its history: ${HISTORY}${n.id}.md`];
+	    .join("; ")}. Its history: ${HISTORY}${n.id}.md, and all notes: ` +
+	    `${site}/notes.txt`];
 }
 
 /* Notes, newest first by what they are about. */

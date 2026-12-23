@@ -128,6 +128,8 @@ test("A note is matched by what it is about", () => {
 	assert.deepEqual(notesFor([n], 2026123101, ns, false), [n]);
 	assert.deepEqual(notesFor([n], 2027010100, ns, false), []);
 	assert.deepEqual(notesFor([n], 2026113001, ns, false), []);
+	assert.deepEqual(notesFor([n], 2027010100, ns, true), [],
+	    "not outside its dates where spans are shown either");
 	const tld = parseNote("notes/b.md", NOTE.replace(/about: .*\n/g, "")
 	    .replace("link:", "about: tld example\nlink:"));
 	assert.deepEqual(notesFor([tld], 1999053100, ns, false), [tld],
@@ -186,7 +188,7 @@ test("Notes are shown with what they are about", () => {
 	assert.match(revisionPage(rev), /<li>A new TLD\.<\/li>\n<\/ul>\n<section class="note">\n<h3 id="new-tld">A &lt;new&gt; TLD<\/h3>/);
 	assert.match(revisionText(rev), /\n\nNotes:\n\n> A <new> TLD\n>\n> The first paragraph, across two lines, citing \[RFC 8976\]\(https:\/\/www\.rfc-editor\.org\/rfc\/rfc8976\)\.\n>\n/);
 	assert.match(revisionText(rev), /\n> - IANA's record & more: https:\/\/www\.iana\.org\/domains\/root\/db\/example\.html\n/);
-	assert.match(revisionText(rev), /\n> A\. N\. Author, 2026-12-23, revised 2027-01-02\. About .*\. Its history: https:\/\/github\.com\/strandkip\/rootchanges\/commits\/main\/notes\/new-tld\.md\n/);
+	assert.match(revisionText(rev), /\n> A\. N\. Author, 2026-12-23, revised 2027-01-02\. About .*\. Its history: https:\/\/github\.com\/strandkip\/rootchanges\/commits\/main\/notes\/new-tld\.md, and all notes: https:\/\/rootchanges\.org\/notes\.txt\n/);
 	assert.doesNotMatch(revisionText({ ...rev, notes: [] }), /Notes:/);
 	const d: PageData = { revisions: [], count: 0, servers: [], problems: [],
 	    changes: new Map(), coverage: coverage([], 0), size: [], signing: [],
@@ -216,6 +218,13 @@ test("Every note is listed, with what nothing held matches yet", () => {
 	const p = notesPage(list);
 	assert.ok(p.indexOf('id="new-tld"') < p.indexOf('id="old"'),
 	    "newest first by what they are about");
+	const both = parseNote("notes/both.md", NOTE.replace("link:",
+	    "about: on 1999-06-01\nlink:"));
+	const q = notesPage([{ note: both, unmatched: [] }, { note: old,
+	    unmatched: [] }]);
+	assert.ok(q.indexOf('id="both"') < q.indexOf('id="old"'),
+	    "by the earliest thing each is about");
+
 	assert.match(p, /<h2 id="new-tld">/);
 	assert.match(p, /<\/section>\n<p class="bad">Matches nothing held yet: tld-added at \.example in root zone 2026122200\.<\/p>/);
 	assert.match(p, /<link rel="alternate" type="text\/plain" href="\/notes\.txt">/);
