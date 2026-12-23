@@ -23,7 +23,8 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { entryHtml, revisionsFeed, shorten, SUMMARY_MAX, tldFeed, xml } from
+import { entryHtml, REBUILT, rebuilt, revisionsFeed, shorten, SUMMARY_MAX,
+    tldFeed, xml } from
     "../src/feed.ts";
 import { recordsHeader, revisionPage, revisionText, type RevisionData } from "../src/page.ts";
 import { type ChangeRow } from "../src/store.ts";
@@ -46,7 +47,8 @@ test("The feed has one entry per revision, escaped", () => {
 	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/feed<\/id>/);
 	assert.match(f, /<id>https:\/\/rootchanges\.strandkip\.nl\/2026121901<\/id>/);
 	assert.match(f, /<link rel="self" type="application\/atom\+xml" href="https:\/\/rootchanges\.org\/feed"\/>/);
-	assert.match(f, /<updated>2026-12-19T12:03:04Z<\/updated>\n<author>/);
+	/* Written again on 23 December 2026, and updated then, once. */
+	assert.match(f, /<updated>2026-12-23T12:25:00Z<\/updated>\n<author>/);
 	assert.equal((f.match(/<entry>/g) ?? []).length, 2);
 	assert.match(f, /<title>Root zone 2026121901: 1 delegation changed<\/title>/);
 	assert.match(f, /<title>Root zone 2026121900: the first in the archive<\/title>/);
@@ -54,6 +56,21 @@ test("The feed has one entry per revision, escaped", () => {
 	assert.match(f, /<content type="html">&lt;p&gt;Root zone 2026121901 &amp;lt;&amp;amp;&amp;gt; \uFFFD changed&lt;\/p&gt;\n<\/content>/);
 	assert.ok(!/[\u0000-\u0008]/.test(f));
 	assert.match(revisionsFeed([]), /<updated>1970-01-01T00:00:00Z<\/updated>/);
+});
+
+test("Entries from before the rebuild say they were updated then", () => {
+	assert.equal(rebuilt(REBUILT - 1), REBUILT);
+	assert.equal(rebuilt(0), REBUILT);
+	assert.equal(rebuilt(REBUILT), REBUILT);
+	assert.equal(rebuilt(REBUILT + 1), REBUILT + 1, "a later one, as fetched");
+	const later = REBUILT + 60_000;
+	const f = revisionsFeed([{ ...row, serial: 2026122400,
+	    previous: 2026122303, fetched_at: later }, row]);
+	assert.deepEqual([...f.matchAll(/<updated>([^<]+)<\/updated>/g)]
+	    .map((m) => m[1]), ["2026-12-23T12:26:00Z", "2026-12-23T12:26:00Z",
+	    "2026-12-23T12:25:00Z"], "the feed, the new entry, the old one");
+	assert.match(tldFeed("example", [{ serial: 2026121901, text: "Added.",
+	    fetched_at: row.fetched_at }]), /<updated>2026-12-23T12:25:00Z<\/updated>\n<content/);
 });
 
 test("A long summary is cut at a line, saying where the rest is", () => {

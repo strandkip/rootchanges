@@ -202,7 +202,7 @@ test("Notes are shown with what they are about", () => {
 	assert.match(f, /<updated>2027-01-02T00:00:00Z<\/updated>\n<content type="html">&lt;p&gt;Root zone 2026122200&lt;\/p&gt;\n&lt;section class=&quot;note&quot;&gt;\n&lt;h3 id=&quot;new-tld&quot;&gt;A &amp;lt;new&amp;gt; TLD/);
 	assert.match(f, /^<updated>2027-01-02T00:00:00Z<\/updated>$/m);
 	assert.match(f, /href=&quot;https:\/\/rootchanges\.org\/notes#new-tld&quot;/);
-	assert.match(revisionsFeed([row]), /<updated>2026-12-22T01:00:00Z<\/updated>\n<content type="html">&lt;p&gt;Root zone 2026122200&lt;\/p&gt;\n<\/content>/);
+	assert.match(revisionsFeed([row]), /<updated>2026-12-23T12:25:00Z<\/updated>\n<content type="html">&lt;p&gt;Root zone 2026122200&lt;\/p&gt;\n<\/content>/);
 	const t = tldFeed("example", [{ serial: 2026122200, text: "Added.",
 	    fetched_at: row.fetched_at }], () => [n]);
 	assert.match(t, /<updated>2027-01-02T00:00:00Z<\/updated>/);
