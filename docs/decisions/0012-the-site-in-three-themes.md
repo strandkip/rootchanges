@@ -1,6 +1,12 @@
 # 0012. The site is organised in three themes: the archive, visualisations of the root zone, and events
 
 - **Status:** Accepted (Joe, 21 December 2026), addresses included
+- **Amended:** 23 December 2026 (Joe). The front page no longer
+  introduces the themes in sentences and small visualisations, as the
+  Decision below says: it is the Root Zone Museum seal, and a gull and
+  one word for each theme, linking to its page. The visualisations
+  and the compliance strip are on the theme pages alone. Joe: "We
+  don't need to explain every last little thing on the front page."
 - **Recorded:** 21 December 2026. Worded with "visualisations", and
   "root zone" where the zone is meant, at Joe's request the same day.
 
@@ -9,10 +15,6 @@
 The site is organised around three themes. The front page introduces
 each in a few sentences, with one or two small visualisations and a link to
 the theme's own page, which has the full explanations and data.
-(Since 23 December 2026 the front page is pictures instead: the Root
-Zone Museum seal, and a gull and one word for each theme, linking to
-its page; Joe: "We don't need to explain every last little thing on
-the front page.")
 
 1. **The archive.** The collections, which overlap, each one
    documented; the copies as received, kept for ever; and the records

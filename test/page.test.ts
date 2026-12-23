@@ -186,9 +186,10 @@ test("The front page is the seal and a gull for each theme", () => {
 	    ["/today", "today", "Today"], ["/history", "history", "History"],
 	    ["/events", "events", "Events"],
 	    ["/compliance", "compliance", "Compliance"]]);
-	for (const [, art] of gulls)
-		assert.ok(ICONS[`/art/${art}.svg`], `/art/${art}.svg is served`);
-	assert.ok(ICONS["/art/museum.svg"]);
+	/* The drawings the page uses are exactly those served. */
+	assert.deepEqual([...front.matchAll(/src="\/art\/([a-z]+)\.svg"/g)]
+	    .map((m) => `/art/${m[1]}.svg`).sort(),
+	    Object.keys(ICONS).filter((p) => p.startsWith("/art/")).sort());
 	/* Pictures and words: no charts, tables or lists of events. */
 	assert.doesNotMatch(front, /<table|<svg|<h2/);
 	assert.doesNotMatch(front, /root-servers\.net/);

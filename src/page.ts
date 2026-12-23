@@ -381,7 +381,8 @@ export const THEME_PAGES = {
 	compliance: [compliancePage, complianceText],
 } as const;
 
-function htmlHead(name: string, text: string, refresh: boolean): string {
+function htmlHead(name: string, text: string, refresh: boolean,
+    style = ""): string {
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -391,7 +392,7 @@ ${refresh ? `${REFRESH}\n` : ""}<title>${esc(name)}</title>
 <link rel="alternate" type="text/plain" href="${esc(text)}">
 <link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
 ${ICON_LINKS}
-<style>${STYLE}</style>
+<style>${STYLE}${style}</style>
 </head>
 <body>`;
 }
@@ -488,7 +489,8 @@ const FRONT: [Theme, string, string][] = [
 	[COMPLIANCE, "Compliance", "compliance"],
 ];
 
-const FRONT_STYLE = `h1.seal { text-align: center; margin: 1rem 0 0; }
+const FRONT_STYLE = `
+h1.seal { text-align: center; margin: 1rem 0 0; }
 h1.seal img { width: min(300px, 80vw); height: auto; }
 p.lede.centre { text-align: center; margin: 0.5rem auto 1.5rem; }
 ul.gulls { list-style: none; padding: 0; margin: 0; display: flex;
@@ -498,7 +500,8 @@ ul.gulls a { display: block; text-align: center; text-decoration: none;
 ul.gulls img { display: block; width: 140px; height: 140px;
   margin-bottom: 0.4rem; background: #fff; border: 1px solid var(--line);
   border-radius: 12px; }
-ul.gulls a:hover span { text-decoration: underline; }`;
+ul.gulls a:hover span { text-decoration: underline; }
+`;
 
 /*
  * The front page: the seal, a line on what the site is, and a gull for
@@ -506,8 +509,7 @@ ul.gulls a:hover span { text-decoration: underline; }`;
  * not reload itself as the theme pages do.
  */
 export function frontPage(_d: PageData, contact = CONTACT): string {
-	return `${htmlHead("rootchanges", "/llms.txt", false)
-	    .replace("</style>", `${FRONT_STYLE}\n</style>`)}
+	return `${htmlHead("rootchanges", "/llms.txt", false, FRONT_STYLE)}
 ${nav(null)}
 <h1 class="seal"><img src="/art/museum.svg" width="300" height="300"
 alt="Root Zone Museum"></h1>
