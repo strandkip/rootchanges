@@ -160,4 +160,6 @@ test("A rebuilt zone's sidecar names its base and changes", () => {
 	    "YYYYMMDD at midnight");
 	assert.equal(serialTime(2005023100), null, "not a day");
 	assert.equal(serialTime(42), null);
+	assert.throws(() => sidecar({ ...out[0], serial: 2005023100 }, "j"),
+	    /2005023100 is not a date/, "never dated 1970");
 });

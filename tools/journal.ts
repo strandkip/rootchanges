@@ -234,9 +234,12 @@ const SAVEROOT = "github.com/fanf2/saveroot";
 export function sidecar(z: Rebuilt, journal: string): string {
 	const changes = z.first === z.last ? `change ${z.first}` :
 	    `changes ${z.first} to ${z.last}`;
+	const fetchedAt = serialTime(z.serial);
+	if (fetchedAt === null)
+		throw new ZoneError(`${z.serial} is not a date`);
 	return JSON.stringify({
 		source: `rebuilt from the BIND journal in ${SAVEROOT}`,
-		fetchedAt: serialTime(z.serial) ?? 0,
+		fetchedAt,
 		provenance: `rebuilt: ${z.base.where} (SHA-256 ` +
 		    `${z.base.sha256}), with ${changes} of the journal in ` +
 		    `${journal} applied, dated by its serial`,
