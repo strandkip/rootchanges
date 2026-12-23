@@ -20,10 +20,11 @@
  */
 
 /*
- * Builds src/icons.data.ts from the icon in art/: `make icons`. The SVG
- * goes in as text, the 180-pixel PNG as it is, and the 32-pixel PNG
- * wrapped in an ICO, for browsers that ask for /favicon.ico. A test
- * holds the module to the files.
+ * Builds src/icons.data.ts from the drawings in art/: `make icons`. The
+ * icon's SVG goes in as text, its 180-pixel PNG as it is, and its
+ * 32-pixel PNG wrapped in an ICO, for browsers that ask for
+ * /favicon.ico; the front page's seal and theme gulls go in as text. A
+ * test holds the module to the files.
  */
 
 import { readFileSync } from "node:fs";
@@ -47,13 +48,24 @@ export function served(svg: string): string {
 	return svg.replace(/[ \t]*<!--[\s\S]*?-->\n?/g, "");
 }
 
+/* The front page's drawings: the name each is served as, and its file. */
+export const ART: Record<string, string> = {
+	museum: "rootchanges-museum.svg",
+	archive: "rootchanges-theme-archive.svg",
+	today: "rootchanges-theme-today.svg",
+	history: "rootchanges-theme-history.svg",
+	events: "rootchanges-theme-events.svg",
+	compliance: "rootchanges-theme-compliance.svg",
+};
+
 export function render(dir = "art"): string {
 	const file = (name: string) => readFileSync(`${dir}/${name}`);
 	return `/*
  * Copyright (c) 2026 Joe Abley. All rights reserved.
  *
- * The gull under a bell jar, the site's icon, from art/: not under the
- * ISC licence. See LICENCE.artwork.
+ * The gull under a bell jar, the site's icon, and the front page's seal
+ * and theme gulls, from art/: not under the ISC licence. See
+ * LICENCE.artwork.
  *
  * Made by tools/icons.ts from art/: do not edit it by hand.
  */
@@ -63,6 +75,10 @@ export const ICON_DATA = {
 	    .toString("utf8")))},
 	png180: "${file("rootchanges-avatar-180.png").toString("base64")}",
 	ico: "${ico(32, file("rootchanges-avatar-32.png")).toString("base64")}",
+	art: {
+${Object.entries(ART).map(([name, f]) => `\t\t${name}: ${JSON.stringify(
+	    served(file(f).toString("utf8")))},`).join("\n")}
+	} as Record<string, string>,
 };
 `;
 }

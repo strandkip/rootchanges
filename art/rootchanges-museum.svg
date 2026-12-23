@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 300" width="300" height="300">
+  <!-- The front page of rootchanges.org: the bell-jar gull (the site's
+       icon, rootchanges-avatar.svg, unchanged) in a round museum seal,
+       with ROOT ZONE arched over it and MUSEUM under it. The lettering is
+       Poppins SemiBold in capitals, tracked 4px, set along the arcs and
+       converted to outlines, so the file needs no fonts. -->
+  <defs>
+    <clipPath id="window"><circle cx="150" cy="150" r="104"/></clipPath>
+  </defs>
+  <circle cx="150" cy="150" r="146" fill="#2B4459"/>
+  <circle cx="150" cy="150" r="140" fill="none" stroke="#EEF3F6" stroke-width="1.4"/>
+  <circle cx="150" cy="150" r="106" fill="#FFFFFF" stroke="#EEF3F6" stroke-width="1.4"/>
+  <g clip-path="url(#window)">
+    <svg x="64" y="62" width="172" height="172" viewBox="106 6 112 112">
+  <!-- Avatar for rootchanges.org, the root zone's archive: the gull as a
+       museum exhibit, a bust on a plinth under a glass bell jar. Joe's
+       choice for the site's icon (23 December 2026). Hand-drawn; a
+       one-off, not a trade-name variant, so tools/build.py does not
+       touch it. The base bird, paths unchanged, in the usual avatar
+       window. -->
+  <g id="seagull">
+    <path d="M165 33 C176 33 184 39 186 47 C198 49 208 53 211 58 C208 62 200 62 196 60
+             C198 65 195 69 189 68 L183 60 C180 70 176 80 176 100 C176 122 168 142 148 154
+             C128 166 102 166 84 158 C70 152 60 150 52 150 C58 144 66 140 72 138
+             C70 124 76 104 92 86 C108 68 132 52 150 44 C154 37 159 33 165 33 Z"
+          fill="#EEF3F6" stroke="#2B4459" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M166 60 C150 52 126 57 108 71 C90 85 79 104 83 122 C99 118 124 108 142 96
+             C158 86 168 72 166 60 Z" fill="#3F6079"/>
+    <path d="M101 116 C90 120 80 126 71 134 C82 132 95 130 106 126 C103 122 102 119 101 116 Z" fill="#2B4459"/>
+    <path d="M112 110 C103 114 93 120 85 128 C96 126 108 123 117 118 C115 115 114 112 112 110 Z" fill="#34516A"/>
+    <path d="M150 60 C133 69 114 81 100 98" fill="none" stroke="#5C7C93" stroke-width="1.8" stroke-linecap="round" opacity="0.6"/>
+    <path d="M186 47 C198 49 208 53 211 58 C208 62 200 62 196 60 C198 65 195 69 189 68 L183 60
+             C183 53 184 49 186 47 Z" fill="#FF7A5C" stroke="#E8593C" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="194" cy="62" r="2.4" fill="#E8593C"/>
+    <circle cx="176" cy="50" r="4" fill="#22323F"/>
+    <g fill="none" stroke="#FF7A5C" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M112 160 L108 196"/><path d="M128 158 L126 196"/>
+    </g>
+    <g fill="#FF7A5C" stroke="#E8593C" stroke-width="1.6" stroke-linejoin="round">
+      <path d="M108 196 L98 201 L108 199 L116 201 Z"/><path d="M126 196 L116 201 L126 199 L134 201 Z"/>
+    </g>
+    
+  </g>
+  <!-- A museum bust: the gull on a plinth under a glass bell jar. The
+       plinth hides the bird below the shoulders; the glass is clear, an
+       outline and one highlight. -->
+  <g id="museum" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M118 104 L118 46 C118 22 140 12 166 12 C192 12 214 22 214 46 L214 104"
+          fill="none" stroke="#5C7C93" stroke-width="2.4"/>
+    <path d="M126 50 C126 32 138 22 154 19" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.9"/>
+    <path d="M126 50 C126 32 138 22 154 19" fill="none" stroke="#C9D3DA" stroke-width="1.2"/>
+    <rect x="112" y="102" width="108" height="8" rx="2" fill="#A8703C" stroke="#7E5128" stroke-width="2.4"/>
+    <rect x="118" y="110" width="96" height="12" fill="#C2895A" stroke="#7E5128" stroke-width="2.4"/>
+    <rect x="152" y="112" width="28" height="5" rx="1" fill="#FF7A5C" stroke="#E8593C" stroke-width="1.2"/>
+  </g>
+    </svg>
+  </g>
+  <g id="lettering" fill="#EEF3F6">
+    <path transform="translate(77.23,59.66) rotate(-38.85) translate(-8.01,0) scale(0.02500,-0.02500)" d="M429 0 275 272H209V0H69V698H331Q412 698 469.0 669.5Q526 641 554.5 592.5Q583 544 583 484Q583 415 543.0 359.5Q503 304 424 283L591 0ZM209 377H326Q383 377 411.0 404.5Q439 432 439 481Q439 529 411.0 555.5Q383 582 326 582H209Z"/>
+    <path transform="translate(95.41,47.65) rotate(-28.07) translate(-9.81,0) scale(0.02500,-0.02500)" d="M35 351Q35 453 83.0 534.5Q131 616 213.0 662.0Q295 708 393 708Q492 708 573.5 662.0Q655 616 702.5 534.5Q750 453 750 351Q750 248 702.5 166.5Q655 85 573.0 39.0Q491 -7 393 -7Q295 -7 213.0 39.0Q131 85 83.0 166.5Q35 248 35 351ZM606 351Q606 421 579.0 473.5Q552 526 504.0 554.0Q456 582 393 582Q330 582 281.5 554.0Q233 526 206.0 473.5Q179 421 179 351Q179 281 206.0 228.0Q233 175 281.5 146.5Q330 118 393 118Q456 118 504.0 146.5Q552 175 579.0 228.0Q606 281 606 351Z"/>
+    <path transform="translate(117.24,38.72) rotate(-16.40) translate(-9.81,0) scale(0.02500,-0.02500)" d="M35 351Q35 453 83.0 534.5Q131 616 213.0 662.0Q295 708 393 708Q492 708 573.5 662.0Q655 616 702.5 534.5Q750 453 750 351Q750 248 702.5 166.5Q655 85 573.0 39.0Q491 -7 393 -7Q295 -7 213.0 39.0Q131 85 83.0 166.5Q35 248 35 351ZM606 351Q606 421 579.0 473.5Q552 526 504.0 554.0Q456 582 393 582Q330 582 281.5 554.0Q233 526 206.0 473.5Q179 421 179 351Q179 281 206.0 228.0Q233 175 281.5 146.5Q330 118 393 118Q456 118 504.0 146.5Q552 175 579.0 228.0Q606 281 606 351Z"/>
+    <path transform="translate(137.83,34.64) rotate(-6.02) translate(-7.21,0) scale(0.02500,-0.02500)" d="M544 698V585H358V0H218V585H32V698Z"/>
+    <path transform="translate(166.12,35.13) rotate(7.99) translate(-7.20,0) scale(0.02500,-0.02500)" d="M212 118H526V0H50V108L362 580H50V698H526V590Z"/>
+    <path transform="translate(186.55,39.91) rotate(18.37) translate(-9.81,0) scale(0.02500,-0.02500)" d="M35 351Q35 453 83.0 534.5Q131 616 213.0 662.0Q295 708 393 708Q492 708 573.5 662.0Q655 616 702.5 534.5Q750 453 750 351Q750 248 702.5 166.5Q655 85 573.0 39.0Q491 -7 393 -7Q295 -7 213.0 39.0Q131 85 83.0 166.5Q35 248 35 351ZM606 351Q606 421 579.0 473.5Q552 526 504.0 554.0Q456 582 393 582Q330 582 281.5 554.0Q233 526 206.0 473.5Q179 421 179 351Q179 281 206.0 228.0Q233 175 281.5 146.5Q330 118 393 118Q456 118 504.0 146.5Q552 175 579.0 228.0Q606 281 606 351Z"/>
+    <path transform="translate(207.52,49.27) rotate(29.73) translate(-9.19,0) scale(0.02500,-0.02500)" d="M666 0H526L209 479V0H69V699H209L526 219V699H666Z"/>
+    <path transform="translate(223.83,60.53) rotate(39.53) translate(-6.65,0) scale(0.02500,-0.02500)" d="M209 585V410H444V299H209V114H474V0H69V699H474V585Z"/>
+    <path transform="translate(98.44,273.68) rotate(22.63) translate(-11.24,0) scale(0.02500,-0.02500)" d="M830 698V0H690V454L503 0H397L209 454V0H69V698H228L450 179L672 698Z"/>
+    <path transform="translate(121.25,280.88) rotate(12.39) translate(-8.71,0) scale(0.02500,-0.02500)" d="M207 698V266Q207 195 244.0 157.5Q281 120 348 120Q416 120 453.0 157.5Q490 195 490 266V698H631V267Q631 178 592.5 116.5Q554 55 489.5 24.0Q425 -7 346 -7Q268 -7 204.5 24.0Q141 55 104.0 116.5Q67 178 67 267V698Z"/>
+    <path transform="translate(141.36,283.72) rotate(3.70) translate(-7.61,0) scale(0.02500,-0.02500)" d="M51 201H201Q204 158 231.5 133.0Q259 108 307 108Q356 108 384.0 131.5Q412 155 412 193Q412 224 393.0 244.0Q374 264 345.5 275.5Q317 287 267 301Q199 321 156.5 340.5Q114 360 83.5 399.5Q53 439 53 505Q53 567 84.0 613.0Q115 659 171.0 683.5Q227 708 299 708Q407 708 474.5 655.5Q542 603 549 509H395Q393 545 364.5 568.5Q336 592 289 592Q248 592 223.5 571.0Q199 550 199 510Q199 482 217.5 463.5Q236 445 263.5 433.5Q291 422 341 407Q409 387 452.0 367.0Q495 347 526.0 307.0Q557 267 557 202Q557 146 528.0 98.0Q499 50 443.0 21.5Q387 -7 310 -7Q237 -7 178.5 18.0Q120 43 86.0 90.0Q52 137 51 201Z"/>
+    <path transform="translate(159.60,283.66) rotate(-4.11) translate(-6.65,0) scale(0.02500,-0.02500)" d="M209 585V410H444V299H209V114H474V0H69V699H474V585Z"/>
+    <path transform="translate(178.75,280.88) rotate(-12.39) translate(-8.71,0) scale(0.02500,-0.02500)" d="M207 698V266Q207 195 244.0 157.5Q281 120 348 120Q416 120 453.0 157.5Q490 195 490 266V698H631V267Q631 178 592.5 116.5Q554 55 489.5 24.0Q425 -7 346 -7Q268 -7 204.5 24.0Q141 55 104.0 116.5Q67 178 67 267V698Z"/>
+    <path transform="translate(201.56,273.68) rotate(-22.63) translate(-11.24,0) scale(0.02500,-0.02500)" d="M830 698V0H690V454L503 0H397L209 454V0H69V698H228L450 179L672 698Z"/>
+  </g>
+  <circle cx="27" cy="150" r="4" fill="#FF7A5C"/>
+  <circle cx="273" cy="150" r="4" fill="#FF7A5C"/>
+</svg>

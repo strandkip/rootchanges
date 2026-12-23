@@ -28,7 +28,7 @@
 
 import { ICON_LINKS } from "./icons.ts";
 import { type Coverage, coverageText, fillingText, isoDay, needText,
-    runText, strip, STRIP_STYLE, yearBars, yearLabel, type YearNeed }
+    runText, strip, STRIP_STYLE, yearLabel, type YearNeed }
     from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText, typeBar } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
@@ -160,6 +160,16 @@ details.section > summary { margin: 1.2rem 0 0.5rem; }
 details.section > summary h2 { display: inline; margin: 0; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
+nav.gulls { display: flex; flex-wrap: wrap; gap: 0.5rem;
+  margin-bottom: 1rem; }
+nav.gulls a { display: block; line-height: 0; border-radius: 10px;
+  border: 1px solid var(--line); background: #fff; overflow: hidden; }
+nav.gulls a:hover { border-color: var(--dim); }
+nav.gulls a[aria-current="page"] { border: 2px solid #E8593C;
+  margin: -1px; }
+nav.gulls img { width: 56px; height: 56px; }
+@media (max-width: 30rem) { nav.gulls { gap: 0.4rem; }
+  nav.gulls img { width: 46px; height: 46px; } }
 section.note { border-left: 3px solid var(--line); padding-left: 0.8rem;
   margin: 0.8rem 0; }
 ${STRIP_STYLE}${CHART_STYLE}
@@ -336,8 +346,6 @@ const EVENTS_FROM = "What happened in each revision we fetched " +
     "ourselves, newest first. Revisions back-filled from archives are " +
     "history, not news, and are left out.";
 
-/* At most this many on the front page. */
-const FRONT_EVENTS = 5;
 
 /*
  * A revision whose changes are worth telling: one with events, or, not
@@ -349,11 +357,15 @@ export function notable(c: ChangeRow): boolean {
 }
 
 /* The links along the top of every page; here is the theme it is in. */
-function nav(here: Theme | null): string {
-	return `<nav class="dim"><a href="/">rootchanges</a>` +
-	    THEMES.map((t) => ` &middot; ${t === here ?
-	    `<a href="${t.path}" aria-current="page"><b>${esc(t.name)}</b></a>` :
-	    `<a href="${t.path}">${esc(t.name)}</a>`}`).join("") + "</nav>";
+function nav(here: Theme): string {
+	const gull = (path: string, src: string, name: string, current:
+	    boolean) => `<a href="${path}" title="${esc(name)}"` +
+	    `${current ? ' aria-current="page"' : ""}><img src="${src}" ` +
+	    `width="56" height="56" alt="${esc(name)}"></a>`;
+	return `<nav class="gulls">${gull("/", "/favicon.svg",
+	    "rootchanges", false)}\n` + THEMES.map((t) => gull(t.path,
+	    `/art/${t.path.slice(1)}.svg`, t.name, t === here)).join("\n") +
+	    "</nav>";
 }
 
 /*
@@ -383,7 +395,8 @@ export const THEME_PAGES = {
 	compliance: [compliancePage, complianceText],
 } as const;
 
-function htmlHead(name: string, text: string, refresh: boolean): string {
+function htmlHead(name: string, text: string, refresh: boolean,
+    style = ""): string {
 	return `<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -393,7 +406,7 @@ ${refresh ? `${REFRESH}\n` : ""}<title>${esc(name)}</title>
 <link rel="alternate" type="text/plain" href="${esc(text)}">
 <link rel="alternate" type="application/atom+xml" href="/feed" title="Root zone changes">
 ${ICON_LINKS}
-<style>${STYLE}</style>
+<style>${STYLE}${style}</style>
 </head>
 <body>`;
 }
@@ -461,12 +474,6 @@ export function byRecent(servers: PageData["servers"]):
 	return servers.slice().sort((a, b) => at(b.h) - at(a.h));
 }
 
-/* A theme's heading on the front page, linking to its page. */
-function themeHead(t: Theme): string {
-	return `<h2><a href="${t.path}">${esc(t.name)}</a></h2>
-<p>${esc(t.about)}</p>`;
-}
-
 /* A notable revision, in a list, with what happened in it if known. */
 function eventItem(c: ChangeRow, said: string[] = [],
     notes: Note[] = []): string {
@@ -483,57 +490,48 @@ function notesIndented(notes: Note[], indent: string): string[] {
 	    l === "" ? indent.trimEnd() : `${indent}${l}`));
 }
 
-/* The newest revision's size and DNSSEC, in two sentences. */
-function todayText1(d: PageData): string {
-	const p = d.size[d.size.length - 1], q = d.signing[d.signing.length - 1];
-	if (p === undefined)
-		return "Nothing worked out yet.";
-	return `${p.serial} has ${sizeText(p)}.` + (q === undefined ||
-	    q.serial !== p.serial ? "" : ` ${shareText(q)}.`);
-}
+/*
+ * Each theme's word and gull on the front page (Joe, 23 December 2026:
+ * "A gull and a nice prominent link word or phrase would be fine";
+ * the details are a click away).
+ */
+const FRONT: [Theme, string, string][] = [
+	[ARCHIVE, "Archive", "archive"],
+	[TODAY, "Today", "today"],
+	[HISTORY, "History", "history"],
+	[EVENTS, "Events", "events"],
+	[COMPLIANCE, "Compliance", "compliance"],
+];
 
-export function frontPage(d: PageData, contact = CONTACT): string {
-	const events = d.events.filter(notable).slice(0, FRONT_EVENTS);
-	const today = d.size[d.size.length - 1];
-	return `${htmlHead("rootchanges", "/llms.txt", true)}
-${nav(null)}
-<h1>rootchanges</h1>
-<p class="lede">Every revision of the DNS root zone, kept as it was
-published, and what changed in each.</p>
+const FRONT_STYLE = `
+h1.seal { text-align: center; margin: 1rem 0 1.5rem; }
+h1.seal img { width: min(300px, 80vw); height: auto; }
+ul.gulls { list-style: none; padding: 0; margin: 0; display: flex;
+  flex-wrap: wrap; justify-content: center; gap: 1.2rem; }
+ul.gulls a { display: block; text-align: center; text-decoration: none;
+  font-weight: 600; font-size: 1.15rem; }
+ul.gulls img { display: block; width: 140px; height: 140px;
+  margin-bottom: 0.4rem; background: #fff; border: 1px solid var(--line);
+  border-radius: 12px; }
+ul.gulls a:hover span { text-decoration: underline; }
+`;
 
-${themeHead(ARCHIVE)}
-<p>${esc(coverageText(d.coverage))}</p>
-${yearBars(d.coverage)}
-<p class="dim">The share of each year's days held, shaded by how
-fully its revisions could be checked. <a href="/archive">The
-archive</a> has every revision, its sources and its gaps.</p>
+/*
+ * The front page: the seal and a gull for each theme, linking to it,
+ * with no menu above them, since the gulls are the menu (Joe, 23
+ * December 2026). It changes only with the code, so it does
+ * not reload itself as the theme pages do.
+ */
+export function frontPage(_d: PageData, contact = CONTACT): string {
+	return `${htmlHead("rootchanges", "/llms.txt", false, FRONT_STYLE)}
+<h1 class="seal"><img src="/art/museum.svg" width="300" height="300"
+alt="Root Zone Museum"></h1>
 
-${themeHead(TODAY)}
-<p>${esc(todayText1(d))}</p>
-${typeBar(today)}
-<p class="dim"><a href="/today">The root zone today</a> has the
-algorithms, digest types and keys.</p>
-
-${themeHead(HISTORY)}
-<h3>TLDs by type</h3>
-${sizeChart(d.size, true)}
-<h3>The root zone's KSKs</h3>
-${keyChart(d.keys)}
-<p class="dim"><a href="/history">The root zone over time</a> has these at
-full size, with DNSSEC, and the numbers to hover over.</p>
-
-${themeHead(EVENTS)}
-${events.length === 0 ? "<p>None lately.</p>" :
-	    `<ul>\n${events.map((c) => eventItem(c)).join("\n")}\n</ul>`}
-<p class="dim"><a href="/events">Events</a> has more.</p>
-
-${themeHead(COMPLIANCE)}
-${d.compliance === null ? "<p>Nothing checked yet.</p>" :
-	    `<p>${esc(newestFailing(d.compliance))}</p>
-${complianceStrip(d.compliance)}
-${STRIP_KEY}`}
-<p class="dim"><a href="/compliance">Compliance</a> has each check, its
-references and what it found.</p>
+<ul class="gulls">
+${FRONT.map(([t, word, art]) => `<li><a href="${t.path}" title="${esc(t.name)}">` +
+	    `<img src="/art/${art}.svg" width="140" height="140" alt="">` +
+	    `<span>${esc(word)}</span></a></li>`).join("\n")}
+</ul>
 
 ${footer(contact, "/llms.txt")}
 </body>
@@ -1280,21 +1278,6 @@ export function progressText(c: Compliance): string {
 	    `${thousands(p.held)} revisions held, from ${p.first} to ` +
 	    `${p.last}. The rest are being checked now, newest first, a few ` +
 	    "each minute.";
-}
-
-/* Which checks the newest revision checked fails, as a sentence. */
-export function newestFailing(c: Compliance): string {
-	const all = c.checks.filter((s) => s.newest !== null);
-	if (all.length === 0)
-		return "Nothing checked yet.";
-	const bad = all.filter((s) => s.newest?.verdict === "inconsistent");
-	const serial = all[0].newest?.serial;
-	return bad.length === 0 ? `In ${serial}, the newest revision checked, ` +
-	    `all ${all.length} checks find it consistent.` :
-	    `In ${serial}, the newest revision checked, ${bad.length} of ` +
-	    `${all.length} checks find something inconsistent: ` +
-	    and(bad.map((s) => `${s.check.name} (` +
-	    `${partyOf(s.check.party).short})`)) + ".";
 }
 
 /* The marks: ✓, ✗, – and ·, with blank for a day with nothing held. */

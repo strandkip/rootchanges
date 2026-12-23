@@ -30,7 +30,7 @@ import { FEED_ICON, ICON_LINKS, iconResponse, ICONS } from "../src/icons.ts";
 import { coverage } from "../src/coverage.ts";
 import { coveragePage, historyPage, notesPage, type PageData,
     revisionPage, sourcesPage } from "../src/page.ts";
-import { render, served } from "../tools/icons.ts";
+import { ART, render, served } from "../tools/icons.ts";
 
 test("The icon's module is what art/ makes", () => {
 	assert.equal(readFileSync("src/icons.data.ts", "utf8"), render(),
@@ -41,6 +41,11 @@ test("The icon's module is what art/ makes", () => {
 	assert.doesNotMatch(ICON_DATA.svg, /<!--|-->/);
 	assert.match(ICON_DATA.svg, /^<svg [^>]*>\n  <g id="seagull">/);
 	assert.match(ICON_DATA.svg, /<\/svg>\n?$/);
+	for (const [name, file] of Object.entries(ART)) {
+		assert.equal(ICON_DATA.art[name], served(readFileSync(`art/${file}`,
+		    "utf8")), name);
+		assert.equal(ICONS[`/art/${name}.svg`].type, "image/svg+xml");
+	}
 	assert.equal(served("<svg>\n  <!-- a\n  b -->\n  <g/>\n</svg>\n"),
 	    "<svg>\n  <g/>\n</svg>\n");
 });

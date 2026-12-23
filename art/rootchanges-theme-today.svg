@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="106 6 112 112" width="112" height="112">
+  <!-- The root zone today: the gull, facing out, peers over the morning
+       paper, held open in its wingtips. Drawn new, front on, in the
+       colours of the strandkip gull. -->
+  <g id="reader" stroke-linejoin="round" stroke-linecap="round">
+    <!-- head, its lower half behind the paper -->
+    <path d="M140 64 C138 44 146 24 162 24 C178 24 186 44 184 64 Z"
+          fill="#EEF3F6" stroke="#2B4459" stroke-width="2.6"/>
+    <path d="M150 30 C153 27 157 25.5 161 25.5" fill="none" stroke="#FFFFFF" stroke-width="2"/>
+    <circle cx="153" cy="41" r="3.4" fill="#22323F"/>
+    <circle cx="171" cy="41" r="3.4" fill="#22323F"/>
+    <circle cx="154.2" cy="39.8" r="1.1" fill="#FFFFFF"/>
+    <circle cx="172.2" cy="39.8" r="1.1" fill="#FFFFFF"/>
+    <!-- beak, pointing at us, its red spot on the lower mandible -->
+    <path d="M155 46 C158 44 166 44 169 46 C169 51 166 57 162 62 C158 57 155 51 155 46 Z"
+          fill="#FF7A5C" stroke="#E8593C" stroke-width="2"/>
+    <path d="M157 50 C160 51 164 51 167 50" fill="none" stroke="#E8593C" stroke-width="1.4"/>
+    <circle cx="162" cy="56" r="1.9" fill="#E8593C"/>
+    <!-- the paper, open, the two pages bowing towards us -->
+    <path d="M162 60 C148 56 130 57 116 60 L114 118 L162 118 Z"
+          fill="#FFFFFF" stroke="#2B4459" stroke-width="2.4"/>
+    <path d="M162 60 C176 56 194 57 208 60 L210 118 L162 118 Z"
+          fill="#F6F8FA" stroke="#2B4459" stroke-width="2.4"/>
+    <path d="M162 60 V118" stroke="#C9D3DA" stroke-width="1.4"/>
+    <path d="M122 68 C134 66 146 66 156 67.5" fill="none" stroke="#2B4459" stroke-width="3.6"/>
+    <path d="M122 76 H138 M122 81 H138 M122 86 H138 M122 91 H138 M122 96 H138 M122 101 H138 M122 106 H138
+             M143 92 H156 M143 97 H156 M143 102 H156 M143 107 H156"
+          fill="none" stroke="#C9D3DA" stroke-width="1.6"/>
+    <rect x="143" y="74" width="13" height="13" fill="#C9D3DA" stroke="none"/>
+    <path d="M168 68 H202 M168 75 H202 M168 80 H184 M168 85 H184 M168 90 H184 M168 95 H184 M168 100 H184 M168 105 H184
+             M189 80 H202 M189 85 H202 M189 90 H202 M189 95 H202 M189 100 H202 M189 105 H202"
+          fill="none" stroke="#C9D3DA" stroke-width="1.6"/>
+    <!-- wingtips gripping the edges -->
+    <path d="M108 76 C114 70 122 70 124 76 C125 82 120 88 112 88 C108 86 107 80 108 76 Z"
+          fill="#3F6079" stroke="#2B4459" stroke-width="2.2"/>
+    <path d="M216 76 C210 70 202 70 200 76 C199 82 204 88 212 88 C216 86 217 80 216 76 Z"
+          fill="#3F6079" stroke="#2B4459" stroke-width="2.2"/>
+  </g>
+</svg>

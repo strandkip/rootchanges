@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="106 6 112 112" width="112" height="112">
+  <!-- Events: the gull as town crier, facing out, beak open, shouting,
+       in a black tricorn with gold braid and a white plume, swinging a
+       handbell up and out to the side. Drawn front on, in the colours of
+       the strandkip gull. -->
+  <g id="crier" stroke-linejoin="round" stroke-linecap="round" transform="translate(22,17) scale(0.8)">
+    <!-- body and wings -->
+    <path d="M146 58 C134 70 126 92 124 132 L200 132 C198 92 190 70 178 58 Z"
+          fill="#EEF3F6" stroke="#2B4459" stroke-width="2.6"/>
+    <path d="M143 64 C128 74 118 96 116 132 L136 132 C135 100 138 82 148 68 Z"
+          fill="#3F6079" stroke="#2B4459" stroke-width="2.2"/>
+    <!-- right wing raised, out to the side -->
+    <path d="M180 64 C192 66 202 62 208 54 L216 60 C210 72 198 80 184 80 Z"
+          fill="#3F6079" stroke="#2B4459" stroke-width="2.2"/>
+    <!-- the bell, gripped by its handle, swung up so its mouth faces up and out -->
+    <g transform="translate(212,57) rotate(-150)">
+      <path d="M-3 -2 L3 -2 L3 12 L-3 12 Z" fill="#7E5128"/>
+      <path d="M-11 34 C-11 22 -8 12 0 12 C8 12 11 22 11 34 C13 36 13 38 11 38 L-11 38 C-13 38 -13 36 -11 34 Z"
+            fill="#E0A63A" stroke="#9A6A12" stroke-width="2.4"/>
+      <path d="M-6 22 C-5 18 -3 15 0 14" fill="none" stroke="#F6D27A" stroke-width="1.6"/>
+      <circle cx="2" cy="36" r="3" fill="#9A6A12"/>
+    </g>
+    <path d="M233 34 C237 38 238 44 236 50 M218 6 C223 3 228 3 232 6"
+          fill="none" stroke="#5C7C93" stroke-width="1.8"/>
+    <!-- head -->
+    <path d="M140 52 C138 36 146 22 162 22 C178 22 186 36 184 52 C182 62 172 68 162 68 C152 68 142 62 140 52 Z"
+          fill="#EEF3F6" stroke="#2B4459" stroke-width="2.6"/>
+    <circle cx="153" cy="38" r="3.4" fill="#22323F"/>
+    <circle cx="171" cy="38" r="3.4" fill="#22323F"/>
+    <circle cx="154.2" cy="36.8" r="1.1" fill="#FFFFFF"/>
+    <circle cx="172.2" cy="36.8" r="1.1" fill="#FFFFFF"/>
+    <path d="M150 33 L156 34.5 M174 33 L168 34.5" stroke="#2B4459" stroke-width="1.8"/>
+    <!-- beak wide open, shouting -->
+    <ellipse cx="162" cy="52" rx="6" ry="5" fill="#7A1F1F"/>
+    <path d="M154 43 C158 41 166 41 170 43 C170 46 167 48.5 162 49.5 C157 48.5 154 46 154 43 Z"
+          fill="#FF7A5C" stroke="#E8593C" stroke-width="2"/>
+    <path d="M156 55 C159 57.5 165 57.5 168 55 C167 60 165 63 162 64 C159 63 157 60 156 55 Z"
+          fill="#FF7A5C" stroke="#E8593C" stroke-width="2"/>
+    <circle cx="162" cy="59.5" r="1.8" fill="#E8593C"/>
+    <!-- town crier's tricorn: black, gold braid, white plume -->
+    <path d="M150 20 C146 12 150 4 158 3 C154 8 155 14 158 19 Z" fill="#FFFFFF" stroke="#9AA9B4" stroke-width="1.4"/>
+    <path d="M147 22 C149 14 155 10 162 10 C169 10 175 14 177 22 Z" fill="#1E2A33" stroke="#1E2A33" stroke-width="2"/>
+    <path d="M134 32 C136 22 141 14 146 12 C150 18 156 21 162 21 C168 21 174 18 178 12 C183 14 188 22 190 32
+             C182 27 172 28 162 34 C152 28 142 27 134 32 Z"
+          fill="#22323F" stroke="#1E2A33" stroke-width="2.2"/>
+    <path d="M134 32 C142 27 152 28 162 34 C172 28 182 27 190 32" fill="none" stroke="#E0A63A" stroke-width="2.4"/>
+    <path d="M146 12 C150 18 156 21 162 21 C168 21 174 18 178 12" fill="none" stroke="#E0A63A" stroke-width="2"/>
+    <circle cx="162" cy="27" r="2.6" fill="#E0A63A"/>
+  </g>
+  <!-- the shout, as lines from the open beak -->
+  <path d="M118 50 L127 53 M116 59 L126 59 M118 68 L127 65" stroke="#5C7C93" stroke-width="1.8" stroke-linecap="round"/>
+</svg>

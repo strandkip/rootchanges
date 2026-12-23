@@ -41,9 +41,10 @@ is, mercifully, not written in awk.
   and are counted rather than listed. The first revision in the
   archive is a baseline, not twenty thousand additions.
 
-The site has five themes (decisions 0012 and 0013). The front page introduces
-each with a small visualisation or two and links to its page; `/llms.txt`
-does the same as Markdown text, for robots and agents, and each theme's
+The site has five themes (decisions 0012 and 0013). The front page is the
+Root Zone Museum seal and a gull for each theme, linking to its page;
+`/llms.txt` signposts the same pages as Markdown text, for robots and
+agents, and each theme's
 page has a text twin at the same address with `.txt` added.
 
 - `/archive`: how revisions are fetched and checked, coverage, with
@@ -75,7 +76,7 @@ page has a text twin at the same address with `.txt` added.
   delegated is in IANA's root zone database, fetched daily, and none
   it reserves is. A reference applies only from the date it took effect, so
   revisions from before RFC 8624 are not checked against it. Each check
-  has a short name; the page and the front page draw every day from
+  has a short name; the page draws every day from
   the first of last month to today, so that the last whole calendar
   month is always there: a row per check and a column per day, each
   day marked by the worst verdict among its revisions, and blank where
@@ -207,7 +208,8 @@ https://rootchanges.org/. The root zone and the archived
 files are not covered, and where any part is not protected by
 copyright, no rights are claimed in it. Every page says so.
 
-The site's icon, the gull under a bell jar, in `art/` and
+The site's icon, the gull under a bell jar, and the front page's seal
+and theme gulls, in `art/` and
 `src/icons.data.ts`, is © Joe Abley, all rights reserved: see
 [LICENCE.artwork](LICENCE.artwork).
 

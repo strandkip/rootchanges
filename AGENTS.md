@@ -75,10 +75,12 @@ reference: never work in it). Get the DNS exactly right.
   binding and kept in R2 under `derived/pictures/`.
   `src/icons.ts`: the site's icon, the gull under a bell jar, at
   `/favicon.svg`, `/favicon.ico` and `/apple-touch-icon.png`, linked
-  from every page's head and named as the feeds' icon. It is drawn in
+  from every page's head and named as the feeds' icon; and the front
+  page's drawings at `/art/NAME.svg`: the Root Zone Museum seal and a
+  gull for each theme, all facing the camera. They are drawn in
   strandkip/private (`graphics/avatars/`) and copied into `art/`;
-  `make icons` builds `src/icons.data.ts` from it, and a test holds the
-  two equal. The artwork is © Joe Abley, all rights reserved, under
+  `make icons` builds `src/icons.data.ts` from them, and a test holds
+  the two equal. The artwork is © Joe Abley, all rights reserved, under
   `LICENCE.artwork`, not ISC.
 - `src/inbox.ts`: filing zones from other people's archives, which
   `tools/import` puts in R2 under `inbox/`, a few each minute
