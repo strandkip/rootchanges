@@ -24,8 +24,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { type Browser, CLAIM_MS, drawPicture, pictureChart, pictureHtml,
-    pictureKey, PICTURE_PATH, picturesFor, render, ZSK_DAYS } from
-    "../src/pictures.ts";
+    pictureKey, PICTURE_PATH, pictureResponse, picturesFor, render,
+    ZSK_DAYS } from "../src/pictures.ts";
 import { revisionsFeed, tldFeed } from "../src/feed.ts";
 import { type ChangeRow, CloudStore } from "../src/store.ts";
 import { database, MemoryBucket } from "./helpers.ts";
@@ -154,6 +154,9 @@ function store(days = 356) {
 			claims.set(key, now);
 			return true;
 		},
+		releasePicture: async (key: string) => {
+			claims.delete(key);
+		},
 		object: async (key: string) => kept.has(key) ? { body:
 		    new Response(kept.get(key)).body as ReadableStream } : null,
 		feedChange: async (serial: number) => serial === 2026122200 ?
@@ -207,6 +210,7 @@ test("A picture is drawn once, and only one /feed carries", async () => {
 	assert.equal((await drawPicture(t, failing.b, 2026122200, "zsk", 5) as
 	    any).status, 503);
 	assert.equal(t.kept.size, 0);
+	assert.equal(t.claims.size, 0, "a failed drawing gives up its claim");
 	assert.deepEqual(t.problems, ["Drawing the zsk picture for 2026122200: " +
 	    "Browser Run answered 500"]);
 	/* While one drawing is claimed, no other starts; a stale claim
@@ -221,11 +225,34 @@ test("A picture is drawn once, and only one /feed carries", async () => {
 	assert.ok("png" in await drawPicture(u, slow.b, 2026122200, "zsk",
 	    1000 + CLAIM_MS));
 	assert.equal(slow.calls.length, 1);
+	assert.equal(u.claims.size, 0, "nor is it kept once drawn");
 	/* Not before its own numbers are worked out: the caption names it. */
 	const v = store(355);	/* to 2026-12-21 */
 	assert.deepEqual(await drawPicture(v, slow.b, 2026122200, "zsk", 0),
 	    { status: 503, text: "Not worked out yet: try again later\n" });
 	assert.equal(slow.calls.length, 1);
+});
+
+test("A picture's answer, to GET and to HEAD", async () => {
+	const h = (type: string) => new Headers({ "content-type": type });
+	const png = pictureResponse({ png: PNG.buffer }, false, h);
+	assert.equal(png.status, 200);
+	assert.equal(png.headers.get("content-type"), "image/png");
+	assert.equal(png.headers.get("cache-control"),
+	    "max-age=31536000, immutable");
+	assert.deepEqual(new Uint8Array(await png.arrayBuffer()), PNG);
+	const head = pictureResponse({ png: PNG.buffer }, true, h);
+	assert.equal(head.status, 200);
+	assert.equal(await head.text(), "");
+	for (const isHead of [false, true]) {
+		const r = pictureResponse({ status: 404, text: "Not found\n" },
+		    isHead, h);
+		assert.equal(r.status, 404, "a HEAD answers as its GET");
+		assert.equal(r.headers.get("content-type"),
+		    "text/plain; charset=utf-8");
+		assert.equal(r.headers.get("cache-control"), null);
+		assert.equal(await r.text(), isHead ? "" : "Not found\n");
+	}
 });
 
 test("A picture's address names its revision and picture", () => {
@@ -266,9 +293,25 @@ test("The store finds /feed's revisions and their keys", async (t) => {
 	assert.equal(await s.feedChange(2026122200), null, "not one of ours");
 	await s.putPicture("derived/pictures/1/ds.png", PNG.buffer);
 	assert.ok(await s.object("derived/pictures/1/ds.png") !== null);
+	const b = new MemoryBucket();
+	const c = new CloudStore(d.d1, b as any);
 	const k = "derived/pictures/1/tlds.png";
-	assert.equal(await s.claimPicture(k, 1000, 60), true);
-	assert.equal(await s.claimPicture(k, 1059, 60), false, "held");
-	assert.equal(await s.claimPicture(k, 1060, 60), true, "stale");
-	assert.equal(await s.claimPicture(k, 1100, 60), false);
+	assert.equal(await c.claimPicture(k, 1000, 60), true);
+	assert.ok(b.objects.has("derived/drawing/1/tlds.png"),
+	    "claims are kept apart from the pictures");
+	assert.equal(await c.claimPicture(k, 1059, 60), false, "held");
+	assert.equal(await c.claimPicture(k, 1060, 60), true, "stale");
+	assert.equal(await c.claimPicture(k, 1100, 60), false);
+	await c.releasePicture(k);
+	assert.equal(b.objects.size, 0);
+	assert.equal(await c.claimPicture(k, 1101, 60), true, "given up");
+	/* Two taking over a stale claim at once: the second finds it
+	   changed under it, and loses. */
+	const get = b.get.bind(b);
+	b.get = async (key: string) => {
+		const o = await get(key);
+		await b.put(key, "1200");	/* the other wins meanwhile */
+		return o;
+	};
+	assert.equal(await c.claimPicture(k, 2000, 60), false);
 });

@@ -186,6 +186,7 @@ export interface PictureStore {
 	putPicture(key: string, png: ArrayBuffer): Promise<void>;
 	/* Claim the drawing of a picture: false if another holds it. */
 	claimPicture(key: string, now: number, hold: number): Promise<boolean>;
+	releasePicture(key: string): Promise<void>;
 	problem(at: number, text: string): Promise<void>;
 }
 
@@ -232,11 +233,27 @@ export async function drawPicture(store: PictureStore,
 	let png: ArrayBuffer;
 	try {
 		png = await render(browser, pictureHtml(which, serial, chart));
+		await store.putPicture(key, png);
 	} catch (e) {
 		await store.problem(now, `Drawing the ${which} picture for ` +
 		    `${serial}: ${e instanceof Error ? e.message : String(e)}`);
 		return { status: 503, text: "Not drawn yet: try again later\n" };
+	} finally {
+		await store.releasePicture(key);
 	}
-	await store.putPicture(key, png);
 	return { png };
+}
+
+/*
+ * The answer to a request for a picture: a HEAD as its GET would be,
+ * without the body. A picture never changes once drawn.
+ */
+export function pictureResponse(d: Drawn, head: boolean,
+    headers: (type: string) => Headers): Response {
+	if ("text" in d)
+		return new Response(head ? null : d.text, { status: d.status,
+		    headers: headers("text/plain; charset=utf-8") });
+	const h = headers("image/png");
+	h.set("cache-control", "max-age=31536000, immutable");
+	return new Response(head ? null : d.png, { headers: h });
 }

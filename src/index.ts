@@ -47,7 +47,7 @@ import { sourceStats } from "./sources.ts";
 import { type Note, notesFor, serialsOf, unmatchedOf } from "./notes.ts";
 import { NOTES } from "./notes.data.ts";
 import { type Browser, drawPicture, type Picture, PICTURE_PATH,
-    picturesFor } from "./pictures.ts";
+    pictureResponse, picturesFor } from "./pictures.ts";
 import { summarise, windowDays } from "./compliance.ts";
 import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     type PageData, recordsHeader, type RevisionData, revisionPage,
@@ -79,18 +79,6 @@ async function feedPictures(store: CloudStore, rows: ChangeRow[],
 	return new Map(rows.map((r) => [r.serial, picturesFor(evs.get(r.serial)
 	    ?? [], { now: keys.get(r.serial) ?? null,
 	    before: r.previous === null ? null : keys.get(r.previous) ?? null })]));
-}
-
-/* A picture, kept or drawn now, as a response. */
-async function picture(store: CloudStore, browser: Browser | undefined,
-    serial: number, which: Picture): Promise<Response> {
-	const got = await drawPicture(store, browser, serial, which, Date.now());
-	if ("text" in got)
-		return new Response(got.text, { status: got.status,
-		    headers: headers("text/plain; charset=utf-8") });
-	const h = headers("image/png");
-	h.set("cache-control", "max-age=31536000, immutable");
-	return new Response(got.png, { headers: h });
 }
 
 
@@ -391,10 +379,9 @@ export default {
 		}
 		const pm = PICTURE_PATH.exec(url.pathname);
 		if (pm !== null) {
-			if (req.method === "HEAD")
-				return new Response(null, { headers: headers("image/png") });
-			return picture(store, env.BROWSER, Number(pm[1]),
-			    pm[2] as Picture);
+			return pictureResponse(await drawPicture(store, env.BROWSER,
+			    Number(pm[1]), pm[2] as Picture, Date.now()),
+			    req.method === "HEAD", headers);
 		}
 		const m = OBJECT.exec(url.pathname);
 		if (m !== null) {

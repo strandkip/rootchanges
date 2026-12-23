@@ -306,18 +306,23 @@ export async function database(upTo = Infinity): Promise<any> {
 
 /* An R2 bucket in memory, for as much of R2 as the code uses. */
 export class MemoryBucket {
-	objects = new Map<string, { body: Uint8Array;
+	objects = new Map<string, { body: Uint8Array; etag: string;
 	    customMetadata?: Record<string, string> }>();
+	#etags = 0;
 
-	async put(key: string, body: Uint8Array | string,
+	async put(key: string, body: Uint8Array | string | ArrayBuffer,
 	    o?: { customMetadata?: Record<string, string>; onlyIf?: Headers }):
 	    Promise<object | null> {
 		if (o?.onlyIf?.get("if-none-match") === "*" && this.objects.has(key))
 			return null;
+		const match = o?.onlyIf?.get("if-match");
+		if (match != null && this.objects.get(key)?.etag !== match)
+			return null;
+		const etag = `e${++this.#etags}`;
 		this.objects.set(key, { body: typeof body === "string" ?
-		    new TextEncoder().encode(body) : body.slice(),
-		    customMetadata: o?.customMetadata });
-		return {};
+		    new TextEncoder().encode(body) : new Uint8Array(body).slice(),
+		    etag, customMetadata: o?.customMetadata });
+		return { etag };
 	}
 	async head(key: string):
 	    Promise<{ customMetadata?: Record<string, string> } | null> {
@@ -328,7 +333,7 @@ export class MemoryBucket {
 		const o = this.objects.get(key);
 		if (o === undefined)
 			return null;
-		return { size: o.body.length,
+		return { size: o.body.length, etag: o.etag,
 		    body: new Blob([o.body.slice()]).stream(),
 		    arrayBuffer: async () => o.body.slice().buffer };
 	}
