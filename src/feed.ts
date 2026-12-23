@@ -54,6 +54,32 @@ export function shorten(summary: string, link: string): string {
 	    `line${left === 1 ? "" : "s"}: ${link}\n`;
 }
 
+/* HTML text, escaped, with the site's own addresses as links. */
+function html(s: string): string {
+	const e = s.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+	    .replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+	return e.replace(/https:\/\/rootchanges\.org(?:\/[A-Za-z0-9._\/#-]*)?/g,
+	    (u) => {
+		const end = u.endsWith(".") ? "." : "";
+		const href = end ? u.slice(0, -1) : u;
+		return `<a href="${href}">${href}</a>${end}`;
+	});
+}
+
+/*
+ * A summary as HTML, so that readers keep its shape (Joe, 23 December
+ * 2026): text that runs on across a blank line is one block, a block
+ * whose lines are indented is a list, one item a line, and in any other
+ * block each line is a paragraph of its own.
+ */
+export function entryHtml(text: string): string {
+	return text.split(/\n[ \t]*\n/).map((b) => b.split("\n")
+	    .filter((l) => l.trim() !== "")).filter((ls) => ls.length > 0)
+	    .map((ls) => ls.every((l) => /^\s/.test(l)) ?
+	    `<ul>\n${ls.map((l) => `<li>${html(l.trim())}</li>\n`).join("")}</ul>\n` :
+	    ls.map((l) => `<p>${html(l.trim())}</p>\n`).join("")).join("");
+}
+
 /* XML 1.0 text: escaped, and without the characters it forbids. */
 export function xml(s: string): string {
 	return s.replace(/[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu,
@@ -89,7 +115,7 @@ ${entries.map((e) => `<entry>
 <title>${xml(e.title)}</title>
 <link rel="alternate" type="text/html" href="${xml(e.link)}"/>
 <updated>${stamp(e.updated)}</updated>
-<content type="text">${xml(e.content)}</content>
+<content type="html">${xml(entryHtml(e.content))}</content>
 </entry>
 `).join("")}</feed>
 `;

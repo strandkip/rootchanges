@@ -111,6 +111,9 @@ reference: never work in it). Get the DNS exactly right.
   `serialDate`, `dayOf` or `SERIAL_DATE_SQL`, never `serial / 100`.
   The normal form is never shown: pages, names and URLs use the
   serial as published.
+- Feed entries are HTML made from the text summary by `entryHtml`
+  (decision 0015): sentences become paragraphs, indented lines a list,
+  and only the site's own addresses become links.
 - Summaries say what changed in an operator's terms, one line per
   delegation, and never list RRSIG, NSEC or the SOA serial, which
   change every time. A test zone's TLDs include an IDN (`xn--`),
