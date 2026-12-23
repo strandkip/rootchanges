@@ -508,13 +508,15 @@ h1.seal { text-align: center; margin: 1rem 0 1.5rem; }
 p.years { margin: 0 auto 1.5rem; max-width: 776px; }
 p.years a { display: block; }
 h1.seal img { width: min(300px, 80vw); height: auto; }
-ul.gulls { list-style: none; padding: 0; margin: 0; display: flex;
-  flex-wrap: wrap; justify-content: center; gap: 1.2rem; }
+ul.gulls { list-style: none; padding: 0; margin: 0 auto;
+  display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: clamp(0.4rem, 2vw, 1rem); max-width: 30rem; }
 ul.gulls a { display: block; text-align: center; text-decoration: none;
-  font-weight: 600; font-size: 1.15rem; }
-ul.gulls img { display: block; width: 140px; height: 140px;
-  margin-bottom: 0.4rem; background: #fff; border: 1px solid var(--line);
-  border-radius: 12px; }
+  font-weight: 600; font-size: clamp(0.6rem, 2.6vw, 0.95rem);
+  white-space: nowrap; }
+ul.gulls img { display: block; width: 100%; height: auto;
+  margin-bottom: 0.3rem; background: #fff; border: 1px solid var(--line);
+  border-radius: 10px; }
 ul.gulls a:hover span { text-decoration: underline; }
 `;
 
