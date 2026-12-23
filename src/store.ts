@@ -811,6 +811,34 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		return results;
 	}
 
+	/* One of /feed's revisions, if it is one, for its pictures. */
+	async feedChange(serial: number): Promise<ChangeRow | null> {
+		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1 " +
+		    "AND error IS NULL AND previous IS NOT NULL AND (events > 0 " +
+		    "OR (events IS NULL AND (changed > 0 OR apex = 1))) AND " +
+		    "serial IN " + FETCHED).bind(serial).first<ChangeRow>();
+	}
+
+	/* The apex keys worked out for some revisions, for pictures. */
+	async keysOf(serials: number[]): Promise<Map<number, KeyRow>> {
+		const m = new Map<number, KeyRow>();
+		for (let i = 0; i < serials.length; i += BATCH) {
+			const some = serials.slice(i, i + BATCH);
+			const { results } = await this.db.prepare("SELECT serial, " +
+			    "keys FROM stats WHERE serial IN (" + some.map((_, j) =>
+			    `?${j + 1}`).join(",") + ")").bind(...some).all<KeyRow>();
+			for (const r of results)
+				m.set(r.serial, r);
+		}
+		return m;
+	}
+
+	/* A picture, once rendered (decision 0015). */
+	async putPicture(key: string, png: ArrayBuffer): Promise<void> {
+		await this.bucket.put(key, png, {
+		    httpMetadata: { contentType: "image/png" } });
+	}
+
 	/* Each check's results across the revisions shown (decision 0013). */
 	/*
 	 * Compliance, for the revisions shown: each check's verdicts by day

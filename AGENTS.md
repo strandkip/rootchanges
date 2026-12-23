@@ -69,6 +69,10 @@ reference: never work in it). Get the DNS exactly right.
   `notes/README.md`; `tools/notes.ts` (`make notes`) builds them into
   `src/notes.data.ts`, committed with them, which a test holds to the
   files. Do not edit it by hand, and write no note in anyone's name.
+  `src/pictures.ts`: the picture in a feed post (decision 0015),
+  which chart goes with which events, drawn as it stood at that
+  revision, made a PNG once by Browser Run through the `BROWSER`
+  binding and kept in R2 under `derived/pictures/`.
 - `src/inbox.ts`: filing zones from other people's archives, which
   `tools/import` puts in R2 under `inbox/`, a few each minute
   (decision 0007). `.github/workflows/import.yml` runs it, by hand.

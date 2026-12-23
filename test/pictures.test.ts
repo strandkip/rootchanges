@@ -1,0 +1,233 @@
+/*
+ * Copyright (c) 2026 Joe Abley
+ *
+ * Permission to use, copy, modify, and distribute this software for any
+ * purpose with or without fee is hereby granted, provided that the above
+ * copyright notice and this permission notice appear in all copies.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+ * WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+ * MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ * ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+ * WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ * ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+ * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+ *
+ * Where any part of this software is not protected by copyright, the
+ * author claims no rights in it, and anyone may use, copy, modify and
+ * distribute it for any purpose without restriction. The disclaimer
+ * above applies to it too.
+ */
+
+/* The feeds' pictures (decision 0015): which, drawn as of when, once. */
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { type Browser, drawPicture, pictureChart, pictureHtml, pictureKey,
+    picturesFor, render, ZSK_DAYS } from "../src/pictures.ts";
+import { revisionsFeed, tldFeed } from "../src/feed.ts";
+import { type ChangeRow, CloudStore } from "../src/store.ts";
+import { database, MemoryBucket } from "./helpers.ts";
+
+const zsk = (tag: number, signs = true) => ({ tag, ksk: false,
+    revoked: false, algorithm: 8, bits: 1280, signsKeys: false,
+    signsZone: signs });
+const ksk = (tag: number, signs = true) => ({ tag, ksk: true,
+    revoked: false, algorithm: 8, bits: 2048, signsKeys: signs,
+    signsZone: false });
+const keys = (serial: number, ...k: object[]) => ({ serial,
+    keys: JSON.stringify(k) });
+
+test("Each kind of event has its picture", () => {
+	const none = { now: null, before: null };
+	assert.deepEqual(picturesFor([{ kind: "tld-added" }], none), ["tlds"]);
+	assert.deepEqual(picturesFor([{ kind: "tld-removed" },
+	    { kind: "ds" }], none), ["tlds", "ds"]);
+	assert.deepEqual(picturesFor([{ kind: "ds-algorithm" }], none), ["ds"]);
+	assert.deepEqual(picturesFor([{ kind: "ns" }, { kind: "glue" },
+	    { kind: "soa" }, { kind: "zonemd" }], none), []);
+	/* A key event's picture goes by which keys changed. */
+	const key = [{ kind: "key-added" }];
+	assert.deepEqual(picturesFor(key, { before: keys(2026122100, ksk(20326),
+	    zsk(1)), now: keys(2026122200, ksk(20326), zsk(1), zsk(2, false)) }), ["zsk"]);
+	assert.deepEqual(picturesFor(key, { before: keys(2026122100, ksk(20326),
+	    zsk(1)), now: keys(2026122200, ksk(20326), ksk(38696, false), zsk(1)) }),
+	    ["ksk"]);
+	assert.deepEqual(picturesFor([{ kind: "key-revoked" }], { before:
+	    keys(2026122100, ksk(20326), zsk(1)), now: keys(2026122200, ksk(20326, false),
+	    zsk(1)) }), ["ksk"], "a key that stops signing changed");
+	assert.deepEqual(picturesFor([{ kind: "key-removed" }], { before:
+	    keys(2026122100, ksk(20326), zsk(1), zsk(2)), now: keys(2026122200, ksk(20326),
+	    zsk(2)) }), ["zsk"]);
+	assert.deepEqual(picturesFor(key, none), [], "keys not known");
+	assert.deepEqual(picturesFor(key, { before: keys(2026122100), now: { serial: 2026122200,
+	    keys: null } }), []);
+});
+
+/* A day's numbers, for every day from 2026-01-01 for n days. */
+function rows(n: number) {
+	const out = [];
+	for (let i = 0; i < n; i++) {
+		const d = new Date(Date.UTC(2026, 0, 1 + i)).toISOString()
+		    .slice(0, 10).replace(/-/g, "");
+		const q = Math.floor(i / 90);
+		out.push({ serial: Number(`${d}00`), tlds: 1400 + i, cc: 300,
+		    generic: 1098 + i, special: 1, test: 1, idn: 150,
+		    signed: 1300, algorithms: '{"8":1300}', digests: '{"2":1300}',
+		    keys: JSON.stringify([ksk(20326), zsk(100 + q)]) });
+	}
+	return out;
+}
+
+test("A picture shows the root zone as it stood at its revision", () => {
+	const all = rows(356);	/* to 2026-12-22 */
+	const tlds = pictureChart("tlds", 2026070100, all);
+	assert.match(tlds, /aria-label="[^"]*2026-01-01 to 2026-07-01/);
+	assert.doesNotMatch(tlds, /2026-12-22/, "nothing after it");
+	assert.match(pictureChart("ds", 2026070100, all), /2026-01-01 to 2026-07-01/);
+	assert.match(pictureChart("ksk", 2026070100, all),
+	    /The root zone's KSKs, 2026-01-01 to 2026-07-01/);
+	/* The ZSKs over six months only. */
+	const z = pictureChart("zsk", 2026122200, all);
+	assert.match(z, /The root zone's ZSKs, 2026-06-2[23] to 2026-12-22/);
+	assert.ok(ZSK_DAYS >= 182 && ZSK_DAYS <= 184);
+	assert.doesNotMatch(z, /ZSK 100\b/, "a ZSK gone over six months ago");
+	assert.match(z, /ZSK 102/);
+	assert.doesNotMatch(z, /KSK/);
+	assert.equal(pictureChart("tlds", 2025010100, all), "", "none held yet");
+	/* An eight-digit serial is earlier than any ten-digit one. */
+	assert.equal(pictureChart("tlds", 19940810, all), "");
+});
+
+test("A picture's page needs nothing from outside", () => {
+	const h = pictureHtml("ksk", 2026122200, "<svg></svg>");
+	assert.match(h, /<div id="picture">\n<p>The root zone's KSKs <span>to root zone 2026122200, rootchanges\.org<\/span><\/p>\n<svg><\/svg>/);
+	assert.doesNotMatch(h, /src=|href=|@import|url\(/);
+	assert.match(h, /color-scheme: light/);
+});
+
+const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+
+/* A browser that answers with what it is given, and keeps the calls. */
+function browser(answer: () => Response) {
+	const calls: { action: string; options: any }[] = [];
+	const b: Browser = { quickAction: async (action, options) => {
+		calls.push({ action, options });
+		return answer();
+	} };
+	return { b, calls };
+}
+
+test("Browser Run photographs the picture alone", async () => {
+	const { b, calls } = browser(() => new Response(PNG));
+	assert.deepEqual(new Uint8Array(await render(b, "<p>x</p>")), PNG);
+	assert.equal(calls[0].action, "screenshot");
+	assert.equal(calls[0].options.html, "<p>x</p>");
+	assert.equal(calls[0].options.selector, "#picture");
+	assert.equal(calls[0].options.viewport.deviceScaleFactor, 2);
+	await assert.rejects(render(browser(() => new Response("busy",
+	    { status: 429 })).b, ""), /answered 429/);
+	await assert.rejects(render(browser(() => new Response("<!DOCTYPE html>")).b, ""),
+	    /not a PNG/);
+});
+
+const change = (serial: number, previous: number | null): ChangeRow => ({
+	serial, previous, fetched_at: Date.UTC(2026, 11, 22), computed_at: 0,
+	tlds: 1442, changed: 1, apex: 1, added: 1, removed: 0, rrsig_added: 0,
+	rrsig_removed: 0, nsec_added: 0, nsec_removed: 0, events: 1,
+	headline: "a new ZSK", compliance: null, summary: "Root zone\n",
+	error: null });
+
+/* A store with one of /feed's revisions, a new ZSK in it. */
+function store() {
+	const kept = new Map<string, ArrayBuffer>();
+	const problems: string[] = [];
+	const all = rows(356);
+	const s = {
+		kept, problems, stats: 0,
+		object: async (key: string) => kept.has(key) ? { body:
+		    new Response(kept.get(key)).body as ReadableStream } : null,
+		feedChange: async (serial: number) => serial === 2026122200 ?
+		    change(2026122200, 2026122100) : null,
+		eventsOf: async () => new Map([[2026122200, [{ kind: "key-added",
+		    tld: ".", text: "A new ZSK." }]]]),
+		keysOf: async () => new Map([[2026122100, keys(2026122100,
+		    ksk(20326), zsk(103))], [2026122200, keys(2026122200,
+		    ksk(20326), zsk(103), zsk(104, false))]]),
+		statRows: async () => {
+			s.stats++;
+			return all;
+		},
+		putPicture: async (key: string, png: ArrayBuffer) => {
+			kept.set(key, png);
+		},
+		problem: async (_at: number, text: string) => {
+			problems.push(text);
+		},
+	};
+	return s;
+}
+
+test("A picture is drawn once, and only one /feed carries", async () => {
+	const s = store();
+	const { b, calls } = browser(() => new Response(PNG));
+	const got = await drawPicture(s, b, 2026122200, "zsk", 0);
+	assert.ok("png" in got);
+	assert.equal(calls.length, 1);
+	assert.match(calls[0].options.html, /The root zone's ZSKs over six months/);
+	assert.ok(s.kept.has(pictureKey(2026122200, "zsk")));
+	assert.equal(pictureKey(2026122200, "zsk"),
+	    "derived/pictures/2026122200/zsk.png");
+	const again = await drawPicture(s, b, 2026122200, "zsk", 0);
+	assert.ok("png" in again);
+	assert.deepEqual(new Uint8Array(await new Response(again.png)
+	    .arrayBuffer()), PNG);
+	assert.equal(calls.length, 1, "kept, not drawn again");
+	/* What no revision of /feed would carry is never drawn. */
+	for (const [serial, which] of [[2026122200, "ksk"], [2026122200, "tlds"],
+	    [2026122100, "zsk"]] as const)
+		assert.deepEqual(await drawPicture(s, b, serial, which, 0),
+		    { status: 404, text: "Not found\n" }, `${serial} ${which}`);
+	assert.equal(calls.length, 1);
+	assert.equal(s.stats, 1, "no work for what is refused");
+	/* No browser, or one that fails: nothing kept, and a problem noted. */
+	const t = store();
+	assert.equal((await drawPicture(t, undefined, 2026122200, "zsk", 0) as
+	    any).status, 503);
+	const failing = browser(() => new Response("no", { status: 500 }));
+	assert.equal((await drawPicture(t, failing.b, 2026122200, "zsk", 5) as
+	    any).status, 503);
+	assert.equal(t.kept.size, 0);
+	assert.deepEqual(t.problems, ["Drawing the zsk picture for 2026122200: " +
+	    "Browser Run answered 500"]);
+});
+
+test("Feed entries show their pictures", () => {
+	const r = change(2026122200, 2026122100);
+	const f = revisionsFeed([r], () => [], (s) => s === 2026122200 ?
+	    ["zsk"] : []);
+	assert.match(f, /&lt;p&gt;Root zone&lt;\/p&gt;\n&lt;p&gt;&lt;img src=&quot;https:\/\/rootchanges\.org\/2026122200\/zsk\.png&quot; alt=&quot;The root zone's ZSKs over six months, to root zone 2026122200&quot; width=&quot;760&quot;&gt;&lt;\/p&gt;\n<\/content>/);
+	assert.doesNotMatch(revisionsFeed([r]), /img/);
+	const t = tldFeed("example", [{ serial: 2026122200, text: "Added.",
+	    fetched_at: 0 }], () => [], () => ["tlds"]);
+	assert.match(t, /2026122200\/tlds\.png/);
+});
+
+test("The store finds /feed's revisions and their keys", async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const s = new CloudStore(d.d1, new MemoryBucket() as any);
+	d.db.prepare("INSERT INTO stats (serial, tlds, cc, generic, special, " +
+	    "test, idn, signed, algorithms, digests, keys) VALUES (?, 1, 0, 1, " +
+	    "0, 0, 0, 0, '{}', '{}', ?)").run(2026122200, "[]");
+	assert.deepEqual([...(await s.keysOf([2026122200, 1]))].map(([k, v]) =>
+	    [k, { ...v }]), [[2026122200, { serial: 2026122200, keys: "[]" }]]);
+	assert.equal(await s.feedChange(2026122200), null, "not one of ours");
+	await s.putPicture("derived/pictures/1/ds.png", PNG.buffer);
+	assert.ok(await s.object("derived/pictures/1/ds.png") !== null);
+});

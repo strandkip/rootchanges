@@ -3,7 +3,7 @@
 - **Status:** Accepted (Joe, 23 December 2026)
 - **Recorded:** 23 December 2026
 - **Adds to:** decision 0012 (events and their annotations)
-- **Built:** 1, in pull request 59; 2, in pull request 60; 4, in pull request 62; 3 follows
+- **Built:** 1, in pull request 59; 2, in pull request 60; 3, in pull request 63; 4, in pull request 62
 
 ## Context
 
@@ -35,8 +35,14 @@ event: notes that belong to the history, not to the feed.
    made once, as PNG, by Cloudflare's Browser Run (Cloudflare Images
    does not rasterise SVG), and kept in R2 under `derived/`, named by
    its serial, so that an old entry's picture never changes. Browser
-   Run is called with `fetch` and an API token kept as a Worker
-   secret, so it adds no dependency. Back-filled revisions are never
+   Run is called through the Worker's browser binding, which needs no
+   API token and adds no dependency (this said `fetch` and a token
+   when agreed; the binding's quick actions, from May 2026, replace
+   both). A picture is drawn the first time it is asked for, and only
+   if one of `/feed`'s revisions carries it, so no request can spend
+   browser time on anything else. A key event gets the KSK or ZSK
+   picture by which of the root zone's keys changed from the revision
+   before. Back-filled revisions are never
    posted (decision 0012), so they never need a picture.
 4. **Notes.** A note is Joe's words, with titled https links, attached
    to an event, to a TLD, to a TLD over a span of dates, or to a span
@@ -67,8 +73,8 @@ event: notes that belong to the history, not to the feed.
 
 - Feeds are larger: markup roughly doubles a long entry, which is
   still cut at `SUMMARY_MAX` characters of its text.
-- Pictures in posts need a Browser Run token, created by Joe. Workers
-  Paid includes ten browser hours a month, far more than a few
+- Pictures in posts need the browser binding in `wrangler.jsonc`, and
+  no token. Workers Paid includes ten browser hours a month, far more than a few
   pictures a day need.
 - The curated list of notable moments in the root zone's history
   (the first DS, the first AAAA, each KSK rollover) becomes a set of

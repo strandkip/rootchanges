@@ -239,11 +239,12 @@ function cls(k: ApexKey): string {
  * pale while it is only published, outlined once revoked. ZSKs are left
  * out: rolled every quarter, some sixty of them would be slivers too
  * narrow to name; the table at /keys has them all (Joe, 20 December
- * 2026).
+ * 2026). With ksk false, the same for ZSKs, for a feed post's picture
+ * of the last six months (decision 0015).
  */
-export function keyChart(all: KeyPoint[]): string {
+export function keyChart(all: KeyPoint[], ksk = true): string {
 	const points = all.map((p) => ({ ...p, keys: p.keys.filter((k) =>
-	    k.ksk) }));
+	    k.ksk === ksk) }));
 	const spans = keySpans(points);
 	if (spans.length === 0)
 		return "";
@@ -268,7 +269,7 @@ export function keyChart(all: KeyPoint[]): string {
 	const held = all.filter((p) => p.keys.length > 0).map((p) => p.day);
 	const f = timeFrame(held[0], held[held.length - 1], height, held);
 	f.out.push(`<text x="${LEFT - 4}" y="${TOP + height / 2}" ` +
-	    `class="name" text-anchor="end">KSKs</text>`);
+	    `class="name" text-anchor="end">${ksk ? "KSKs" : "ZSKs"}</text>`);
 	for (const s of spans) {
 		const y = laneY(s);
 		const x0 = f.x(s.from.day), x1 = f.x(s.next);
@@ -308,6 +309,7 @@ export function keyChart(all: KeyPoint[]): string {
 	    text: `${keyName(s.key)} ${state(s.key)}` })));
 	const now = points[points.length - 1].keys.slice().sort(order)
 	    .map((k) => `${keyName(k)}, ${doing(k)}`);
-	return svg(f, "keys", `The root zone's KSKs, ${span(f)}; ` +
+	return svg(f, "keys", `The root zone's ${ksk ? "KSKs" : "ZSKs"}, ` +
+	    `${span(f)}; ` +
 	    (now.length === 0 ? "now none" : `now ${now.join("; ")}`));
 }
