@@ -34,7 +34,8 @@
 # YYYYMMDD serials of 1993 and 1994 are below every YYYYMMDDNN one, so
 # a range from 0 takes them: 0 1998123199 takes those years alone.
 # With -o, the objects are written under DIR instead of uploaded.
-# Uploading needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and uses Cloudflare's API as wrangler does,
+# Uploading needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and
+# uses Cloudflare's API as wrangler does,
 # JOBS at a time (4 by default), retrying when told to slow down.
 # Each zone goes up before its sidecar, since the Worker refuses a
 # sidecar whose zone is not there yet. -x leaves out a commit of a
