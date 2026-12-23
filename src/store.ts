@@ -47,6 +47,13 @@ import { type InboxStore } from "./inbox.ts";
 import { GLUE, DNS, type Mapping, type NsStore } from "./nameservers.ts";
 import { type IanaStore, type TldDb } from "./ianadb.ts";
 
+/* An event, as a note is matched against it. */
+export interface EventKey {
+	kind: string;
+	tld: string;
+	text: string;
+}
+
 export const PROBLEMS_KEPT = 100;
 
 export async function gzip(b: Uint8Array): Promise<Uint8Array> {
@@ -869,15 +876,24 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	/* A revision's events, as sentences, in order. */
 	async eventTexts(serials: number[]): Promise<Map<number, string[]>> {
 		const m = new Map<number, string[]>();
+		for (const [serial, es] of await this.eventsOf(serials))
+			m.set(serial, es.map((e) => e.text));
+		return m;
+	}
+
+	/* The same, with each event's kind and TLD, which notes match. */
+	async eventsOf(serials: number[]): Promise<Map<number, EventKey[]>> {
+		const m = new Map<number, EventKey[]>();
 		for (let i = 0; i < serials.length; i += BATCH) {
 			const some = serials.slice(i, i + BATCH);
 			const { results } = await this.db.prepare("SELECT serial, " +
-			    "text FROM events WHERE source = 'root zone' AND " +
-			    "serial IN (" + some.map((_, j) => `?${j + 1}`).join(",") +
-			    ") ORDER BY serial, ord").bind(...some)
-			    .all<{ serial: number; text: string }>();
+			    "kind, tld, text FROM events WHERE source = 'root zone' " +
+			    "AND serial IN (" + some.map((_, j) => `?${j + 1}`)
+			    .join(",") + ") ORDER BY serial, ord").bind(...some)
+			    .all<EventKey & { serial: number }>();
 			for (const r of results)
-				m.set(r.serial, [...(m.get(r.serial) ?? []), r.text]);
+				m.set(r.serial, [...(m.get(r.serial) ?? []),
+				    { kind: r.kind, tld: r.tld, text: r.text }]);
 		}
 		return m;
 	}

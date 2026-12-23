@@ -142,6 +142,9 @@ test("Revisions worked out before there were numbers are done again",
 	await again([ev("Three.")]);
 	assert.deepEqual([...(await store.eventTexts([2026121906, 1]))],
 	    [[2026121906, ["Three."]]]);
+	assert.deepEqual([...(await store.eventsOf([2026121906]))].map(([k, v]) =>
+	    [k, v.map((e) => ({ ...e }))]), [[2026121906, [{ kind: "ns",
+	    tld: "nl", text: "Three." }]]], "with kind and TLD, for notes");
 	assert.deepEqual(d.db.prepare("SELECT at, found, source, serial, ord " +
 	    "FROM events").all().map((r: object) => ({ ...r })), [{ at: 7, found: 9,
 	    source: "root zone", serial: 2026121906, ord: 0 }]);

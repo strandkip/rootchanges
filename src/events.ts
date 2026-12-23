@@ -36,10 +36,13 @@
 import { type Strength, strengthOf, strengthText } from "./strength.ts";
 import { thousands } from "./summary.ts";
 
-export type Kind = "tld-added" | "tld-removed" | "ns" | "glue" | "signed" |
-    "unsigned" | "ds-algorithm" | "ds" | "key-added" | "key-removed" |
-    "key-revoked" | "root-servers" | "root-addresses" | "soa" | "zonemd" |
-    "compliance";
+/* Every kind of event, as a list that notes check theirs against. */
+export const KINDS = ["tld-added", "tld-removed", "ns", "glue", "signed",
+    "unsigned", "ds-algorithm", "ds", "key-added", "key-removed",
+    "key-revoked", "root-servers", "root-addresses", "soa", "zonemd",
+    "compliance"] as const;
+
+export type Kind = typeof KINDS[number];
 
 export interface Event {
 	tld: string;	/* without its final dot; "." for the root zone itself */

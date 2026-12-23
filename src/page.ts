@@ -37,6 +37,7 @@ import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
 import { and } from "./events.ts";
+import { aboutText as noteAbout, type About, byDate, type Note, noteHtml, noteText } from "./notes.ts";
 import { basisText } from "./confidence.ts";
 import { CHECKS, PARTIES, type Party, type CheckSummary, type Compliance, type Day,
     type Reference, type Verdict } from "./compliance.ts";
@@ -81,6 +82,8 @@ export interface PageData {
 	events: ChangeRow[];
 	/* Their events' sentences, where the page shows them. */
 	said: Map<number, string[]>;
+	/* The notes on them, where the page shows them (decision 0015). */
+	notes?: Map<number, Note[]>;
 	/* The compliance theme's results, where the page shows them. */
 	compliance: Compliance | null;
 	now: number;
@@ -95,6 +98,7 @@ export interface RevisionData {
 	changes: ChangeRow | null;
 	lines: Line[];
 	said: string[];		/* its events' sentences */
+	notes?: Note[];		/* and the notes on it (decision 0015) */
 	older: number | null;
 	newer: number | null;
 	/* Its checks' results (decision 0013); none until it is checked. */
@@ -143,6 +147,8 @@ details.section > summary { margin: 1.2rem 0 0.5rem; }
 details.section > summary h2 { display: inline; margin: 0; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
+section.note { border-left: 3px solid var(--line); padding-left: 0.8rem;
+  margin: 0.8rem 0; }
 ${STRIP_STYLE}${CHART_STYLE}
 svg.verdicts .ok { fill: var(--s6); }
 svg.verdicts .fail { fill: var(--bad); }
@@ -425,9 +431,11 @@ export function textPage(d: PageData, contact = CONTACT): string {
 	    "## Other addresses", "",
 	    `- ${SITE}/SERIAL.txt: what changed in one revision, and ` +
 	    `${SITE}/SERIAL.diff for every record added or removed.`,
-	    `- ${SITE}/feed: an Atom feed of each new revision as it is ` +
-	    `fetched, and ${SITE}/tld/NAME/feed for one TLD's changes; ` +
-	    "revisions back-filled from archives are not in them.",
+	    `- ${SITE}/feed: an Atom feed of each new revision with events, ` +
+	    `as it is fetched, and ${SITE}/tld/NAME/feed for one TLD's ` +
+	    "changes; revisions back-filled from archives are not in them.",
+	    `- ${SITE}/notes.txt: what people have written about events, ` +
+	    "with links; each note is also given with what it is about.",
 	    `- ${SITE}/sources.txt and ${SITE}/coverage.txt: where the ` +
 	    "revisions come from, and which days are held.",
 	    `- ${SITE}/size.txt, ${SITE}/dnssec.txt and ${SITE}/keys.txt: ` +
@@ -453,11 +461,19 @@ function themeHead(t: Theme): string {
 }
 
 /* A notable revision, in a list, with what happened in it if known. */
-function eventItem(c: ChangeRow, said: string[] = []): string {
+function eventItem(c: ChangeRow, said: string[] = [],
+    notes: Note[] = []): string {
 	return `<li><a href="/${c.serial}">${c.serial}</a>, ` +
 	    `${when(c.fetched_at)}: ${esc(changedText(c))}` +
 	    (said.length === 0 ? "" : `\n<ul>\n${said.map((s) =>
-	    `<li>${esc(s)}</li>`).join("\n")}\n</ul>\n`) + "</li>";
+	    `<li>${esc(s)}</li>`).join("\n")}\n</ul>\n`) +
+	    notes.map((n) => `\n${noteHtml(n, 3)}\n`).join("") + "</li>";
+}
+
+/* Notes as text, indented under what they are about. */
+function notesIndented(notes: Note[], indent: string): string[] {
+	return notes.flatMap((n) => noteText(n, SITE).map((l) =>
+	    l === "" ? indent.trimEnd() : `${indent}${l}`));
 }
 
 /* The newest revision's size and DNSSEC, in two sentences. */
@@ -738,11 +754,13 @@ export function eventsPage(d: PageData, contact = CONTACT): string {
 	const events = d.events.filter(notable);
 	return themePage(EVENTS, `<p>${esc(EVENTS_FROM)}</p>
 ${events.length === 0 ? "<p>None lately.</p>" :
-	    `<ul>\n${events.map((c) => eventItem(c, d.said.get(c.serial)))
+	    `<ul>\n${events.map((c) => eventItem(c, d.said.get(c.serial),
+	    d.notes?.get(c.serial)))
 	    .join("\n")}\n</ul>`}
 <p class="dim">${KEYS_HTML}</p>
 <p>Follow along with the <a href="/feed">Atom feed</a>, or one TLD's at
-<code>/tld/NAME/feed</code>.</p>`, contact);
+<code>/tld/NAME/feed</code>. <a href="/notes">The notes</a> are what
+people have written about events, all together.</p>`, contact);
 }
 
 export function eventsText(d: PageData, contact = CONTACT): string {
@@ -751,9 +769,11 @@ export function eventsText(d: PageData, contact = CONTACT): string {
 	    ...(events.length === 0 ? ["None lately."] : events.flatMap((c) =>
 	    [`- ${SITE}/${c.serial}.txt, ${when(c.fetched_at)}: ` +
 	    changedText(c), ...(d.said.get(c.serial) ?? []).map((s) =>
-	    `  - ${s}`)])), "", KEYS_TEXT, "",
+	    `  - ${s}`), ...notesIndented(d.notes?.get(c.serial) ?? [],
+	    "  > ")])), "", KEYS_TEXT, "",
 	    `Atom feeds: ${SITE}/feed, and ${SITE}/tld/NAME/feed for one ` +
-	    "TLD's changes.", "", ...aboutText(contact)].join("\n");
+	    `TLD's changes. What people have written about events: ` +
+	    `${SITE}/notes.txt`, "", ...aboutText(contact)].join("\n");
 }
 
 /* TERMS, with the licence's name a link to it. */
@@ -901,7 +921,8 @@ ${nav(ARCHIVE)}${near === "" ? "" : `\n<p class="dim">${near}</p>`}
 	    "What changed"}</h2>
 ${prose === "" ? "" : `<p>${esc(prose)}</p>`}
 ${d.said.length === 0 ? "" : `<ul>\n${d.said.map((s) =>
-	    `<li>${esc(s)}</li>`).join("\n")}\n</ul>\n`}${lines}
+	    `<li>${esc(s)}</li>`).join("\n")}\n</ul>\n`}${(d.notes ?? [])
+	    .map((n) => `${noteHtml(n, 3)}\n`).join("")}${lines}
 ${full}
 
 ${checksHtml(d)}
@@ -978,6 +999,8 @@ export function revisionText(d: RevisionData): string {
 		l.push(c.summary.replace(/\n$/, ""));
 	else
 		l.push(`Root zone ${d.serial}`, "", changesProse(d));
+	if ((d.notes ?? []).length > 0)
+		l.push("", "Notes:", "", ...notesIndented(d.notes ?? [], "> "));
 	if (c !== null && c.error === null && c.previous !== null) {
 		if (d.lines.length > 0)
 			l.push("", churn(c));
@@ -1125,6 +1148,50 @@ export function sourcesTextPage(list: SourceStats[]): string {
 	    ...list.flatMap((s) => [`## ${s.title}`, "", s.credit, "",
 	    `Terms: ${s.terms} ${offered(s)}`, ""]), TERMS_LINE, ""]
 	    .join("\n");
+}
+
+/* A note, and what it is about that nothing held matches yet. */
+export interface ListedNote {
+	note: Note;
+	unmatched: About[];
+}
+
+const NOTES_LEDE = "What people have written about events in the root " +
+    "zone, with links to more, newest first by what each is about. Each " +
+    "note is also shown with what it is about: on the revision's page, " +
+    "on the events page, and in the feeds. They are kept in git, so " +
+    "every change to one is public.";
+const NOTES_GIT = "https://github.com/strandkip/rootchanges/tree/main/notes";
+const UNMATCHED = "Matches nothing held yet: ";
+
+export function notesPage(list: ListedNote[], contact = CONTACT): string {
+	const notes = byDate(list.map((l) => l.note));
+	const un = new Map(list.map((l) => [l.note.id, l.unmatched]));
+	return `${htmlHead("Notes - rootchanges", "/notes.txt", false)}
+${nav(EVENTS)}
+<h1>Notes</h1>
+<p class="lede">${esc(NOTES_LEDE)} <a href="${NOTES_GIT}">Their
+history</a>.</p>
+${notes.length === 0 ? "<p>None yet.</p>" : notes.map((n) => {
+	const u = un.get(n.id) ?? [];
+	return noteHtml(n, 2) + (u.length === 0 ? "" : `\n<p class="bad">` +
+	    `${esc(UNMATCHED + u.map(noteAbout).join("; "))}.</p>`);
+    }).join("\n")}
+${footer(contact, "/notes.txt")}
+</body>
+</html>
+`;
+}
+
+export function notesText(list: ListedNote[]): string {
+	const un = new Map(list.map((l) => [l.note.id, l.unmatched]));
+	return ["# Notes", "", NOTES_LEDE, `Their history: ${NOTES_GIT}`, "",
+	    ...(list.length === 0 ? ["None yet.", ""] :
+	    byDate(list.map((l) => l.note)).flatMap((n) => {
+		const t = noteText(n, SITE), u = un.get(n.id) ?? [];
+		return [`## ${t[0]}`, ...t.slice(1), ...(u.length === 0 ? [] :
+		    ["", `${UNMATCHED}${u.map(noteAbout).join("; ")}.`]), ""];
+	    })), TERMS_LINE, ""].join("\n");
 }
 
 const COMPLIANCE_LEDE = "A reference applies only from the date it " +

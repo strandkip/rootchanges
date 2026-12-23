@@ -44,11 +44,13 @@ import { sizePoints } from "./size.ts";
 import { signPoints } from "./signing.ts";
 import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
+import { type Note, notesFor, serialsOf, unmatchedOf } from "./notes.ts";
+import { NOTES } from "./notes.data.ts";
 import { summarise, windowDays } from "./compliance.ts";
 import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     type PageData, recordsHeader, type RevisionData, revisionPage,
     revisionText, signPage, signTextPage, sizePage, sizeTextPage,
-    notable, sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from
+    type ListedNote, notable, notesPage, notesText, sourcesPage, sourcesTextPage, THEME_PAGES, themeOf } from
     "./page.ts";
 import { poll, pollDue, sha256 } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
@@ -112,8 +114,12 @@ async function themeData(store: CloudStore,
 	}
 	if (which === "events") {
 		d.events = await store.recentChanges(FEED_ENTRIES);
-		d.said = await store.eventTexts(d.events.filter(notable)
+		const evs = await store.eventsOf(d.events.filter(notable)
 		    .map((c) => c.serial));
+		d.said = new Map([...evs].map(([k, v]) => [k, v.map((e) =>
+		    e.text)]));
+		d.notes = new Map([...evs].map(([k, v]) => [k,
+		    notesFor(NOTES, k, v, false)]));
 		return d;
 	}
 	const [stats, held, events] = await Promise.all([store.statRows(),
@@ -125,6 +131,13 @@ async function themeData(store: CloudStore,
 	d.coverage = coverage(held, now);
 	d.events = events;
 	return d;
+}
+
+/* Every note, with what it is about that nothing held matches yet. */
+async function listNotes(store: CloudStore, notes: Note[]):
+    Promise<ListedNote[]> {
+	const held = await store.eventsOf([...new Set(notes.flatMap(serialsOf))]);
+	return notes.map((note) => ({ note, unmatched: unmatchedOf(note, held) }));
 }
 
 /* The pages that are one table, as HTML or as text. */
@@ -248,11 +261,14 @@ export default {
 			}
 			const [changes, lines, near, said, checks] = await Promise.all([
 				store.changes(serial), store.lines(serial),
-				store.neighbours(serial), store.eventTexts([serial]),
+				store.neighbours(serial), store.eventsOf([serial]),
 				store.complianceOf(serial),
 			]);
 			const d: RevisionData = { serial, copies: copies.map(page),
-			    records, changes, lines, said: said.get(serial) ?? [],
+			    records, changes, lines,
+			    said: (said.get(serial) ?? []).map((e) => e.text),
+			    notes: notesFor(NOTES, serial, said.get(serial) ?? [],
+			    true),
 			    older: near.older, newer: near.newer, checks };
 			const text = rv[2] === ".txt";
 			const h = headers(text ? "text/plain; charset=utf-8" :
@@ -271,6 +287,17 @@ export default {
 			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null : text ?
 			    coverageTextPage(c) : coveragePage(c), { headers: h });
+		}
+		if (url.pathname === "/notes" || url.pathname === "/notes.txt") {
+			const text = url.pathname === "/notes.txt";
+			const h = headers(text ? "text/plain; charset=utf-8" :
+			    "text/html; charset=utf-8");
+			h.set("cache-control", FRESH);
+			if (req.method === "HEAD")
+				return new Response(null, { headers: h });
+			const list = await listNotes(store, NOTES);
+			return new Response(text ? notesText(list) : notesPage(list),
+			    { headers: h });
 		}
 		if (url.pathname === "/sources" || url.pathname === "/sources.txt") {
 			const text = url.pathname === "/sources.txt";
@@ -305,15 +332,25 @@ export default {
 			const h = headers("application/atom+xml; charset=utf-8");
 			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null :
-			    revisionsFeed(await store.feedChanges(FEED_ENTRIES)),
-			    { headers: h });
+			    await (async () => {
+				const rows = await store.feedChanges(FEED_ENTRIES);
+				const evs = await store.eventsOf(rows.map((r) =>
+				    r.serial));
+				return revisionsFeed(rows, (serial) => notesFor(NOTES,
+				    serial, evs.get(serial) ?? [], false));
+			    })(), { headers: h });
 		}
 		const tf = TLD_FEED.exec(url.pathname);
 		if (tf !== null) {
 			const h = headers("application/atom+xml; charset=utf-8");
 			h.set("cache-control", FRESH);
-			return new Response(req.method === "HEAD" ? null : tldFeed(tf[1],
-			    await store.tldLines(tf[1], FEED_ENTRIES)), { headers: h });
+			if (req.method === "HEAD")
+				return new Response(null, { headers: h });
+			const rows = await store.tldLines(tf[1], FEED_ENTRIES);
+			const evs = await store.eventsOf(rows.map((r) => r.serial));
+			return new Response(tldFeed(tf[1], rows, (serial) =>
+			    notesFor(NOTES, serial, (evs.get(serial) ?? []).filter((e) =>
+			    e.tld === tf[1]), false)), { headers: h });
 		}
 		const m = OBJECT.exec(url.pathname);
 		if (m !== null) {

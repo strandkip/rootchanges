@@ -64,6 +64,11 @@ reference: never work in it). Get the DNS exactly right.
   TLD types that the names alone would get wrong, generated from
   IANA's root zone database by `tools/tlds.ts` (`make tlds`); do not
   edit it by hand.
+  `src/notes.ts`: notes (decision 0015), people's words about
+  events, read from `notes/`, one file each, its format in
+  `notes/README.md`; `tools/notes.ts` (`make notes`) builds them into
+  `src/notes.data.ts`, committed with them, which a test holds to the
+  files. Do not edit it by hand, and write no note in anyone's name.
 - `src/inbox.ts`: filing zones from other people's archives, which
   `tools/import` puts in R2 under `inbox/`, a few each minute
   (decision 0007). `.github/workflows/import.yml` runs it, by hand.
