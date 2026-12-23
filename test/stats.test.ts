@@ -27,7 +27,7 @@ import { dayOf } from "../src/coverage.ts";
 import { apexKeys, kindOf, rsaBits, zoneStats } from "../src/stats.ts";
 import { keyTag } from "../src/dnssec.ts";
 import { sizeChart, sizePoints, sizeText } from "../src/size.ts";
-import { MAX_STEPS, frame, gapSpan, niceStep, pickBreak, thin } from "../src/chart.ts";
+import { MAX_STEPS, MONTHLY_DAYS, frame, gapSpan, niceStep, pickBreak, thin } from "../src/chart.ts";
 import { sizePage, sizeSentence, sizeTextPage } from "../src/page.ts";
 import { parseZone } from "../src/zone.ts";
 
@@ -126,12 +126,36 @@ test("A year's label is left out where it would touch an end's", () => {
 	const labels = (first: string, last: string) => frame(
 	    Date.parse(first) / 86400000, Date.parse(last) / 86400000, 10).out
 	    .filter((l) => l.includes('y="202"')).map((l) => l.replace(/<[^>]*>/g, ""));
-	/* 2026 falls 4 days, 2027 2 days, from an end of a year's axis. */
-	assert.deepEqual(labels("2025-12-28", "2027-01-03"),
-	    ["2025-12-28", "2027-01-03"]);
-	/* Mid-year ends leave room for both years. */
-	assert.deepEqual(labels("2025-06-01", "2027-06-01"),
-	    ["2025-06-01", "2027-06-01", "2026", "2027"]);
+	/* 2026 falls 4 days, 2028 2 days, from an end of the axis. */
+	assert.deepEqual(labels("2025-12-28", "2028-01-03"),
+	    ["2025-12-28", "2028-01-03", "2027"]);
+	/* Mid-year ends leave room for every year. */
+	assert.deepEqual(labels("2025-06-01", "2028-06-01"),
+	    ["2025-06-01", "2028-06-01", "2026", "2027", "2028"]);
+});
+
+test("Two years or less are marked month by month", () => {
+	const at = (first: string, last: string) => frame(
+	    Date.parse(first) / 86400000, Date.parse(last) / 86400000, 10).out;
+	const labels = (first: string, last: string) => at(first, last)
+	    .filter((l) => l.includes('y="202"')).map((l) => l.replace(/<[^>]*>/g, ""));
+	const marks = (first: string, last: string) => (at(first, last)
+	    .find((l) => l.includes('class="mark"'))!.match(/M/g) ?? []).length;
+	/*
+	 * A year: twelve month starts and the two ends. 1 January is
+	 * named by its year, though here it is too near the start to fit,
+	 * and so is 1 December to the end.
+	 */
+	assert.equal(marks("2025-12-24", "2026-12-23"), 14);
+	assert.deepEqual(labels("2025-12-24", "2026-12-23"),
+	    ["2025-12-24", "2026-12-23", "Feb", "Mar", "Apr", "May", "Jun",
+	    "Jul", "Aug", "Sep", "Oct", "Nov"]);
+	assert.ok(labels("2026-03-15", "2027-03-15").includes("2027"),
+	    "1 January named by its year");
+	/* Two years, just: still monthly. Longer: years only. */
+	assert.equal(marks("2025-01-01", "2027-01-02"), 2 + 24);
+	assert.equal(marks("2025-01-01", "2027-01-03"), 2 + 2);
+	assert.equal(MONTHLY_DAYS, 731);
 });
 
 test("Gridlines fall on round numbers", () => {
@@ -329,6 +353,25 @@ test("Years inside the break do not thin out the years outside it", () => {
 	assert.match(c, /class="brk"/);
 	assert.match(c, />2013<\/text>/);
 	assert.doesNotMatch(c, />2015<\/text>/);
+});
+
+test("Months inside the break get no tick", () => {
+	/* 2025 held, but for 15 April to 20 September: the break. */
+	const rows = [];
+	for (let d = Date.UTC(2025, 0, 1); d <= Date.UTC(2025, 11, 31);
+	    d += 86400000)
+		if (d < Date.UTC(2025, 3, 15) || d > Date.UTC(2025, 8, 20))
+			rows.push(row(Number(new Date(d).toISOString().slice(0, 10)
+			    .replaceAll("-", "")) * 100, 248));
+	const c = sizeChart(sizePoints(rows));
+	assert.match(c, /class="brk"/);
+	assert.match(c, />Mar<\/text>/);
+	assert.match(c, />Oct<\/text>/);
+	for (const m of ["May", "Jun", "Jul", "Aug", "Sep"])
+		assert.doesNotMatch(c, new RegExp(`>${m}</text>`), m);
+	/* The two ends, and Feb to Apr and Oct to Dec: May to Sep are out. */
+	assert.equal(/class="mark"/.test(c) ? c.match(/<path d="([^"]*)" class="mark"/)![1]
+	    .match(/M/g)!.length : 0, 8);
 });
 
 test("A lone day just after the break keeps a pixel", () => {
