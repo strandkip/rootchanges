@@ -21,7 +21,8 @@
 
 /*
  * The site's icon (the gull under a bell jar, art/): the paths it is
- * served at, and the links to it for every page's head. The drawing
+ * served at, and the links to it for every page's head; and the front
+ * page's seal and theme gulls, at /art/NAME.svg. The drawing
  * itself is in src/icons.data.ts, made from art/ by tools/icons.ts, and
  * is not under the licence above: see LICENCE.artwork.
  */
@@ -36,9 +37,15 @@ function fromBase64(s: string): Uint8Array {
 	return out;
 }
 
-/* What is served, by path, with its type. */
+/*
+ * What is served, by path, with its type: the icon, and the front
+ * page's drawings under /art/.
+ */
 export const ICONS: Record<string, { type: string; body: Uint8Array |
     string }> = {
+	...Object.fromEntries(Object.entries(ICON_DATA.art).map(([name,
+	    svg]) => [`/art/${name}.svg`, { type: "image/svg+xml",
+	    body: svg }])),
 	"/favicon.svg": { type: "image/svg+xml", body: ICON_DATA.svg },
 	"/favicon.ico": { type: "image/x-icon",
 	    body: fromBase64(ICON_DATA.ico) },

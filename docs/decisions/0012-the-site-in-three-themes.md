@@ -9,6 +9,10 @@
 The site is organised around three themes. The front page introduces
 each in a few sentences, with one or two small visualisations and a link to
 the theme's own page, which has the full explanations and data.
+(Since 23 December 2026 the front page is pictures instead: the Root
+Zone Museum seal, and a gull and one word for each theme, linking to
+its page; Joe: "We don't need to explain every last little thing on
+the front page.")
 
 1. **The archive.** The collections, which overlap, each one
    documented; the copies as received, kept for ever; and the records

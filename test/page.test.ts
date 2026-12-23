@@ -24,6 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage } from "../src/coverage.ts";
+import { ICONS } from "../src/icons.ts";
 import { archivePage, archiveText, byRecent, coveragePage, coverageTextPage,
     compliancePage, complianceText, CSP, eventsPage, eventsText, frontPage,
     historyPage, historyText, notable, revisionPage, revisionText, sourcesPage, sourcesTextPage, textPage,
@@ -176,17 +177,23 @@ test("The archive and its text say how much is held", () => {
 	assert.match(archivePage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });
 
-test("The front page introduces the themes, on five pages, and holds no tables", () => {
+test("The front page is the seal and a gull for each theme", () => {
 	const front = frontPage(data);
-	const order = [...front.matchAll(/<h2><a href="([^"]*)">([^<]*)<\/a><\/h2>/g)]
-	    .map((m) => m[1]);
-	assert.deepEqual(order, ["/archive", "/today", "/history", "/events",
-	    "/compliance"]);
-	assert.doesNotMatch(front, /<table/);
+	assert.match(front, /<h1 class="seal"><img src="\/art\/museum\.svg" [^>]*\balt="Root Zone Museum"><\/h1>/);
+	const gulls = [...front.matchAll(/<li><a href="([^"]*)" title="[^"]*"><img src="\/art\/([a-z]+)\.svg" width="140" height="140" alt=""><span>([^<]*)<\/span><\/a><\/li>/g)]
+	    .map((m) => [m[1], m[2], m[3]]);
+	assert.deepEqual(gulls, [["/archive", "archive", "Archive"],
+	    ["/today", "today", "Today"], ["/history", "history", "History"],
+	    ["/events", "events", "Events"],
+	    ["/compliance", "compliance", "Compliance"]]);
+	for (const [, art] of gulls)
+		assert.ok(ICONS[`/art/${art}.svg`], `/art/${art}.svg is served`);
+	assert.ok(ICONS["/art/museum.svg"]);
+	/* Pictures and words: no charts, tables or lists of events. */
+	assert.doesNotMatch(front, /<table|<svg|<h2/);
 	assert.doesNotMatch(front, /root-servers\.net/);
+	assert.match(front, /published, and what changed in each\.<\/p>/);
 	assert.match(front, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
-	assert.doesNotMatch(front, /revisions? so far/);
-	assert.match(front, /published, and what changed in each\.<\/p>\n\n<h2><a href="\/archive">/);
 	const l = textPage(data);
 	assert.match(l, /^# rootchanges\n/);
 	for (const t of ["archive", "today", "history", "events", "compliance"])
@@ -297,8 +304,6 @@ test("Events leave out revisions with nothing to tell", () => {
 	assert.doesNotMatch(html, /2026122100/);
 	assert.match(html, /<li><a href="\/2026122000">2026122000<\/a>, 1970-01-01 00:00 UTC: 2 delegations changed<\/li>/);
 	assert.match(html, /<li><a href="\/2026121900">2026121900<\/a>, [^:]*:[^:]*: the root zone's own records changed<\/li>/);
-	assert.match(frontPage(d), /href="\/2026122000"/);
-	assert.doesNotMatch(frontPage(d), /2026122100/);
 	assert.match(eventsText(d), /^- https:\/\/rootchanges\.org\/2026122000\.txt, 1970-01-01 00:00 UTC: 2 delegations changed$/m);
 	assert.match(eventsPage(data), /<p>None lately\.<\/p>/);
 	/* Classified, events decide, and their sentences are listed. */
@@ -310,7 +315,6 @@ test("Events leave out revisions with nothing to tell", () => {
 	    ["A new ZSK, key tag 1 (RSASHA256), was published in the root zone."]]]) };
 	assert.match(eventsPage(said), /2026122100<\/a>, [^:]*:[^:]*: a new ZSK\n<ul>\n<li>A new ZSK, key tag 1 \(RSASHA256\), was published in the root zone\.<\/li>\n<\/ul>\n<\/li>/);
 	assert.match(eventsText(said), /: a new ZSK\n  - A new ZSK, key tag 1/);
-	assert.match(frontPage(said), /: a new ZSK<\/li>/, "headlines alone");
 	assert.match(eventsPage(said), /<a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9794">RFC 9794<\/a>/);
 	assert.match(eventsText(said), /NIST SP 800-57 Part 1 \(https:\/\/csrc\.nist\.gov\/pubs\/sp\/800\/57\/pt1\/r5\/final\)/);
 });
@@ -340,10 +344,10 @@ test("Both pages say what confidence means", () => {
 		assert.match(p, /Confidence runs from 1 to 5: 5 when a revision's ZONEMD and DNSSEC check; 4 when every signature checks, with no ZONEMD, and two or more independent copies agree; 3 when/);
 });
 
-test("The front page, the archive, coverage and sources reload each minute", () => {
+test("The archive, coverage and sources reload each minute; the front page has nothing to reload", () => {
 	const refresh = /<meta http-equiv="refresh" content="60">/;
 	assert.match(page, refresh);
-	assert.match(frontPage(data), refresh);
+	assert.doesNotMatch(frontPage(data), refresh);
 	assert.match(coveragePage(coverage([], 0)), refresh);
 	assert.match(sourcesPage([]), refresh);
 });
@@ -480,10 +484,3 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	assert.match(complianceText(data), /Nothing checked yet\./);
 });
 
-test("The front page shows the month's compliance", () => {
-	const p = frontPage({ ...data, compliance: COMPLIANCE });
-	assert.match(p, /<h2><a href="\/compliance">Compliance<\/a><\/h2>/);
-	assert.match(p, /In 2026122100, the newest revision checked, 1 of 1 checks find something inconsistent: DS digests \(TLD managers\)\./);
-	assert.match(p, /<svg class="strip verdicts"/);
-	assert.match(frontPage(data), /Compliance<\/a><\/h2>\n<p>[^<]*<\/p>\n<p>Nothing checked yet/);
-});
