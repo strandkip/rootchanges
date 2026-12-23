@@ -129,7 +129,7 @@ test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	    todayText(data), historyText(data), eventsText(data),
 	    coverageTextPage(coverage([], 0)), sourcesTextPage([]),
 	    complianceText(data)])
-		assert.match(text, /\n\nAnalysis and visualisations © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
+		assert.match(text, /\n\nAnalysis and visualisations © Joe Abley, under .*The root zone and the archived files are not covered; each source's own terms apply\. Where there is no copyright, none is claimed\. The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
 test("The servers are listed most recently asked first", () => {
