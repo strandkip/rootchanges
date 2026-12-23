@@ -1,0 +1,43 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="106 6 112 112" width="112" height="112">
+  <!-- Avatar for rootchanges.org, the root zone's archive: the gull as a
+       museum exhibit, a bust on a plinth under a glass bell jar. Joe's
+       choice for the site's icon (23 December 2026). Hand-drawn; a
+       one-off, not a trade-name variant, so tools/build.py does not
+       touch it. The base bird, paths unchanged, in the usual avatar
+       window. -->
+  <g id="seagull">
+    <path d="M165 33 C176 33 184 39 186 47 C198 49 208 53 211 58 C208 62 200 62 196 60
+             C198 65 195 69 189 68 L183 60 C180 70 176 80 176 100 C176 122 168 142 148 154
+             C128 166 102 166 84 158 C70 152 60 150 52 150 C58 144 66 140 72 138
+             C70 124 76 104 92 86 C108 68 132 52 150 44 C154 37 159 33 165 33 Z"
+          fill="#EEF3F6" stroke="#2B4459" stroke-width="2.6" stroke-linejoin="round"/>
+    <path d="M166 60 C150 52 126 57 108 71 C90 85 79 104 83 122 C99 118 124 108 142 96
+             C158 86 168 72 166 60 Z" fill="#3F6079"/>
+    <path d="M101 116 C90 120 80 126 71 134 C82 132 95 130 106 126 C103 122 102 119 101 116 Z" fill="#2B4459"/>
+    <path d="M112 110 C103 114 93 120 85 128 C96 126 108 123 117 118 C115 115 114 112 112 110 Z" fill="#34516A"/>
+    <path d="M150 60 C133 69 114 81 100 98" fill="none" stroke="#5C7C93" stroke-width="1.8" stroke-linecap="round" opacity="0.6"/>
+    <path d="M186 47 C198 49 208 53 211 58 C208 62 200 62 196 60 C198 65 195 69 189 68 L183 60
+             C183 53 184 49 186 47 Z" fill="#FF7A5C" stroke="#E8593C" stroke-width="2.2" stroke-linejoin="round"/>
+    <circle cx="194" cy="62" r="2.4" fill="#E8593C"/>
+    <circle cx="176" cy="50" r="4" fill="#22323F"/>
+    <g fill="none" stroke="#FF7A5C" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M112 160 L108 196"/><path d="M128 158 L126 196"/>
+    </g>
+    <g fill="#FF7A5C" stroke="#E8593C" stroke-width="1.6" stroke-linejoin="round">
+      <path d="M108 196 L98 201 L108 199 L116 201 Z"/><path d="M126 196 L116 201 L126 199 L134 201 Z"/>
+    </g>
+    
+  </g>
+  <!-- A museum bust: the gull on a plinth under a glass bell jar. The
+       plinth hides the bird below the shoulders; the glass is clear, an
+       outline and one highlight. -->
+  <g id="museum" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M118 104 L118 46 C118 22 140 12 166 12 C192 12 214 22 214 46 L214 104"
+          fill="none" stroke="#5C7C93" stroke-width="2.4"/>
+    <path d="M126 50 C126 32 138 22 154 19" fill="none" stroke="#FFFFFF" stroke-width="3" opacity="0.9"/>
+    <path d="M126 50 C126 32 138 22 154 19" fill="none" stroke="#C9D3DA" stroke-width="1.2"/>
+    <rect x="112" y="102" width="108" height="8" rx="2" fill="#A8703C" stroke="#7E5128" stroke-width="2.4"/>
+    <rect x="118" y="110" width="96" height="12" fill="#C2895A" stroke="#7E5128" stroke-width="2.4"/>
+    <rect x="152" y="112" width="28" height="5" rx="1" fill="#FF7A5C" stroke="#E8593C" stroke-width="1.2"/>
+  </g>
+</svg>
