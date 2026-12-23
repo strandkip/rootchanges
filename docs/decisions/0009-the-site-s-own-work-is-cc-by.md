@@ -4,7 +4,7 @@
 - **Recorded:** 20 December 2026
 - **Amended:** 23 December 2026 (Joe). The footer says all this more
   briefly: the root zone and the archived files are not covered, each
-  source's own terms apply, and where no copyright subsists, none is
+  source's own terms apply, and where there is no copyright, none is
   claimed.
 
 ## Decision
