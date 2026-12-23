@@ -160,6 +160,16 @@ details.section > summary { margin: 1.2rem 0 0.5rem; }
 details.section > summary h2 { display: inline; margin: 0; }
 footer { margin-top: 3rem; font-size: 0.85rem; color: var(--dim); }
 a { color: inherit; }
+nav.gulls { display: flex; flex-wrap: wrap; gap: 0.5rem;
+  margin-bottom: 1rem; }
+nav.gulls a { display: block; line-height: 0; border-radius: 10px;
+  border: 1px solid var(--line); background: #fff; overflow: hidden; }
+nav.gulls a:hover { border-color: var(--dim); }
+nav.gulls a[aria-current="page"] { border: 2px solid #E8593C;
+  margin: -1px; }
+nav.gulls img { width: 56px; height: 56px; }
+@media (max-width: 30rem) { nav.gulls { gap: 0.4rem; }
+  nav.gulls img { width: 46px; height: 46px; } }
 section.note { border-left: 3px solid var(--line); padding-left: 0.8rem;
   margin: 0.8rem 0; }
 ${STRIP_STYLE}${CHART_STYLE}
@@ -347,11 +357,15 @@ export function notable(c: ChangeRow): boolean {
 }
 
 /* The links along the top of every page; here is the theme it is in. */
-function nav(here: Theme | null): string {
-	return `<nav class="dim"><a href="/">rootchanges</a>` +
-	    THEMES.map((t) => ` &middot; ${t === here ?
-	    `<a href="${t.path}" aria-current="page"><b>${esc(t.name)}</b></a>` :
-	    `<a href="${t.path}">${esc(t.name)}</a>`}`).join("") + "</nav>";
+function nav(here: Theme): string {
+	const gull = (path: string, src: string, name: string, current:
+	    boolean) => `<a href="${path}" title="${esc(name)}"` +
+	    `${current ? ' aria-current="page"' : ""}><img src="${src}" ` +
+	    `width="56" height="56" alt="${esc(name)}"></a>`;
+	return `<nav class="gulls">${gull("/", "/favicon.svg",
+	    "rootchanges", false)}\n` + THEMES.map((t) => gull(t.path,
+	    `/art/${t.path.slice(1)}.svg`, t.name, t === here)).join("\n") +
+	    "</nav>";
 }
 
 /*
@@ -490,9 +504,8 @@ const FRONT: [Theme, string, string][] = [
 ];
 
 const FRONT_STYLE = `
-h1.seal { text-align: center; margin: 1rem 0 0; }
+h1.seal { text-align: center; margin: 1rem 0 1.5rem; }
 h1.seal img { width: min(300px, 80vw); height: auto; }
-p.lede.centre { text-align: center; margin: 0.5rem auto 1.5rem; }
 ul.gulls { list-style: none; padding: 0; margin: 0; display: flex;
   flex-wrap: wrap; justify-content: center; gap: 1.2rem; }
 ul.gulls a { display: block; text-align: center; text-decoration: none;
@@ -504,17 +517,15 @@ ul.gulls a:hover span { text-decoration: underline; }
 `;
 
 /*
- * The front page: the seal, a line on what the site is, and a gull for
- * each theme, linking to it. It changes only with the code, so it does
+ * The front page: the seal and a gull for each theme, linking to it,
+ * with no menu above them, since the gulls are the menu (Joe, 23
+ * December 2026). It changes only with the code, so it does
  * not reload itself as the theme pages do.
  */
 export function frontPage(_d: PageData, contact = CONTACT): string {
 	return `${htmlHead("rootchanges", "/llms.txt", false, FRONT_STYLE)}
-${nav(null)}
 <h1 class="seal"><img src="/art/museum.svg" width="300" height="300"
 alt="Root Zone Museum"></h1>
-<p class="lede centre">Every revision of the DNS root zone, kept as it
-was published, and what changed in each.</p>
 
 <ul class="gulls">
 ${FRONT.map(([t, word, art]) => `<li><a href="${t.path}" title="${esc(t.name)}">` +

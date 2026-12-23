@@ -193,7 +193,8 @@ test("The front page is the seal and a gull for each theme", () => {
 	/* Pictures and words: no charts, tables or lists of events. */
 	assert.doesNotMatch(front, /<table|<svg|<h2/);
 	assert.doesNotMatch(front, /root-servers\.net/);
-	assert.match(front, /published, and what changed in each\.<\/p>/);
+	assert.doesNotMatch(front, /<nav|class="lede/, "the gulls are the menu");
+	assert.match(front, /<\/h1>\n\n<ul class="gulls">/, "and nothing between");
 	assert.match(front, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
 	const l = textPage(data);
 	assert.match(l, /^# rootchanges\n/);
@@ -215,24 +216,37 @@ test("The archive's methodology comes first; revisions, servers and problems are
 	    page.indexOf("<h2>Coverage</h2>"));
 });
 
-test("Every page links to the themes, marking the one it is in", () => {
+test("Every page but the front has the gulls as its menu, marking the one it is in", () => {
 	const nav = (html: string) => html.match(/<nav[^]*?<\/nav>/)?.[0] ?? "";
-	assert.match(nav(page), /<a href="\/archive" aria-current="page">/);
-	assert.match(nav(todayPage(data)), /<a href="\/today" aria-current="page">/);
-	assert.match(nav(historyPage(data)), /<a href="\/history" aria-current="page">/);
-	assert.match(nav(eventsPage(data)), /<a href="\/events" aria-current="page">/);
-	assert.match(nav(coveragePage(coverage([], 0))), /<a href="\/archive" aria-current="page">/);
-	assert.match(nav(sourcesPage([])), /<a href="\/archive" aria-current="page">/);
-	assert.match(nav(compliancePage(data)), /<a href="\/compliance" aria-current="page">/);
+	const here = (path: string, name: string) => new RegExp(`<a href="${
+	    path}" title="${name}" aria-current="page"><img src="${path === "/" ?
+	    "/favicon.svg" : `/art${path}.svg`}" width="56" height="56" alt="${
+	    name}"></a>`);
+	assert.match(nav(page), here("/archive", "The archive"));
+	assert.match(nav(todayPage(data)), here("/today", "The root zone today"));
+	assert.match(nav(historyPage(data)), here("/history", "The root zone over time"));
+	assert.match(nav(eventsPage(data)), here("/events", "Events"));
+	assert.match(nav(coveragePage(coverage([], 0))), here("/archive", "The archive"));
+	assert.match(nav(sourcesPage([])), here("/archive", "The archive"));
+	assert.match(nav(compliancePage(data)), here("/compliance", "Compliance"));
 	const rev = revisionPage({ serial: 2026121901, copies: [], records: null,
 	    changes: null, lines: [], said: [], older: 2026121900, newer: null });
-	assert.match(nav(rev), /<a href="\/archive" aria-current="page">/);
+	assert.match(nav(rev), here("/archive", "The archive"));
 	assert.doesNotMatch(nav(rev), /2026121900/, "neighbours are not the site's menu");
 	assert.match(rev, /<\/nav>\n<p class="dim"><a href="\/2026121900">&larr; 2026121900<\/a><\/p>/);
 	for (const html of [page, todayPage(data), historyPage(data),
-	    eventsPage(data), frontPage(data)])
-		for (const t of ["/", "/archive", "/today", "/history", "/events"])
-			assert.ok(nav(html).includes(`href="${t}"`), t);
+	    eventsPage(data), compliancePage(data)]) {
+		const n = nav(html);
+		/* Pictures only, each named for those who cannot see it. */
+		assert.equal(n.replace(/<[^>]*>/g, "").trim(), "", "no words");
+		assert.equal(n.match(/aria-current/g)?.length, 1);
+		for (const t of ["/", "/archive", "/today", "/history", "/events",
+		    "/compliance"])
+			assert.ok(n.includes(`href="${t}"`), t);
+		for (const m of n.matchAll(/src="([^"]*)"/g))
+			assert.ok(ICONS[m[1]], `${m[1]} is served`);
+	}
+	assert.equal(nav(frontPage(data)), "");
 });
 
 test("A revision too far from the one before says so, with no diff", () => {
@@ -459,7 +473,7 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	assert.doesNotMatch(one, /from 2026122100 to 2026122100/);
 	assert.match(p, /Nothing checked since 1 Nov 2026 yet\./);
 	assert.match(p, /Checked so far: 1,200 of the 17,000 revisions held, from 2022010100 to 2026122100\./);
-	assert.match(p, /<a href="\/compliance" aria-current="page">/);
+	assert.match(p, /<a href="\/compliance" title="Compliance" aria-current="page">/);
 	assert.doesNotMatch(p, /<script/);
 	/* The strip: 27 failing days, then two not held, then today waiting. */
 	const strip = p.match(/<svg class="strip verdicts"[^]*?<\/svg>/)?.[0] ?? "";

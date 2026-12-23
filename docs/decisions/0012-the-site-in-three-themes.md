@@ -7,6 +7,9 @@
   one word for each theme, linking to its page. The visualisations
   and the compliance strip are on the theme pages alone. Joe: "We
   don't need to explain every last little thing on the front page."
+  The front page has no menu, since its gulls are one; every other
+  page's menu is the same gulls, small and without words, the bell-jar
+  gull for the front page and a box round the page's own theme.
 - **Recorded:** 21 December 2026. Worded with "visualisations", and
   "root zone" where the zone is meant, at Joe's request the same day.
 
