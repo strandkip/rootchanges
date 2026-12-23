@@ -23,12 +23,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOOKUP_WINDOW } from "../src/compliance.ts";
+import { complianceEvents, LOOKUP_WINDOW } from "../src/compliance.ts";
 import { type TldDb } from "../src/ianadb.ts";
 import { daysApart, derive, type Derived, type DeriveStore, type Kept,
     loadZone, MAX_GAP_DAYS }
     from "../src/derive.ts";
-import { lineText, summaryText, thousands, title } from "../src/summary.ts";
+import { headline, lineText, summaryText, thousands, title }
+    from "../src/summary.ts";
 import { type Event } from "../src/events.ts";
 import { WireError } from "../src/wire.ts";
 import { parseZone } from "../src/zone.ts";
@@ -246,6 +247,22 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "12:03 UTC, not checked): the serial only since 2026121900. " +
 	    "https://rootchanges.org/2026121901\n",
 	    "an archive's copy, from before the root was signed");
+	/* An event with no records changed, from a check, is told. */
+	assert.equal(summaryText({ ...changes, lines: [], events: [{ tld: ".",
+	    kind: "compliance", text: "The glue and the DNS check found " +
+	    "something inconsistent.", short: "the glue and the DNS check " +
+	    "failing" }] }),
+	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
+	    "DNSSEC checked), changes since 2026121900:\n\n" +
+	    "The glue and the DNS check found something inconsistent.\n\n" +
+	    "In its records, the serial and signatures only. " +
+	    "https://rootchanges.org/2026121901\n");
+	/* And its title, from the event's own phrase. */
+	assert.equal(title(headline({ ...changes, lines: [],
+	    events: complianceEvents([{ check: "glue-dns",
+	    verdict: "consistent", detail: "" }], [{ check: "glue-dns",
+	    verdict: "inconsistent", detail: "glue the DNS does not give" }]) })),
+	    "Root zone 2026121901: the glue and the DNS check failing");
 	assert.match(summaryText({ ...changes, origin: "root-zone-history",
 	    checks: 1 }), /^Root zone 2026121901 \(from root-zone-history, dated 2026-12-19 12:03 UTC, every signature checked\), changes/);
 	assert.match(summaryText({ ...changes, checks: 7 }), /UTC, checks 7\)/,
@@ -268,6 +285,11 @@ test("Titles", () => {
 	assert.equal(title(h), "Root zone 5: the serial and signatures only");
 	assert.equal(title({ ...h, signed: false }),
 	    "Root zone 5: the serial only", "before the root was signed");
+	assert.equal(title({ ...h, said: "" }),
+	    "Root zone 5: the serial and signatures only", "no events");
+	assert.equal(title({ ...h, said: "the glue and the DNS check failing" }),
+	    "Root zone 5: the glue and the DNS check failing",
+	    "an event from its checks, with no records changed");
 	assert.equal(title({ ...h, previous: null }),
 	    "Root zone 5: the first in the archive");
 	assert.equal(title({ ...h, previous: null, nearest: 3 }),

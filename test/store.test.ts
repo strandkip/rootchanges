@@ -256,6 +256,48 @@ test("0027 has the newest revision we fetched looked up for", async (t) => {
 	    ["2026122101 ns1.example", "2026122101 ns2.example"]);
 });
 
+test("0028 works out again every revision we fetched", async (t) => {
+	let d;
+	try {
+		d = await database(27);
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const rev = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, " +
+	    "anchor, provenance, object, quarantined, origin) VALUES (?1, ?1, " +
+	    "'zone', 's', ?1, 1, 1, '', NULL, NULL, 'p', ?1, 0, ?2)");
+	rev.run(2026121900, "rootchanges");
+	rev.run(2026121901, "rootchanges");
+	rev.run(2026121800, "root-zone-history");
+	const ch = d.db.prepare("INSERT INTO changes (serial, previous, " +
+	    "fetched_at, computed_at, tlds, changed, apex, added, removed, " +
+	    "rrsig_added, rrsig_removed, nsec_added, nsec_removed, summary, " +
+	    "error, events, headline, compliance) VALUES (?1, ?2, ?3, 9, 1, 0, " +
+	    "0, 0, 0, 1, 1, 0, 0, 's', NULL, 1, 'h', 15)");
+	ch.run(2026121901, 2026121900, 1234);
+	ch.run(2026121900, 2026121800, 1200);
+	ch.run(2026121800, null, 1100);
+	const stat = d.db.prepare("INSERT INTO stats (serial, tlds, cc, " +
+	    "generic, special, test, idn, signed, algorithms, digests, keys) " +
+	    "VALUES (?, 0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')");
+	for (const serial of [2026121901, 2026121900, 2026121800])
+		stat.run(serial);
+	const store = new CloudStore(d.d1, {} as any);
+	assert.deepEqual(await store.pending(10), [], "all worked out");
+	d.migrate(27);
+	assert.deepEqual(d.db.prepare("SELECT serial, events, fetched_at, " +
+	    "summary FROM changes ORDER BY serial").all().map((r: any) =>
+	    [r.serial, r.events, r.fetched_at, r.summary]), [
+		[2026121800, 1, 1100, "s"],
+		[2026121900, null, 1200, "s"],
+		[2026121901, null, 1234, "s"],
+	], "ours only, the rows kept, their times unchanged");
+	assert.deepEqual((await store.pending(10)).map((k) => k.serial),
+	    [2026121901, 2026121900], "pending again, newest first");
+});
+
 test("0022 drops the combined keys check, and checks again", async (t) => {
 	let d;
 	try {

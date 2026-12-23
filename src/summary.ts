@@ -114,11 +114,15 @@ export function title(h: Headline): string {
 		return `Root zone ${h.serial}: too far from ${h.nearest} to compare`;
 	if (h.previous === null)
 		return `Root zone ${h.serial}: the first in the archive`;
+	/*
+	 * Events first: a revision whose records changed only in their
+	 * serial and signatures can still have one, from its checks.
+	 */
+	if (h.said !== null && h.said !== "")
+		return `Root zone ${h.serial}: ${h.said}`;
 	if (h.changed === 0 && !h.own)
 		return `Root zone ${h.serial}: ${h.signed ? "the serial and signatures" :
 		    "the serial"} only`;
-	if (h.said !== null && h.said !== "")
-		return `Root zone ${h.serial}: ${h.said}`;
 	return `Root zone ${h.serial}: ${smallText(h)}`;
 }
 
@@ -166,9 +170,15 @@ export function summaryText(c: Changes): string {
 	if (c.previous === null)
 		return `${head}: the first in the archive, with ` +
 		    `${thousands(c.tlds)} TLDs. ${link}\n`;
+	const only = signaturesChanged(c) ? "the serial and signatures" :
+	    "the serial";
+	if (c.lines.length === 0 && c.events.length === 0)
+		return `${head}: ${only} only since ${c.previous}. ${link}\n`;
+	/* Events with no records changed come from its checks. */
 	if (c.lines.length === 0)
-		return `${head}: ${signaturesChanged(c) ? "the serial and signatures" : "the serial"} ` +
-		    `only since ${c.previous}. ${link}\n`;
+		return `${head}, changes since ${c.previous}:\n\n` +
+		    c.events.map((e) => `${e.text}\n`).join("") +
+		    `\nIn its records, ${only} only. ${link}\n`;
 	const h = headline(c);
 	const said = c.events.length === 0 ? "" :
 	    c.events.map((e) => `${e.text}\n`).join("") + "\nIn detail:\n\n";
