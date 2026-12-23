@@ -224,6 +224,16 @@ export function keySentence(points: KeyPoint[]): string {
 	    `${n === 0 ? "no keys." : `${n} key${n === 1 ? "" : "s"}: ${list}.`}`;
 }
 
+/* The revisions in the last days days before the newest. */
+export function lastDays(points: KeyPoint[], days: number): KeyPoint[] {
+	const last = points[points.length - 1];
+	return last === undefined ? [] : points.filter((p) =>
+	    p.day > last.day - days);
+}
+
+/* How far back /history's ZSK chart goes: a year, four or five rolls. */
+export const ZSK_HISTORY_DAYS = 365;
+
 /* A lane: a line for keys' names, then their bars. */
 const LABEL = 12, BAR = 10, PITCH = LABEL + BAR + 4;
 
