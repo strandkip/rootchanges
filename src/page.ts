@@ -34,7 +34,7 @@ import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
     shareText, signSentence, type Which } from "./signing.ts";
 import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend,
-    lastDays, ZSK_HISTORY_DAYS }
+    firstOfLast, lastDays, ZSK_HISTORY_DAYS }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
 import { and } from "./events.ts";
@@ -735,7 +735,8 @@ signs nothing, outlined once revoked. Each bar runs from the first
 revision held with the key doing that to the next revision held.
 ${esc(kskLegend(d.keys))} Hover over a bar for its dates.</p>
 <h3>ZSKs over the last year</h3>
-${keyChart(lastDays(d.keys, ZSK_HISTORY_DAYS), false)}
+${keyChart(lastDays(d.keys, ZSK_HISTORY_DAYS), false,
+    firstOfLast(d.keys, ZSK_HISTORY_DAYS))}
 <p class="dim">The same for the ZSKs, over the last year only: rolled
 every quarter, the root zone has had dozens since 2010, too many to draw
 in one chart. The <a href="/keys">table</a> has every key.</p>`, contact);

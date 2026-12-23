@@ -234,6 +234,13 @@ export function lastDays(points: KeyPoint[], days: number): KeyPoint[] {
 	    p.day > last.day - days);
 }
 
+/* The first day of that window, held or not, for keyChart's from. */
+export function firstOfLast(points: KeyPoint[], days: number):
+    number | undefined {
+	const last = points[points.length - 1];
+	return last === undefined ? undefined : last.day - days + 1;
+}
+
 /* How far back /history's ZSK chart goes: a year, four or five rolls. */
 export const ZSK_HISTORY_DAYS = 365;
 
@@ -255,7 +262,8 @@ function cls(k: ApexKey): string {
  * 2026). With ksk false, the same for ZSKs, for a feed post's picture
  * of the last six months (decision 0015).
  */
-export function keyChart(all: KeyPoint[], ksk = true): string {
+export function keyChart(all: KeyPoint[], ksk = true, from?: number):
+    string {
 	const points = all.map((p) => ({ ...p, keys: p.keys.filter((k) =>
 	    k.ksk === ksk) }));
 	const spans = keySpans(points);
@@ -280,7 +288,14 @@ export function keyChart(all: KeyPoint[], ksk = true): string {
 	 * starts at the first signed root (Joe, 19 December 2026).
 	 */
 	const held = all.filter((p) => p.keys.length > 0).map((p) => p.day);
-	const f = timeFrame(held[0], held[held.length - 1], height, held);
+	/*
+	 * Given from, the chart starts there, held or not, the days before
+	 * the first held drawn as a gap (Joe, 23 December 2026): a window of
+	 * a year reads as a year, however little of it the archive holds.
+	 * The axis is never broken there.
+	 */
+	const start = from !== undefined && from < held[0] ? from : held[0];
+	const f = timeFrame(start, held[held.length - 1], height, held);
 	f.out.push(`<text x="${LEFT - 4}" y="${TOP + height / 2}" ` +
 	    `class="name" text-anchor="end">${ksk ? "KSKs" : "ZSKs"}</text>`);
 	for (const s of spans) {
@@ -299,7 +314,8 @@ export function keyChart(all: KeyPoint[], ksk = true): string {
 		    `width="${+Math.max(w + 2, 4).toFixed(1)}" height="${BAR + 4}" ` +
 		    `class="hit"/></g>`);
 	}
-	gaps(f, held, "No DNSSEC held");
+	gaps(f, start < held[0] ? [start - 1, ...held] : held,
+	    "No DNSSEC held");
 	/*
 	 * Each key's name above the start of its first bar, or, where it
 	 * would run off the plot (about 6 units a character), ending at the

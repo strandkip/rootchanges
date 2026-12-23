@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { keyChart, keyPoints, keySentence, keySpans, keyText, kskLegend,
-    lastDays, ZSK_HISTORY_DAYS }
+    firstOfLast, lastDays, ZSK_HISTORY_DAYS }
     from "../src/keys.ts";
 import { historyPage, historyText, keysPage, keysTextPage, type PageData } from
     "../src/page.ts";
@@ -271,4 +271,22 @@ test("The history page draws the last year's ZSKs", () => {
 	/* 365 calendar days, the newest's among them. */
 	const last = year[year.length - 1].day;
 	assert.equal(last - year[0].day, ZSK_HISTORY_DAYS - 1);
+});
+
+test("The ZSK chart's year reads as a year, however little is held", () => {
+	/* An old revision, then a gap of years, then our own few days. */
+	const points = keyPoints([row(2024071300, [key(20326, true, "k"),
+	    key(1, false, "z")]), ...[19, 20, 21, 22, 23].map((d) =>
+	    row(Number(`202612${d}00`), [key(20326, true, "k"),
+	    key(2, false, "z")]))]);
+	const year = lastDays(points, ZSK_HISTORY_DAYS);
+	assert.equal(year.length, 5);
+	const c = keyChart(year, false, firstOfLast(points, ZSK_HISTORY_DAYS));
+	assert.match(c, /aria-label="The root zone's ZSKs, 2025-12-24 to 2026-12-23;/);
+	assert.match(c, /<g class="gap"><title>No DNSSEC held from 2025-12-24 to 2026-12-18<\/title>/);
+	assert.doesNotMatch(c, /class="brk"/, "no break in the axis");
+	assert.equal(firstOfLast([], 365), undefined);
+	/* Without from, or with one after the first day held, as before. */
+	assert.match(keyChart(year, false), /ZSKs, 2026-12-19 to 2026-12-23;/);
+	assert.match(keyChart(year, false, 20900), /ZSKs, 2026-12-19 to 2026-12-23;/);
 });
