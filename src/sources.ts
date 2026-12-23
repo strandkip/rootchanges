@@ -40,7 +40,7 @@ export interface SourceRow {
 /* How many serials a source holds on a day, as in Held. */
 export interface SourceHeld {
 	origin: string;
-	date: number;		/* YYYYMMDD */
+	date: number | null;	/* YYYYMMDD; null for a serial not a date */
 	n: number;
 	first: number;		/* that day's lowest serial */
 	last: number;		/* and highest */
@@ -64,7 +64,7 @@ export function sourceStats(sources: SourceRow[], held: SourceHeld[]):
     SourceStats[] {
 	return sources.map((s) => {
 		const mine = held.filter((h) => h.origin === s.name);
-		const days = [...new Set(mine.map((h) => dayOf(h.date * 100))
+		const days = [...new Set(mine.map((h) => dayOf(h.date))
 		    .filter((d): d is number => d !== null))].sort((a, b) => a - b);
 		let gaps = 0, longest = 0;
 		for (let i = 1; i < days.length; i++) {

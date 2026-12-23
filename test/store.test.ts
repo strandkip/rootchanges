@@ -48,8 +48,10 @@ test("held counts the distinct unquarantined serials of each day",
 	add.run(2026122003, "e", 1);	/* quarantined, alone on its day */
 	add.run(2026122100, "f", 0);
 	add.run(19930311, "g", 0);	/* YYYYMMDD, as in 1993 */
+	add.run(1993031, "h", 0);	/* seven digits: no date */
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual((await store.held()).map((h) => ({ ...h })), [
+		{ date: null, n: 1, sources: 1, best: 1, low: 1 },
 		{ date: 19930311, n: 1, sources: 1, best: 1, low: 1 },
 		{ date: 20261219, n: 2, sources: 1, best: 1, low: 1 },
 		{ date: 20261221, n: 1, sources: 1, best: 1, low: 1 },

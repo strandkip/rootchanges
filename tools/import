@@ -119,6 +119,8 @@ do
       ;;
 
     *)
+      # A range is given in ten digits; 0 or a range from before
+      # 1999 also takes YYYYMMDD serials, such as 1993's.
       echo "import: $serial is not a whole serial, YYYYMMDDNN" >&2
       exit 2
       ;;

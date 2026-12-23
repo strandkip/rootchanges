@@ -50,6 +50,14 @@ test("A serial's day is its date, if it is one", () => {
 	assert.equal(isoDay(day("1999-03-04")), "1999-03-04");
 });
 
+test("A day of 1993, from a YYYYMMDD serial, is held on its date", () => {
+	const c = coverage([{ date: 19930311, n: 1 }, { date: 20261219, n: 1 },
+	    { date: null, n: 2 }], NOON("2026-12-19"));
+	assert.equal(c.first, day("1993-03-11"));
+	assert.equal(c.held, 2);
+	assert.equal(c.undated, 2, "serials that are not dates");
+});
+
 test("Days held run together by how many revisions they have; gaps too", () => {
 	const c = coverage([
 		{ date: 20261210, n: 2 }, { date: 20261211, n: 2 },
