@@ -10,6 +10,8 @@
   The front page has no menu, since its gulls are one; every other
   page's menu is the same gulls, small and without words, the bell-jar
   gull for the front page and a box round the page's own theme.
+  Between the seal and the gulls, the share of each year's days held,
+  with no words, the whole of it a link to the archive.
 - **Recorded:** 21 December 2026. Worded with "visualisations", and
   "root zone" where the zone is meant, at Joe's request the same day.
 

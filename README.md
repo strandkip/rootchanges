@@ -42,7 +42,8 @@ is, mercifully, not written in awk.
   archive is a baseline, not twenty thousand additions.
 
 The site has five themes (decisions 0012 and 0013). The front page is the
-Root Zone Museum seal and a gull for each theme, linking to its page;
+Root Zone Museum seal, the share of each year's days held (a link to the
+archive), and a gull for each theme, linking to its page;
 `/llms.txt` signposts the same pages as Markdown text, for robots and
 agents, and each theme's
 page has a text twin at the same address with `.txt` added.

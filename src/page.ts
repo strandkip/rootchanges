@@ -28,7 +28,7 @@
 
 import { ICON_LINKS } from "./icons.ts";
 import { type Coverage, coverageText, fillingText, isoDay, needText,
-    runText, strip, STRIP_STYLE, yearLabel, type YearNeed }
+    runText, strip, STRIP_STYLE, yearBars, yearLabel, type YearNeed }
     from "./coverage.ts";
 import { type SizePoint, sizeChart, sizeText, typeBar } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
@@ -505,6 +505,8 @@ const FRONT: [Theme, string, string][] = [
 
 const FRONT_STYLE = `
 h1.seal { text-align: center; margin: 1rem 0 1.5rem; }
+p.years { margin: 0 auto 1.5rem; max-width: 776px; }
+p.years a { display: block; }
 h1.seal img { width: min(300px, 80vw); height: auto; }
 ul.gulls { list-style: none; padding: 0; margin: 0; display: flex;
   flex-wrap: wrap; justify-content: center; gap: 1.2rem; }
@@ -517,16 +519,20 @@ ul.gulls a:hover span { text-decoration: underline; }
 `;
 
 /*
- * The front page: the seal and a gull for each theme, linking to it,
+ * The front page: the seal; the share of each year's days held, with
+ * no words, linking to the archive; and a gull for each theme, linking
+ * to it,
  * with no menu above them, since the gulls are the menu (Joe, 23
  * December 2026). It changes only with the code, so it does
  * not reload itself as the theme pages do.
  */
-export function frontPage(_d: PageData, contact = CONTACT): string {
+export function frontPage(d: PageData, contact = CONTACT): string {
 	return `${htmlHead("rootchanges", "/llms.txt", false, FRONT_STYLE)}
 <h1 class="seal"><img src="/art/museum.svg" width="300" height="300"
 alt="Root Zone Museum"></h1>
-
+${d.coverage.first === null ? "" : `<p class="years"><a href="/archive"
+title="The archive">${yearBars(d.coverage)}</a></p>
+`}
 <ul class="gulls">
 ${FRONT.map(([t, word, art]) => `<li><a href="${t.path}" title="${esc(t.name)}">` +
 	    `<img src="/art/${art}.svg" width="140" height="140" alt="">` +
