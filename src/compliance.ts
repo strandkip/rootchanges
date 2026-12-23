@@ -741,6 +741,19 @@ export function windowDays(now: number): number[] {
 	return out;
 }
 
+/* The n days, YYYYMMDD, that end with a date, oldest first. */
+export function daysTo(date: number, n: number): number[] {
+	const end = Date.UTC(Math.floor(date / 10000),
+	    Math.floor(date / 100) % 100 - 1, date % 100);
+	const out: number[] = [];
+	for (let i = n - 1; i >= 0; i--) {
+		const d = new Date(end - i * 86_400_000);
+		out.push(d.getUTCFullYear() * 10000 + (d.getUTCMonth() + 1) * 100 +
+		    d.getUTCDate());
+	}
+	return out;
+}
+
 /* What the store gives for a compliance page. */
 export interface ComplianceRows {
 	days: { day: number; check: string; verdict: string; n: number }[];

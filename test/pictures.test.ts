@@ -23,9 +23,11 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Browser, CLAIM_MS, drawPicture, pictureChart, pictureHtml,
-    pictureKey, PICTURE_PATH, pictureResponse, picturesFor, render,
-    ZSK_DAYS } from "../src/pictures.ts";
+import { type Browser, CLAIM_MS, complianceChart, complianceWindow,
+    drawPicture, pictureChart, pictureHtml, pictureKey, PICTURE_PATH,
+    pictureResponse, PICTURES, picturesFor, render, ZSK_DAYS }
+    from "../src/pictures.ts";
+import { type ComplianceRows } from "../src/compliance.ts";
 import { revisionsFeed, tldFeed } from "../src/feed.ts";
 import { type ChangeRow, CloudStore } from "../src/store.ts";
 import { database, MemoryBucket } from "./helpers.ts";
@@ -42,9 +44,16 @@ const keys = (serial: number, ...k: object[]) => ({ serial,
 test("Each kind of event has its picture", () => {
 	const none = { now: null, before: null };
 	assert.deepEqual(picturesFor([{ kind: "tld-added" }], none), ["tlds"]);
+	/* Every DS change gets all three DS charts. */
+	const ds = ["ds", "algorithms", "digests"];
 	assert.deepEqual(picturesFor([{ kind: "tld-removed" },
-	    { kind: "ds" }], none), ["tlds", "ds"]);
-	assert.deepEqual(picturesFor([{ kind: "ds-algorithm" }], none), ["ds"]);
+	    { kind: "ds" }], none), ["tlds", ...ds]);
+	for (const kind of ["ds-algorithm", "signed", "unsigned"])
+		assert.deepEqual(picturesFor([{ kind }], none), ds, kind);
+	assert.deepEqual(picturesFor([{ kind: "signed" }, { kind: "ds" }],
+	    none), ds, "once each");
+	assert.deepEqual(picturesFor([{ kind: "compliance" }], none),
+	    ["compliance"]);
 	assert.deepEqual(picturesFor([{ kind: "ns" }, { kind: "glue" },
 	    { kind: "soa" }, { kind: "zonemd" }], none), []);
 	/* A key event's picture goes by which keys changed. */
@@ -86,6 +95,14 @@ test("A picture shows the root zone as it stood at its revision", () => {
 	assert.match(tlds, /aria-label="[^"]*2026-01-01 to 2026-07-01/);
 	assert.doesNotMatch(tlds, /2026-12-22/, "nothing after it");
 	assert.match(pictureChart("ds", 2026070100, all), /2026-01-01 to 2026-07-01/);
+	for (const which of ["algorithms", "digests"] as const) {
+		const c = pictureChart(which, 2026070100, all);
+		assert.match(c, /2026-01-01 to 2026-07-01/, which);
+		assert.doesNotMatch(c, /2026-12-22/, which);
+	}
+	assert.match(pictureChart("algorithms", 2026070100, all),
+	    /RSASHA256/);
+	assert.match(pictureChart("digests", 2026070100, all), /SHA-256/);
 	assert.match(pictureChart("ksk", 2026070100, all),
 	    /The root zone's KSKs, 2026-01-01 to 2026-07-01/);
 	/* The ZSKs over six months only. */
@@ -107,6 +124,35 @@ test("The ZSK picture spans its six months, however little is held", () => {
 	assert.match(z, /The root zone's ZSKs, 2026-06-2[23] to 2026-12-22;/);
 	assert.match(z, /No DNSSEC held from 2026-06-2[23] to 2026-12-17/);
 	assert.doesNotMatch(z, /class="brk"/);
+});
+
+/* A compliance window's rows: one check failing on 2026-12-22. */
+function verdicts(to = 2026122299): ComplianceRows {
+	const days = [];
+	for (const day of [20261120, 20261121, 20261221, 20261222, 20261223])
+		days.push({ day, check: "ds-digest", n: 1, verdict:
+		    day === 20261222 ? "inconsistent" : "consistent" });
+	const keep = days.filter((d) => d.day * 100 <= to);
+	return { days: keep, held: keep.map((d) => ({ day: d.day, n: 1 })),
+	    newest: [], spans: [], progress: { checked: 4, held: 4,
+	    first: null, last: null } };
+}
+
+test("The compliance picture is a month, to its revision", () => {
+	const w = complianceWindow(2026122200);
+	assert.equal(w.length, 31);
+	assert.deepEqual([w[0], w[w.length - 1]], [20261122, 20261222]);
+	assert.deepEqual(complianceWindow(19930311).slice(-2),
+	    [19930310, 19930311]);
+	assert.deepEqual(complianceWindow(7), [], "no date, no window");
+	const c = complianceChart(2026122200, verdicts(2026122200));
+	assert.match(c, /from 22 Nov 2026 to 22 Dec 2026/);
+	assert.match(c, /22 Dec 2026, [^:]*: inconsistent/);
+	assert.match(c, /21 Dec 2026, [^:]*: consistent/);
+	assert.doesNotMatch(c, /2[03] Nov 2026|23 Dec 2026/);
+	/* It fits the picture's width. */
+	assert.ok(Number(/width="([0-9]+)"/.exec(c)?.[1]) <= 760);
+	assert.equal(complianceChart(7, verdicts()), "");
 });
 
 test("A picture's page needs nothing from outside", () => {
@@ -149,7 +195,7 @@ const change = (serial: number, previous: number | null): ChangeRow => ({
 	error: null });
 
 /* A store with one of /feed's revisions, a new ZSK in it. */
-function store(days = 356) {
+function store(days = 356, kind = "key-added", checked = true) {
 	const kept = new Map<string, ArrayBuffer>();
 	const problems: string[] = [];
 	const claims = new Map<string, number>();
@@ -170,8 +216,8 @@ function store(days = 356) {
 		    new Response(kept.get(key)).body as ReadableStream } : null,
 		feedChange: async (serial: number) => serial === 2026122200 ?
 		    change(2026122200, 2026122100) : null,
-		eventsOf: async () => new Map([[2026122200, [{ kind: "key-added",
-		    tld: ".", text: "A new ZSK." }]]]),
+		eventsOf: async () => new Map([[2026122200, [{ kind,
+		    tld: ".", text: "Something." }]]]),
 		keysOf: async () => new Map([[2026122100, keys(2026122100,
 		    ksk(20326), zsk(103))], [2026122200, keys(2026122200,
 		    ksk(20326), zsk(103), zsk(104, false))]]),
@@ -179,6 +225,13 @@ function store(days = 356) {
 			s.stats++;
 			return all;
 		},
+		bounds: [] as (number | undefined)[][],
+		complianceRows: async (from: number, to?: number) => {
+			s.bounds.push([from, to]);
+			return verdicts(to);
+		},
+		complianceOf: async (serial: number) => checked &&
+		    serial === 2026122200 ? [{ check: "ds-digest" }] : [],
 		putPicture: async (key: string, png: ArrayBuffer) => {
 			kept.set(key, png);
 		},
@@ -242,6 +295,38 @@ test("A picture is drawn once, and only one /feed carries", async () => {
 	assert.equal(slow.calls.length, 1);
 });
 
+test("The compliance picture is drawn from the rows to its revision",
+    async () => {
+	const s = store(356, "compliance");
+	const { b, calls } = browser(() => new Response(PNG));
+	assert.ok("png" in await drawPicture(s, b, 2026122200, "compliance", 0));
+	assert.deepEqual(s.bounds, [[20261122, 2026122200]]);
+	assert.equal(s.stats, 0, "no stats needed");
+	assert.match(calls[0].options.html,
+	    /Each check's verdicts over a month <span>to root zone 2026122200/);
+	assert.match(calls[0].options.html, /22 Dec 2026, [^:]*: inconsistent/);
+	assert.match(calls[0].options.html, /svg\.verdicts \.fail/);
+	assert.match(calls[0].options.html, /--bad:/);
+	assert.ok(s.kept.has("derived/pictures/2026122200/compliance.png"));
+	/* A revision with no compliance event has none. */
+	assert.equal((await drawPicture(store(), b, 2026122200, "compliance",
+	    0) as any).status, 404);
+	/* Nor is it drawn before the revision's checks are done. */
+	const u = store(356, "compliance", false);
+	assert.deepEqual(await drawPicture(u, b, 2026122200, "compliance", 0),
+	    { status: 503, text: "Not worked out yet: try again later\n" });
+	assert.equal(calls.length, 1);
+});
+
+test("A DS picture is drawn for a DS change", async () => {
+	const { b, calls } = browser(() => new Response(PNG));
+	for (const which of ["ds", "algorithms", "digests"] as const)
+		assert.ok("png" in await drawPicture(store(356, "signed"), b,
+		    2026122200, which, 0), which);
+	assert.match(calls[1].options.html, /TLDs with a DS, by algorithm/);
+	assert.match(calls[2].options.html, /TLDs with a DS, by digest type/);
+});
+
 test("A picture's answer, to GET and to HEAD", async () => {
 	const h = (type: string) => new Headers({ "content-type": type });
 	const png = pictureResponse({ png: PNG.buffer }, false, h);
@@ -268,17 +353,19 @@ test("A picture's address names its revision and picture", () => {
 	assert.deepEqual([...PICTURE_PATH.exec("/2026122200/zsk.png") ?? []],
 	    ["/2026122200/zsk.png", "2026122200", "zsk"]);
 	assert.ok(PICTURE_PATH.test("/19930311/tlds.png"));
+	for (const p of PICTURES)
+		assert.ok(PICTURE_PATH.test(`/2026122200/${p}.png`), p);
 	for (const p of ["/2026122200/keys.png", "/02026122200/ds.png",
 	    "/2026122200/ds.svg", "/2026122200/ds.png/", "/x/ds.png",
 	    "/12345678901/ds.png"])
 		assert.equal(PICTURE_PATH.test(p), false, p);
 });
 
-test("Feed entries show their pictures", () => {
+test("Feed entries show their pictures, first", () => {
 	const r = change(2026122200, 2026122100);
 	const f = revisionsFeed([r], () => [], (s) => s === 2026122200 ?
-	    ["zsk"] : []);
-	assert.match(f, /&lt;p&gt;Root zone&lt;\/p&gt;\n&lt;p&gt;&lt;img src=&quot;https:\/\/rootchanges\.org\/2026122200\/zsk\.png&quot; alt=&quot;The root zone's ZSKs over six months, to root zone 2026122200&quot; width=&quot;760&quot;&gt;&lt;\/p&gt;\n<\/content>/);
+	    ["zsk", "ds"] : []);
+	assert.match(f, /<content type="html">&lt;p&gt;&lt;img src=&quot;https:\/\/rootchanges\.org\/2026122200\/zsk\.png&quot; alt=&quot;The root zone's ZSKs over six months, to root zone 2026122200&quot; width=&quot;760&quot;&gt;&lt;\/p&gt;\n&lt;p&gt;&lt;img src=&quot;https:\/\/rootchanges\.org\/2026122200\/ds\.png&quot;[^\n]*\n&lt;p&gt;Root zone&lt;\/p&gt;\n<\/content>/);
 	assert.doesNotMatch(revisionsFeed([r]), /img/);
 	const t = tldFeed("example", [{ serial: 2026122200, text: "Added.",
 	    fetched_at: 0 }], () => [], () => ["tlds"]);
