@@ -299,3 +299,41 @@ test("The ZSK chart's year reads as a year, however little is held", () => {
 	assert.match(keyChart(year, false), /ZSKs, 2026-12-19 to 2026-12-23;/);
 	assert.match(keyChart(year, false, 20900), /ZSKs, 2026-12-19 to 2026-12-23;/);
 });
+
+test("Keys there when the ZSK window opens keep their real order", () => {
+	/*
+	 * ZSK 900 signs for a long while; ZSK 100 is published before the
+	 * window opens and takes over inside it. The outgoing key's row
+	 * comes first, though its tag is the higher.
+	 */
+	const rows = [];
+	for (let i = 0; i < 400; i++) {
+		const d = new Date(Date.UTC(2025, 10, 1 + i)).toISOString()
+		    .slice(0, 10).replace(/-/g, "");
+		const zsks = i < 20 ? [key(900, false, "z")] : i < 60 ?
+		    [key(900, false, "z"), key(100, false)] :
+		    [key(100, false, "z")];
+		rows.push(row(Number(`${d}00`), [key(20326, true, "k"),
+		    ...zsks]));
+	}
+	const points = keyPoints(rows);
+	const year = lastDays(points, ZSK_HISTORY_DAYS);
+	assert.equal(year[0].keys.filter((k) => !k.ksk).length, 2,
+	    "both ZSKs there when the window opens");
+	const y = (svg: string, tag: number) =>
+	    Number(new RegExp(`<text[^>]*y="([\\d.]+)"[^>]*>ZSK ${tag}<`)
+	    .exec(svg)?.[1]);
+	const c = keyChart(year, false, firstOfLast(points, ZSK_HISTORY_DAYS),
+	    points);
+	assert.ok(y(c, 900) < y(c, 100), "outgoing above incoming");
+	/* Without the history, the window alone puts them by tag. */
+	const bare = keyChart(year, false);
+	assert.ok(y(bare, 100) < y(bare, 900));
+	const d: PageData = { revisions: [], count: 0, servers: [],
+	    problems: [], changes: new Map(), coverage: coverage([], 0),
+	    size: [], signing: [], keys: points, events: [], said: new Map(),
+	    compliance: null, now: 0 };
+	const zsks = historyPage(d).slice(historyPage(d)
+	    .indexOf("ZSKs over the last year"));
+	assert.ok(y(zsks, 900) < y(zsks, 100), "and so on the page");
+});
