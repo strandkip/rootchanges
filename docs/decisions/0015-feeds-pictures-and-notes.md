@@ -42,16 +42,20 @@ event: notes that belong to the history, not to the feed.
    to an event, to a TLD, to a TLD over a span of dates, or to a span
    of dates alone. It is attached by those natural keys (serial, kind
    of event and its subject; TLD; dates), never by a row in `events`,
-   which is worked out and can be rebuilt. Notes are written at a
-   route of the site behind Cloudflare Access, not through GitHub.
-   Unlike everything else in D1, notes cannot be rebuilt, so each
-   version of each note is kept in R2, under `notes/`, as the archive's
-   zones are: never deleted or rewritten. D1 holds an index of them.
+   which is worked out and can be rebuilt. Notes are published
+   writing, so they live in this repository, one file each under
+   `notes/`, and git keeps their history: every change to a note is a
+   public, dated diff, and its page links to it. They are built into
+   the Worker when it is deployed, as `src/tlds.ts` is, so the site has
+   no way of writing them, and nothing behind Access. The tests check
+   each note against its schema before it is deployed. Ease of writing a note is not a consideration (Joe,
+   23 December 2026); a form that commits notes could be added later
+   without changing where they live.
    They are shown with what they are attached to (the revision's page,
    the events page, the TLD's page) and in the feed entry. Editing a
    note changes its entry's `updated` time. Notes are the site's own
-   work, under CC BY 4.0 (decision 0009). A note that no longer
-   matches anything is reported, not dropped.
+   work, under CC BY 4.0 (decision 0009). A note that matches nothing
+   held is listed among the site's problems, not dropped.
 
 ## Consequences
 
