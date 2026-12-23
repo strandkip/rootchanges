@@ -177,7 +177,7 @@ test("The archive and its text say how much is held", () => {
 	assert.match(archivePage(data), /<h2>Coverage<\/h2>\n<p>Nothing held yet\./);
 });
 
-test("The front page is the seal and a gull for each theme", () => {
+test("The front page is the seal, the years held and a gull for each theme", () => {
 	const front = frontPage(data);
 	assert.match(front, /<h1 class="seal"><img src="\/art\/museum\.svg" [^>]*\balt="Root Zone Museum"><\/h1>/);
 	const gulls = [...front.matchAll(/<li><a href="([^"]*)" title="[^"]*"><img src="\/art\/([a-z]+)\.svg" width="140" height="140" alt=""><span>([^<]*)<\/span><\/a><\/li>/g)]
@@ -190,11 +190,20 @@ test("The front page is the seal and a gull for each theme", () => {
 	assert.deepEqual([...front.matchAll(/src="\/art\/([a-z]+)\.svg"/g)]
 	    .map((m) => `/art/${m[1]}.svg`).sort(),
 	    Object.keys(ICONS).filter((p) => p.startsWith("/art/")).sort());
-	/* Pictures and words: no charts, tables or lists of events. */
-	assert.doesNotMatch(front, /<table|<svg|<h2/);
+	/* Pictures and words: no tables, lists of events or charts but one. */
+	assert.doesNotMatch(front, /<table|<svg|<h2/, "nothing held, no bars");
 	assert.doesNotMatch(front, /root-servers\.net/);
 	assert.doesNotMatch(front, /<nav|class="lede/, "the gulls are the menu");
 	assert.match(front, /<\/h1>\n\n<ul class="gulls">/, "and nothing between");
+	/* Once something is held, the years held, as one link to the archive, with no words. */
+	const c = coverage([{ date: 20251217, n: 2 }, { date: 20261219, n: 1 }],
+	    Date.UTC(2026, 11, 19, 12));
+	const held = frontPage({ ...data, coverage: c });
+	assert.match(held, /<\/h1>\n<p class="years"><a href="\/archive"\ntitle="The archive"><svg class="strip years"[^]*<\/svg><\/a><\/p>\n\n<ul class="gulls">/);
+	assert.equal(held.match(/<svg/g)?.length, 1);
+	assert.doesNotMatch(held.slice(held.indexOf("<p class=\"years\">"),
+	    held.indexOf("<ul class=\"gulls\">")).replace(/<svg[^]*<\/svg>/, ""),
+	    /[A-Za-z]{3,}(?![^<]*>)/, "no words outside the picture");
 	assert.match(front, /<link rel="alternate" type="text\/plain" href="\/llms.txt">/);
 	const l = textPage(data);
 	assert.match(l, /^# rootchanges\n/);
