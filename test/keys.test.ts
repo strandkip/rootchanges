@@ -282,6 +282,15 @@ test("The ZSK chart's year reads as a year, however little is held", () => {
 	const year = lastDays(points, ZSK_HISTORY_DAYS);
 	assert.equal(year.length, 5);
 	const c = keyChart(year, false, firstOfLast(points, ZSK_HISTORY_DAYS));
+	/* And on the page itself, wired the same way. */
+	const d: PageData = { revisions: [], count: 0, servers: [],
+	    problems: [], changes: new Map(), coverage: coverage([], 0),
+	    size: [], signing: [], keys: points, events: [], said: new Map(),
+	    compliance: null, now: 0 };
+	const zsks = historyPage(d).slice(historyPage(d)
+	    .indexOf("ZSKs over the last year"));
+	assert.match(zsks, /aria-label="The root zone's ZSKs, 2025-12-24 to 2026-12-23;/);
+	assert.match(zsks, /No DNSSEC held from 2025-12-24 to 2026-12-18/);
 	assert.match(c, /aria-label="The root zone's ZSKs, 2025-12-24 to 2026-12-23;/);
 	assert.match(c, /<g class="gap"><title>No DNSSEC held from 2025-12-24 to 2026-12-18<\/title>/);
 	assert.doesNotMatch(c, /class="brk"/, "no break in the axis");

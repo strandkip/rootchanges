@@ -292,7 +292,9 @@ export function keyChart(all: KeyPoint[], ksk = true, from?: number):
 	 * Given from, the chart starts there, held or not, the days before
 	 * the first held drawn as a gap (Joe, 23 December 2026): a window of
 	 * a year reads as a year, however little of it the archive holds.
-	 * The axis is never broken there.
+	 * The axis is never broken there. A from on or after the first day
+	 * held has no effect, by design: the chart always shows every point
+	 * it is given, so from can only widen it, never cut it.
 	 */
 	const start = from !== undefined && from < held[0] ? from : held[0];
 	const f = timeFrame(start, held[held.length - 1], height, held);
