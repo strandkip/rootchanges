@@ -151,9 +151,9 @@ const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
 
 /*
  * The time axis, under base: the first and last day, and each new year
- * between, or each new month on a short chart. Every 1 January gets a tick, so that it is plain where each
- * year begins; those labelled get a longer one, with the label centred
- * under it.
+ * between, or each new month on a short chart. Every 1 January gets a
+ * tick, so that it is plain where each year begins; those labelled get a
+ * longer one, with the label centred under it.
  */
 function axis(out: string[], x: (d: number) => number, first: number,
     last: number, base: number, brk: Break | null): void {

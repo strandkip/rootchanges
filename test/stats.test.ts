@@ -355,6 +355,25 @@ test("Years inside the break do not thin out the years outside it", () => {
 	assert.doesNotMatch(c, />2015<\/text>/);
 });
 
+test("Months inside the break get no tick", () => {
+	/* 2025 held, but for 15 April to 20 September: the break. */
+	const rows = [];
+	for (let d = Date.UTC(2025, 0, 1); d <= Date.UTC(2025, 11, 31);
+	    d += 86400000)
+		if (d < Date.UTC(2025, 3, 15) || d > Date.UTC(2025, 8, 20))
+			rows.push(row(Number(new Date(d).toISOString().slice(0, 10)
+			    .replaceAll("-", "")) * 100, 248));
+	const c = sizeChart(sizePoints(rows));
+	assert.match(c, /class="brk"/);
+	assert.match(c, />Mar<\/text>/);
+	assert.match(c, />Oct<\/text>/);
+	for (const m of ["May", "Jun", "Jul", "Aug", "Sep"])
+		assert.doesNotMatch(c, new RegExp(`>${m}</text>`), m);
+	/* The two ends, and Feb to Apr and Oct to Dec: May to Sep are out. */
+	assert.equal(/class="mark"/.test(c) ? c.match(/<path d="([^"]*)" class="mark"/)![1]
+	    .match(/M/g)!.length : 0, 8);
+});
+
 test("A lone day just after the break keeps a pixel", () => {
 	/* 0..99 held, the break to 1500, held alone, then 1600..6000. */
 	const held = [];
