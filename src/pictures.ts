@@ -143,6 +143,12 @@ ${chart}
 `;
 }
 
+/* A revision's picture's address: /SERIAL/NAME.png. */
+export const PICTURE_PATH = /^\/([1-9][0-9]{0,9})\/(tlds|ksk|zsk|ds)\.png$/;
+
+/* How long a claim to draw a picture holds off others, in ms. */
+export const CLAIM_MS = 120_000;
+
 /* Where a picture is kept, in R2. */
 export const pictureKey = (serial: number, which: Picture) =>
     `derived/pictures/${serial}/${which}.png`;
@@ -178,6 +184,8 @@ export interface PictureStore {
 	keysOf(serials: number[]): Promise<Map<number, KeyRow>>;
 	statRows(): Promise<(SizeRow & SignRow & KeyRow)[]>;
 	putPicture(key: string, png: ArrayBuffer): Promise<void>;
+	/* Claim the drawing of a picture: false if another holds it. */
+	claimPicture(key: string, now: number, hold: number): Promise<boolean>;
 	problem(at: number, text: string): Promise<void>;
 }
 
@@ -208,9 +216,19 @@ export async function drawPicture(store: PictureStore,
 		return NOT_FOUND;
 	if (browser === undefined)
 		return { status: 503, text: "No browser to draw it with\n" };
-	const chart = pictureChart(which, serial, await store.statRows());
+	/*
+	 * Drawn only once its own numbers are worked out, so that the chart
+	 * ends where its caption says.
+	 */
+	const rows = await store.statRows();
+	if (!rows.some((r) => r.serial === serial))
+		return { status: 503, text: "Not worked out yet: try again later\n" };
+	const chart = pictureChart(which, serial, rows);
 	if (chart === "")
 		return NOT_FOUND;
+	/* One drawing at a time, however many ask at once. */
+	if (!await store.claimPicture(key, now, CLAIM_MS))
+		return { status: 503, text: "Being drawn: try again shortly\n" };
 	let png: ArrayBuffer;
 	try {
 		png = await render(browser, pictureHtml(which, serial, chart));

@@ -23,8 +23,9 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Browser, drawPicture, pictureChart, pictureHtml, pictureKey,
-    picturesFor, render, ZSK_DAYS } from "../src/pictures.ts";
+import { type Browser, CLAIM_MS, drawPicture, pictureChart, pictureHtml,
+    pictureKey, PICTURE_PATH, picturesFor, render, ZSK_DAYS } from
+    "../src/pictures.ts";
 import { revisionsFeed, tldFeed } from "../src/feed.ts";
 import { type ChangeRow, CloudStore } from "../src/store.ts";
 import { database, MemoryBucket } from "./helpers.ts";
@@ -139,12 +140,20 @@ const change = (serial: number, previous: number | null): ChangeRow => ({
 	error: null });
 
 /* A store with one of /feed's revisions, a new ZSK in it. */
-function store() {
+function store(days = 356) {
 	const kept = new Map<string, ArrayBuffer>();
 	const problems: string[] = [];
-	const all = rows(356);
+	const claims = new Map<string, number>();
+	const all = rows(days);
 	const s = {
-		kept, problems, stats: 0,
+		kept, problems, claims, stats: 0,
+		claimPicture: async (key: string, now: number, hold: number) => {
+			const c = claims.get(key);
+			if (c !== undefined && now - c < hold)
+				return false;
+			claims.set(key, now);
+			return true;
+		},
 		object: async (key: string) => kept.has(key) ? { body:
 		    new Response(kept.get(key)).body as ReadableStream } : null,
 		feedChange: async (serial: number) => serial === 2026122200 ?
@@ -200,6 +209,33 @@ test("A picture is drawn once, and only one /feed carries", async () => {
 	assert.equal(t.kept.size, 0);
 	assert.deepEqual(t.problems, ["Drawing the zsk picture for 2026122200: " +
 	    "Browser Run answered 500"]);
+	/* While one drawing is claimed, no other starts; a stale claim
+	   gives way. */
+	const u = store();
+	const slow = browser(() => new Response(PNG));
+	u.claims.set(pictureKey(2026122200, "zsk"), 1000);
+	assert.deepEqual(await drawPicture(u, slow.b, 2026122200, "zsk",
+	    1000 + CLAIM_MS - 1), { status: 503,
+	    text: "Being drawn: try again shortly\n" });
+	assert.equal(slow.calls.length, 0);
+	assert.ok("png" in await drawPicture(u, slow.b, 2026122200, "zsk",
+	    1000 + CLAIM_MS));
+	assert.equal(slow.calls.length, 1);
+	/* Not before its own numbers are worked out: the caption names it. */
+	const v = store(355);	/* to 2026-12-21 */
+	assert.deepEqual(await drawPicture(v, slow.b, 2026122200, "zsk", 0),
+	    { status: 503, text: "Not worked out yet: try again later\n" });
+	assert.equal(slow.calls.length, 1);
+});
+
+test("A picture's address names its revision and picture", () => {
+	assert.deepEqual([...PICTURE_PATH.exec("/2026122200/zsk.png") ?? []],
+	    ["/2026122200/zsk.png", "2026122200", "zsk"]);
+	assert.ok(PICTURE_PATH.test("/19930311/tlds.png"));
+	for (const p of ["/2026122200/keys.png", "/02026122200/ds.png",
+	    "/2026122200/ds.svg", "/2026122200/ds.png/", "/x/ds.png",
+	    "/12345678901/ds.png"])
+		assert.equal(PICTURE_PATH.test(p), false, p);
 });
 
 test("Feed entries show their pictures", () => {
@@ -230,4 +266,9 @@ test("The store finds /feed's revisions and their keys", async (t) => {
 	assert.equal(await s.feedChange(2026122200), null, "not one of ours");
 	await s.putPicture("derived/pictures/1/ds.png", PNG.buffer);
 	assert.ok(await s.object("derived/pictures/1/ds.png") !== null);
+	const k = "derived/pictures/1/tlds.png";
+	assert.equal(await s.claimPicture(k, 1000, 60), true);
+	assert.equal(await s.claimPicture(k, 1059, 60), false, "held");
+	assert.equal(await s.claimPicture(k, 1060, 60), true, "stale");
+	assert.equal(await s.claimPicture(k, 1100, 60), false);
 });

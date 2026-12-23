@@ -46,8 +46,8 @@ import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
 import { type Note, notesFor, serialsOf, unmatchedOf } from "./notes.ts";
 import { NOTES } from "./notes.data.ts";
-import { type Browser, drawPicture, type Picture, picturesFor } from
-    "./pictures.ts";
+import { type Browser, drawPicture, type Picture, PICTURE_PATH,
+    picturesFor } from "./pictures.ts";
 import { summarise, windowDays } from "./compliance.ts";
 import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     type PageData, recordsHeader, type RevisionData, revisionPage,
@@ -68,8 +68,6 @@ interface Env {
 	BROWSER?: Browser;
 }
 
-/* A revision's picture for the feeds. */
-const PICTURE = /^\/([1-9][0-9]{0,9})\/(tlds|ksk|zsk|ds)\.png$/;
 
 /* The pictures for some of /feed's revisions, by serial. */
 async function feedPictures(store: CloudStore, rows: ChangeRow[],
@@ -391,7 +389,7 @@ export default {
 			    picturesFor(mine(serial), { now: null, before: null })),
 			    { headers: h });
 		}
-		const pm = PICTURE.exec(url.pathname);
+		const pm = PICTURE_PATH.exec(url.pathname);
 		if (pm !== null) {
 			if (req.method === "HEAD")
 				return new Response(null, { headers: headers("image/png") });

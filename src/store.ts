@@ -833,6 +833,25 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		return m;
 	}
 
+	/*
+	 * A claim to draw a picture, beside it in R2: made if there is
+	 * none, or taken over once older than hold, so that a drawing that
+	 * failed is tried again later, not never.
+	 */
+	async claimPicture(key: string, now: number, hold: number):
+	    Promise<boolean> {
+		const claim = `${key}.drawing`;
+		if (await this.bucket.put(claim, String(now), { onlyIf:
+		    new Headers({ "if-none-match": "*" }) }) !== null)
+			return true;
+		const held = await this.bucket.get(claim);
+		if (held !== null && now - Number(new TextDecoder().decode(
+		    await held.arrayBuffer())) < hold)
+			return false;
+		await this.bucket.put(claim, String(now));
+		return true;
+	}
+
 	/* A picture, once rendered (decision 0015). */
 	async putPicture(key: string, png: ArrayBuffer): Promise<void> {
 		await this.bucket.put(key, png, {
