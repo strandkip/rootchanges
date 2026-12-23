@@ -47,8 +47,12 @@ test("held counts the distinct unquarantined serials of each day",
 	add.run(2026121902, "d", 1);	/* quarantined */
 	add.run(2026122003, "e", 1);	/* quarantined, alone on its day */
 	add.run(2026122100, "f", 0);
+	add.run(19930311, "g", 0);	/* YYYYMMDD, as in 1993 */
+	add.run(1993031, "h", 0);	/* seven digits: no date */
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual((await store.held()).map((h) => ({ ...h })), [
+		{ date: null, n: 1, sources: 1, best: 1, low: 1 },
+		{ date: 19930311, n: 1, sources: 1, best: 1, low: 1 },
 		{ date: 20261219, n: 2, sources: 1, best: 1, low: 1 },
 		{ date: 20261221, n: 1, sources: 1, best: 1, low: 1 },
 	]);
@@ -357,6 +361,20 @@ test("Compliance comes by day from the window's first day", async (t) => {
 	    [[2026111900, 2026122000]]);
 	assert.deepEqual(r.progress, { checked: 3, held: 4, first: 2026111900,
 	    last: 2026122001 });
+
+	/* A window in 1993 takes a YYYYMMDD serial by its normal form. */
+	add.run(19930310, "e", 5);
+	add.run(19930311, "f", 6);
+	res.run(19930310, "ds-digest", "consistent", "");
+	res.run(19930311, "ds-digest", "consistent", "");
+	const old = await store.complianceRows(19930311);
+	assert.deepEqual(old.days.filter((x) => x.day < 20000000)
+	    .map((x) => [x.day, x.n]), [[19930311, 1]]);
+	assert.deepEqual(old.held.filter((x) => x.day < 20000000)
+	    .map((x) => [x.day, x.n]), [[19930311, 1]]);
+	assert.deepEqual(old.held.filter((x) => x.day > 20000000)
+	    .map((x) => [x.day, x.n]),
+	    [[20261119, 1], [20261220, 2], [20261221, 1]], "and every later day");
 });
 
 test("Revisions from a source not yet usable are held but never shown",

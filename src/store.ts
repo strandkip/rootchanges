@@ -32,7 +32,8 @@ import type { KeyRow } from "./keys.ts";
 import type { SourceHeld, SourceRow } from "./sources.ts";
 import type { SignRow } from "./signing.ts";
 import { type History } from "./servers.ts";
-import { type Filling, type Held } from "./coverage.ts";
+import { type Filling, type Held, NORMAL_SERIAL_SQL, SERIAL_DATE_SQL }
+    from "./coverage.ts";
 import { type Derived, type DeriveStore, type Kept } from "./derive.ts";
 import { type Line } from "./diff.ts";
 import { headlineText } from "./events.ts";
@@ -70,13 +71,15 @@ export async function recordsFile(header: string, records: Uint8Array):
 
 /*
  * Where a revision is kept: zones/YEAR/SERIAL.zone.gz or .axfr.gz, the
- * year from the serial's YYYYMMDDNN; a second, different copy of one
- * serial gets its hash in its name, as does anything quarantined.
+ * year from the serial's YYYYMMDDNN, or YYYYMMDD as in 1993 and 1994;
+ * a second, different copy of one serial gets its hash in its name, as
+ * does anything quarantined.
  */
 export function objectKey(rev: Revision, first: boolean,
     quarantined: boolean): string {
 	const s = String(rev.serial);
-	const year = /^(19|20)[0-9]{8}$/.test(s) ? s.slice(0, 4) : "other";
+	const year = /^(19|20)[0-9]{6}(?:[0-9]{2})?$/.test(s) ? s.slice(0, 4) :
+	    "other";
 	const ext = rev.kind === "zone" ? "zone.gz" : "axfr.gz";
 	if (quarantined)
 		return `quarantine/${s}-${rev.sha256}.${ext}`;
@@ -797,14 +800,23 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	async complianceRows(from: number): Promise<ComplianceRows> {
 		const shown = "serial IN (SELECT serial FROM shown WHERE " +
 		    "quarantined = 0)";
+		/*
+		 * From the first normal serial of that day. The bound on the
+		 * serial itself, which YYYYMMDD serials pass, lets SQLite use
+		 * the index on it.
+		 */
 		const since = from * 100;
+		const after = `(serial >= ?1 OR serial < 100000000) AND ` +
+		    `${NORMAL_SERIAL_SQL} >= ?1`;
 		const [d, h, n, s, p, q] = await Promise.all([
-			this.db.prepare(`SELECT serial / 100 AS day, "check", verdict, ` +
-			    `count(*) AS n FROM compliance WHERE ${shown} AND serial >= ` +
-			    `?1 GROUP BY day, "check", verdict`).bind(since).all(),
-			this.db.prepare("SELECT serial / 100 AS day, count(DISTINCT " +
-			    "serial) AS n FROM shown WHERE quarantined = 0 AND serial >= " +
-			    "?1 GROUP BY day").bind(since).all(),
+			this.db.prepare(`SELECT ${SERIAL_DATE_SQL} AS day, "check", ` +
+			    "verdict, " +
+			    `count(*) AS n FROM compliance WHERE ${shown} AND ${after} ` +
+			    `GROUP BY day, "check", verdict`).bind(since).all(),
+			this.db.prepare(`SELECT ${SERIAL_DATE_SQL} AS day, ` +
+			    "count(DISTINCT " +
+			    "serial) AS n FROM shown WHERE quarantined = 0 AND " +
+			    `${after} GROUP BY day`).bind(since).all(),
 			this.db.prepare(`SELECT serial, "check", verdict, detail FROM ` +
 			    "compliance WHERE serial = (SELECT max(serial) FROM " +
 			    `compliance WHERE ${shown})`).all(),
@@ -915,8 +927,9 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 
 	/* How many serials each shown source holds on each day. */
 	async sourceHeld(): Promise<SourceHeld[]> {
-		const { results } = await this.db.prepare("SELECT origin, serial " +
-		    "/ 100 AS date, count(DISTINCT serial) AS n, min(serial) AS " +
+		const { results } = await this.db.prepare("SELECT origin, " +
+		    `${SERIAL_DATE_SQL} AS date, count(DISTINCT serial) AS n, ` +
+		    "min(serial) AS " +
 		    "first, max(serial) AS last FROM shown WHERE quarantined = 0 " +
 		    "GROUP BY origin, date ORDER BY origin, date").all<SourceHeld>();
 		return results;
@@ -929,7 +942,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * best copy's.
 	 */
 	async held(): Promise<Held[]> {
-		const { results } = await this.db.prepare("SELECT serial / 100 " +
+		const { results } = await this.db.prepare(`SELECT ${SERIAL_DATE_SQL} ` +
 		    "AS date, count(*) AS n, min(k) AS sources, max(c) AS best, " +
 		    "min(c) AS low " +
 		    "FROM (SELECT serial, count(DISTINCT origin) AS k, " +

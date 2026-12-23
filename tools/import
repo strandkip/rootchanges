@@ -30,9 +30,12 @@
 # SOURCE is a name in D1's sources; REPO is a git clone of it. A
 # shallow clone without file contents is quickest: only the years
 # asked for are then fetched. Only serials from FIRST to LAST are taken,
-# all of them by default; each is a whole serial, ten digits, or 0. With -o, the objects are written under DIR
-# instead of uploaded. Uploading needs CLOUDFLARE_API_TOKEN and
-# CLOUDFLARE_ACCOUNT_ID, and uses Cloudflare's API as wrangler does,
+# all of them by default. Each is a whole serial, YYYYMMDDNN, or 0. The
+# YYYYMMDD serials of 1993 and 1994 are below every YYYYMMDDNN one, so
+# a range from 0 takes them: 0 1998123199 takes those years alone.
+# With -o, the objects are written under DIR instead of uploaded.
+# Uploading needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and
+# uses Cloudflare's API as wrangler does,
 # JOBS at a time (4 by default), retrying when told to slow down.
 # Each zone goes up before its sidecar, since the Worker refuses a
 # sidecar whose zone is not there yet. -x leaves out a commit of a
@@ -42,7 +45,8 @@
 #   root-zone-history  github.com/kjd/root-zone-history, whose
 #                      archive/YYYY/root.SERIAL.zone are each dated
 #                      by the serial, YYYYMMDDNN as NN:00 UTC on that
-#                      day, as its README has it.
+#                      day, as its README has it, or YYYYMMDD as
+#                      midnight. A name that is not a real day is left.
 #   tldr, tldr-2       github.com/mandatoryprogrammer/TLDR and
 #                      github.com/flotwig/TLDR-2, whose
 #                      archives/root/X.root-servers.net.zone hold dig's
@@ -72,6 +76,7 @@ set -eu
 
 usage() {
   echo "usage: import [-o DIR] [-P JOBS] [-x COMMIT] SOURCE REPO [FIRST [LAST]]" >&2
+  echo "FIRST and LAST are YYYYMMDDNN, or 0; 0 takes YYYYMMDD serials too" >&2
   exit 2
 }
 
@@ -119,7 +124,8 @@ do
       ;;
 
     *)
-      echo "import: $serial is not a whole serial, YYYYMMDDNN" >&2
+      echo "import: $serial is not a whole serial, YYYYMMDDNN, or 0;" \
+        "a range from 0 takes YYYYMMDD serials too" >&2
       exit 2
       ;;
 
@@ -206,6 +212,15 @@ DAYS='
     doe = yoe * 365 + int(yoe / 4) - int(yoe / 100) + doy
     return era * 146097 + doe - 719468
   }
+  # Whether a year, month and day name a real day, as dayOf has it.
+  function realday(y, m, d,  n) {
+    if (y < 1980 || y > 2999 || m < 1 || m > 12 || d < 1)
+      return 0
+    n = substr("312831303130313130313031", m * 2 - 1, 2) + 0
+    if (m == 2 && (y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)))
+      n = 29
+    return d <= n
+  }
   # The day of a serial, YYYYMMDDNN, clamped to a real month.
   function serialday(s,  y, m, d) {
     y = int(s / 1000000)
@@ -261,7 +276,7 @@ if [ "$kind" = history ]; then
     serial=$(git -C "$repo" cat-file blob "$blob" |
       awk '$4 == "SOA" && $7 ~ /^[0-9]+$/ { print $7; exit }')
     case $serial in
-      ??????????)
+      ???????? | ??????????)
         ;;
 
       *)
@@ -377,13 +392,15 @@ awk -v first="$first" -v last="$last" "$DAYS"'
     s = $0
     sub(/^.*root\./, "", s)
     sub(/\.zone$/, "", s)
-    if (length(s) != 10 || s + 0 < first + 0 || s + 0 > last + 0)
+    # YYYYMMDDNN, or YYYYMMDD as the root zone had in 1993 and 1994.
+    if ((length(s) != 10 && length(s) != 8) || s + 0 < first + 0 ||
+        s + 0 > last + 0)
       next
     y = substr(s, 1, 4) + 0
     m = substr(s, 5, 2) + 0
     d = substr(s, 7, 2) + 0
-    h = substr(s, 9, 2) + 0
-    if (m < 1 || m > 12 || d < 1 || d > 31)
+    h = length(s) == 10 ? substr(s, 9, 2) + 0 : 0
+    if (!realday(y, m, d))
       next
     if (h > 23)
       h = 23

@@ -21,7 +21,8 @@
 
 /*
  * Where the archive has gaps. The root zone's serials are dates,
- * YYYYMMDDNN, so each revision says which day it belongs to. A day is
+ * YYYYMMDDNN, or YYYYMMDD before 1999, so each revision says which day
+ * it belongs to. A day is
  * held if any revision of that date is; the gaps are the runs of days
  * not held, from the earliest day held to today. Drawn as a calendar
  * strip, one row a year and one column a day, in SVG with no script.
@@ -37,7 +38,7 @@ export const DAY_MS = 86400000;
  * worst confidence among them, each at its best copy's.
  */
 export interface Held {
-	date: number;
+	date: number | null;	/* YYYYMMDD; null for a serial not a date */
 	n: number;
 	sources?: number;
 	best?: number;
@@ -91,12 +92,46 @@ export interface Coverage {
 }
 
 /*
+ * A serial in one form, YYYYMMDDNN, for working with inside rootchanges
+ * and never for showing (Joe, 23 December 2026). The root zone's
+ * serials have been YYYYMMDDNN since 1999; before that, in 1993 and
+ * 1994 at least, they were YYYYMMDD, which becomes YYYYMMDD99. That
+ * could be mistaken for a published serial only if the same day had
+ * been published in both forms. Only the number of digits is checked,
+ * and anything else is null, since serials come from the network and
+ * this must not throw; whether it is a real day is dayOf's to say.
+ */
+export function normalSerial(serial: number | null): number | null {
+	if (serial === null || !Number.isInteger(serial))
+		return null;
+	if (serial >= 1e9 && serial < 1e10)
+		return serial;
+	return serial >= 1e7 && serial < 1e8 ? serial * 100 + 99 : null;
+}
+
+/* normalSerial in SQL, for a column named serial: NULL if neither form. */
+export const NORMAL_SERIAL_SQL = "(CASE WHEN serial >= 1000000000 AND " +
+    "serial < 10000000000 THEN serial WHEN serial >= 10000000 AND " +
+    "serial < 100000000 THEN serial * 100 + 99 END)";
+
+/* A serial's date, YYYYMMDD, unchecked, or null if it is not a date. */
+export function serialDate(serial: number | null): number | null {
+	const n = normalSerial(serial);
+	return n === null ? null : Math.floor(n / 100);
+}
+
+/* serialDate in SQL, for a column named serial. */
+export const SERIAL_DATE_SQL = `(${NORMAL_SERIAL_SQL} / 100)`;
+
+/*
  * A serial's day, in days since 1970, or null if it is not a date. The
  * DNS is younger than 1980, so no root zone's serial is a date before
  * it; the upper bound keeps the year to four digits.
  */
-export function dayOf(serial: number): number | null {
-	const date = Math.floor(serial / 100);
+export function dayOf(serial: number | null): number | null {
+	const date = serialDate(serial);
+	if (date === null)
+		return null;
 	const y = Math.floor(date / 10000), m = Math.floor(date / 100) % 100,
 	    d = date % 100;
 	if (y < 1980 || y > 2999 || m < 1 || m > 12 || d < 1)
@@ -122,7 +157,7 @@ export function coverage(held: Held[], nowMs: number,
 	let undated = 0, revisions = 0;
 	for (const h of held) {
 		revisions += h.n;
-		const day = dayOf(h.date * 100);
+		const day = dayOf(h.date);
 		if (day === null || day > today) {
 			undated += h.n;
 			continue;

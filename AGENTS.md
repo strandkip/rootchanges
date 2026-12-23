@@ -103,6 +103,14 @@ reference: never work in it). Get the DNS exactly right.
   numbers and its own checks are still worked out, but it has no
   events, from its checks or otherwise; filing a revision between
   them works it out again (`rederiveAfter`).
+- Serials are YYYYMMDDNN from 1999, but YYYYMMDD in 1993 and 1994
+  (Joe, 23 December 2026); both are dates. To work with one, bound,
+  compare or date it, take its normal form, `normalSerial` or
+  `NORMAL_SERIAL_SQL` in `src/coverage.ts`: YYYYMMDDNN as it is,
+  YYYYMMDD as YYYYMMDD99, anything else null. For a date, go through
+  `serialDate`, `dayOf` or `SERIAL_DATE_SQL`, never `serial / 100`.
+  The normal form is never shown: pages, names and URLs use the
+  serial as published.
 - Summaries say what changed in an operator's terms, one line per
   delegation, and never list RRSIG, NSEC or the SOA serial, which
   change every time. A test zone's TLDs include an IDN (`xn--`),

@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage, coverageText, dayOf, DAY_MS, fillingText, isoDay,
-    type Held, needText, strip, yearLabel } from "../src/coverage.ts";
+    type Held, needText, normalSerial, strip, yearLabel } from "../src/coverage.ts";
 import { coveragePage, coverageTextPage, GAPS_LISTED } from "../src/page.ts";
 
 const day = (s: string) => Date.parse(s + "T00:00:00Z") / DAY_MS;
@@ -41,7 +41,33 @@ test("A serial's day is its date, if it is one", () => {
 	assert.equal(dayOf(42), null);
 	assert.equal(dayOf(2999123100), day("2999-12-31"));
 	assert.equal(dayOf(3000010100), null);
+	/* Before 1999, YYYYMMDD with no counter (Joe, 23 December 2026). */
+	assert.equal(dayOf(19930311), day("1993-03-11"));
+	assert.equal(dayOf(19940810), day("1994-08-10"));
+	assert.equal(dayOf(19941310), null);
+	assert.equal(dayOf(1993031), null, "seven digits");
+	assert.equal(dayOf(199303111), null, "nine digits");
 	assert.equal(isoDay(day("1999-03-04")), "1999-03-04");
+});
+
+test("A serial's normal form: YYYYMMDDNN as it is, YYYYMMDD as YYYYMMDD99", () => {
+	assert.equal(normalSerial(2026122203), 2026122203);
+	assert.equal(normalSerial(19930311), 1993031199);
+	assert.equal(normalSerial(1993031), null, "seven digits");
+	assert.equal(normalSerial(199303111), null, "nine digits");
+	assert.equal(normalSerial(42), null);
+	assert.equal(normalSerial(1.5), null);
+	assert.equal(normalSerial(null), null);
+	assert.ok(normalSerial(19940810)! < normalSerial(1999053100)!,
+	    "in the order published");
+});
+
+test("A day of 1993, from a YYYYMMDD serial, is held on its date", () => {
+	const c = coverage([{ date: 19930311, n: 1 }, { date: 20261219, n: 1 },
+	    { date: null, n: 2 }], NOON("2026-12-19"));
+	assert.equal(c.first, day("1993-03-11"));
+	assert.equal(c.held, 2);
+	assert.equal(c.undated, 2, "serials that are not dates");
 });
 
 test("Days held run together by how many revisions they have; gaps too", () => {
