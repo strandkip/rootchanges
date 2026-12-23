@@ -119,6 +119,15 @@ test("An e-mail address appears only when there is one", () => {
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
 
+test("Pages say who makes the root zone, and that this is neither", () => {
+	const words = /Root zone production is a shared responsibility of the IANA Functions Operator and the Root Zone Maintainer\. The Root Zone Museum is an independent plaything and is not affiliated with or operated by either of those organisations\. Source and design/;
+	for (const html of [page, frontPage(data), compliancePage(data)])
+		assert.match(html, new RegExp("<footer>\\s*<p>" + words.source));
+	for (const text of [textPage(data, ""), archiveText(data)])
+		assert.match(text, words);
+	assert.ok(!/published by IANA/.test(page + textPage(data, "")));
+});
+
 test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
 	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),

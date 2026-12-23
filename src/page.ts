@@ -186,6 +186,15 @@ const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
  * the root zone or the archived files (Joe, 20 December 2026; shortened,
  * 23 December 2026).
  */
+/*
+ * Who makes the root zone, and that this site is neither of them (Joe, 23
+ * December 2026). The root zone is published by the Root Zone Maintainer,
+ * so "published by IANA" was wrong.
+ */
+const PRODUCTION = "Root zone production is a shared responsibility of " +
+    "the IANA Functions Operator and the Root Zone Maintainer. The Root " +
+    "Zone Museum is an independent plaything and is not affiliated with " +
+    "or operated by either of those organisations.";
 const TERMS = "Analysis and visualisations © Joe Abley, under the Creative " +
     "Commons Attribution 4.0 licence (CC BY 4.0): anyone may share and " +
     "adapt them, for any purpose, crediting Joe Abley with a link to " +
@@ -426,8 +435,7 @@ ${footer(contact, `${t.path}.txt`)}
 
 function aboutText(contact: string): string[] {
 	return ["## About", "",
-	    "The root zone is published by IANA. This is not an IANA or " +
-	    `ICANN service. Source and design: ${REPO}. Problems or ` +
+	    `${PRODUCTION} Source and design: ${REPO}. Problems or ` +
 	    `suggestions: ` + (contact === "" ? `${REPO}/issues.` :
 	    `${contact}.`), "",
 	    TERMS_LINE, ""];
@@ -805,8 +813,7 @@ function termsHtml(): string {
 
 function footer(contact: string, text: string): string {
 	return `<footer>
-<p>The root zone is published by IANA. This is not an IANA or ICANN
-service. Source and design <a href="${REPO}">here</a>. Problems or
+<p>${esc(PRODUCTION)} Source and design <a href="${REPO}">here</a>. Problems or
 suggestions: ${contact === "" ? `<a href="${REPO}/issues">an issue</a>` :
 	    `<a href="mailto:${esc(contact)}">${esc(contact)}</a>`}.
 For robots, the same as text: <a href="${esc(text)}">${esc(text.slice(1))}</a>.</p>
