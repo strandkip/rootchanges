@@ -183,14 +183,14 @@ const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 /*
  * The terms for what the site makes of the root zone: its analysis and
  * visualisations, under CC BY 4.0, crediting Joe Abley with a link here; not
- * the root zone or the archived files (Joe, 20 December 2026).
+ * the root zone or the archived files (Joe, 20 December 2026; shortened,
+ * 23 December 2026).
  */
-const TERMS = "The analysis and visualisations here are © Joe Abley, under " +
-    "the Creative Commons Attribution 4.0 licence (CC BY 4.0): anyone " +
-    "may share and adapt them, for any purpose, crediting Joe Abley " +
-    `with a link to ${SITE}/. The root zone ` +
-    "and the archived files are not covered. Where any part is not " +
-    "protected by copyright, no rights are claimed in it.";
+const TERMS = "Analysis and visualisations © Joe Abley, under the Creative " +
+    "Commons Attribution 4.0 licence (CC BY 4.0): anyone may share and " +
+    "adapt them, for any purpose, crediting Joe Abley with a link to " +
+    `${SITE}/. The root zone and the archived files are understood to ` +
+    "be public domain and no copyright is claimed over them.";
 const TERMS_LINE = `${TERMS} The licence: ${CC_BY}`;
 const ZONE_URL = "https://www.internic.net/domain/root.zone";
 
@@ -426,10 +426,10 @@ ${footer(contact, `${t.path}.txt`)}
 
 function aboutText(contact: string): string[] {
 	return ["## About", "",
-	    "The root zone is published by IANA; this is not an IANA or " +
+	    "The root zone is published by IANA. This is not an IANA or " +
 	    `ICANN service. Source and design: ${REPO}. Problems or ` +
-	    `suggestions: ${REPO}/issues` +
-	    (contact === "" ? "." : `, or e-mail ${contact}.`), "",
+	    `suggestions: ` + (contact === "" ? `${REPO}/issues.` :
+	    `${contact}.`), "",
 	    TERMS_LINE, ""];
 }
 
@@ -805,11 +805,10 @@ function termsHtml(): string {
 
 function footer(contact: string, text: string): string {
 	return `<footer>
-<p>The root zone is published by IANA; this is not an IANA or ICANN
-service. Source and design:
-<a href="${REPO}">github.com/strandkip/rootchanges</a>. Problems or
-suggestions: <a href="${REPO}/issues">an issue</a>${contact === "" ? "" :
-	    `, or e-mail <a href="mailto:${esc(contact)}">${esc(contact)}</a>`}.
+<p>The root zone is published by IANA. This is not an IANA or ICANN
+service. Source and design <a href="${REPO}">here</a>. Problems or
+suggestions: ${contact === "" ? `<a href="${REPO}/issues">an issue</a>` :
+	    `<a href="mailto:${esc(contact)}">${esc(contact)}</a>`}.
 For robots, the same as text: <a href="${esc(text)}">${esc(text.slice(1))}</a>.</p>
 <p>${termsHtml()}</p>
 </footer>`;

@@ -2,6 +2,10 @@
 
 - **Status:** Accepted (Joe, 20 December 2026)
 - **Recorded:** 20 December 2026
+- **Amended:** 23 December 2026 (Joe). The footer is shorter, and
+  says the root zone and the archived files are understood to be
+  public domain, with no copyright claimed over them, in place of the
+  sentence on parts not protected by copyright.
 
 ## Decision
 

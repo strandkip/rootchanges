@@ -205,9 +205,9 @@ does not, nothing restricts its use: the end of LICENCE says so.
 What the site makes of the root zone, its analysis and visualisations, is
 under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/):
 anyone may share and adapt it, crediting Joe Abley with a link to
-https://rootchanges.org/. The root zone and the archived
-files are not covered, and where any part is not protected by
-copyright, no rights are claimed in it. Every page says so.
+https://rootchanges.org/. The root zone and the archived files are
+understood to be public domain, and no copyright is claimed over them.
+Every page says so.
 
 The site's icon, the gull under a bell jar, and the front page's seal
 and theme gulls, in `art/` and

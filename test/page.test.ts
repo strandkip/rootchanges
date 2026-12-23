@@ -107,14 +107,14 @@ test("The text page says the same, for robots", () => {
 	assert.match(text, /\| a.root-servers.net \| 198.41.0.4 \|  \| not yet asked \|/);
 	assert.match(text, /Cloudflare provides additional infrastructure\s+that supports them/);
 	assert.match(text, /E is run by NASA, F by ISC/);
-	assert.match(text, /github.com\/strandkip\/rootchanges\/issues/);
+	assert.match(text, /Source and design: https:\/\/github.com\/strandkip\/rootchanges\./);
 });
 
 test("An e-mail address appears only when there is one", () => {
 	const html = frontPage(data, "someone@example.org");
-	assert.match(html, /e-mail <a href="mailto:someone@example.org">someone@example.org<\/a>\./);
+	assert.match(html, /suggestions: <a href="mailto:someone@example.org">someone@example.org<\/a>\./);
 	assert.match(textPage(data, "someone@example.org"),
-	    /\/issues, or e-mail someone@example.org\.$/m);
+	    /suggestions: someone@example.org\.$/m);
 	assert.ok(!/mailto:/.test(frontPage(data, "")));
 	assert.match(textPage(data, ""), /\/issues\.$/m);
 });
@@ -123,13 +123,13 @@ test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
 	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
 	    sourcesPage([]), compliancePage(data)]) {
-		assert.match(html, /<footer>[^]*© Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.org\/\. The root zone and the archived files are not covered\.[^]*<\/footer>/);
+		assert.match(html, /<footer>[^]*Analysis and visualisations © Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.org\/\. The root zone and the archived files are understood to be public domain and no copyright is claimed over them\.[^]*<\/footer>/);
 	}
 	for (const text of [textPage(data, ""), archiveText(data),
 	    todayText(data), historyText(data), eventsText(data),
 	    coverageTextPage(coverage([], 0)), sourcesTextPage([]),
 	    complianceText(data)])
-		assert.match(text, /\n\nThe analysis and visualisations here are © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
+		assert.match(text, /\n\nAnalysis and visualisations © Joe Abley, under .*The licence: https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/\n$/);
 });
 
 test("The servers are listed most recently asked first", () => {

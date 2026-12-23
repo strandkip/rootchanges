@@ -142,9 +142,9 @@ test("The table has a column for every algorithm and digest type seen", () => {
 	    row(2026121900, 3, { 8: 1, 13: 2 }, { 2: 3, 1: 1 })]));
 	assert.match(t, /\n\| Day \| Serial \| TLDs \| With a DS \| RSASHA256 \(8\) \| ECDSAP256SHA256 \(13\) \| ECC-GOST \(12\) \| SHA-256 \(2\) \| SHA-1 \(1\) \|\n/);
 	assert.match(t, /\n\| 2026-12-18 \| 2026121800 \| 1435 \| 3 \| 2 \| 0 \| 1 \| 3 \| 0 \|\n/);
-	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n\nThe analysis and visualisations here .*\n$/);
+	assert.match(t, /\nNewest: 3 of 1,435 TLDs have a DS \(0\.2%\)\.\n\nAnalysis and visualisations © .*\n$/);
 	const none = signTextPage([]);
-	assert.match(none, /\n\| Day \| Serial \| TLDs \| With a DS \|\n\| --- \| --- \| --- \| --- \|\n\nNothing worked out yet\.\n\nThe analysis/);
+	assert.match(none, /\n\| Day \| Serial \| TLDs \| With a DS \|\n\| --- \| --- \| --- \| --- \|\n\nNothing worked out yet\.\n\nAnalysis and visualisations/);
 	const h = signPage(signPoints([row(2026121800, 3, { 8: 2, 12: 1 }),
 	    row(2026121900, 3, { 8: 1, 13: 2 }, { 2: 3, 1: 1 })]));
 	assert.match(h, /<th>ECC-GOST \(12\)<\/th>/);
