@@ -181,12 +181,6 @@ const REPO = "https://github.com/strandkip/rootchanges";
 const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 
 /*
- * The terms for what the site makes of the root zone: its analysis and
- * visualisations, under CC BY 4.0, crediting Joe Abley with a link here; not
- * the root zone or the archived files (Joe, 20 December 2026; shortened,
- * 23 December 2026).
- */
-/*
  * Who makes the root zone, and that this site is neither of them (Joe, 23
  * December 2026). The root zone is published by the Root Zone Maintainer,
  * so "published by IANA" was wrong.
@@ -195,6 +189,13 @@ const PRODUCTION = "Root zone production is a shared responsibility of " +
     "the IANA Functions Operator and the Root Zone Maintainer. The Root " +
     "Zone Museum is an independent plaything and is not affiliated with " +
     "or operated by either of those organisations.";
+
+/*
+ * The terms for what the site makes of the root zone: its analysis and
+ * visualisations, under CC BY 4.0, crediting Joe Abley with a link here; not
+ * the root zone or the archived files (Joe, 20 December 2026; shortened,
+ * 23 December 2026).
+ */
 const TERMS = "Analysis and visualisations © Joe Abley, under the Creative " +
     "Commons Attribution 4.0 licence (CC BY 4.0): anyone may share and " +
     "adapt them, for any purpose, crediting Joe Abley with a link to " +
