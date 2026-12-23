@@ -33,7 +33,7 @@ on:
       source:
         description: The source, a name in D1's sources
         type: choice
-        options: [root-zone-history, tldr, tldr-2, saveroot]
+        options: [root-zone-history, tldr, tldr-2, saveroot, saveroot-journal]
       first:
         description: The first serial to take (YYYYMMDDNN)
         default: "0"
@@ -54,7 +54,9 @@ jobs:
       # Without file contents: tools/import fetches only what the
       # range needs, in one go. root-zone-history is read at its newest
       # commit alone; TLDR, TLDR-2 and saveroot through their whole
-      # histories.
+      # histories. saveroot's journal is read at the newest commit, and
+      # rebuilt from root-zone-history's copies (decision 0017), with
+      # Node.js.
       - name: Clone the source
         env:
           SOURCE: ${{ inputs.source }}
@@ -80,11 +82,23 @@ jobs:
               depth=
               ;;
 
+            saveroot-journal)
+              url=https://github.com/fanf2/saveroot.git
+              depth="--depth 1"
+              git clone -q --filter=blob:none --depth 1 --no-checkout \
+                https://github.com/kjd/root-zone-history.git \
+                "$RUNNER_TEMP/bases"
+              ;;
+
           esac
           # $depth is empty or one option, split on purpose.
           # shellcheck disable=SC2086
           git clone -q --filter=blob:none $depth --no-checkout "$url" \
             "$RUNNER_TEMP/source"
+      - uses: actions/setup-node@v5
+        if: inputs.source == 'saveroot-journal'
+        with:
+          node-version: 22
       - name: Import
         env:
           SOURCE: ${{ inputs.source }}
@@ -92,4 +106,16 @@ jobs:
           LAST: ${{ inputs.last }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: sh tools/import "$SOURCE" "$RUNNER_TEMP/source" "$FIRST" "$LAST"
+        run: |
+          case $SOURCE in
+            saveroot-journal)
+              set -- -b "$RUNNER_TEMP/bases"
+              ;;
+
+            *)
+              set --
+              ;;
+
+          esac
+          sh tools/import "$@" "$SOURCE" "$RUNNER_TEMP/source" "$FIRST" \
+            "$LAST"

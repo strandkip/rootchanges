@@ -25,7 +25,8 @@
 # NAME.json, that says where it came from. The Worker files a few a
 # minute, checking each as it goes.
 #
-#   tools/import [-o DIR] [-P JOBS] [-x COMMIT] SOURCE REPO [FIRST [LAST]]
+#   tools/import [-o DIR] [-P JOBS] [-x COMMIT] [-b BASES] SOURCE REPO
+#       [FIRST [LAST]]
 #
 # SOURCE is a name in D1's sources; REPO is a git clone of it. A
 # shallow clone without file contents is quickest: only the years
@@ -71,11 +72,23 @@
 #                      from, so its one data source is unknown. Commit
 #                      0d0f47e of 5 September 2014 is left out: its
 #                      README calls that copy corrupt.
+#   saveroot-journal   the same repository's journal/root.jnl.gz.NN,
+#                      pieces of one gzipped BIND journal of the
+#                      changes from 2005072701 to 2014030500. The
+#                      pieces go up as received, under
+#                      journals/saveroot-journal/COMMIT/, and
+#                      tools/journal.ts rebuilds a zone for each
+#                      serial the journal reaches, from full copies in
+#                      BASES, a clone of github.com/kjd/root-zone-history
+#                      (decision 0017). Each is dated by its serial, as
+#                      root-zone-history's are; its data source is
+#                      unknown.
 
 set -eu
 
 usage() {
-  echo "usage: import [-o DIR] [-P JOBS] [-x COMMIT] SOURCE REPO [FIRST [LAST]]" >&2
+  echo "usage: import [-o DIR] [-P JOBS] [-x COMMIT] [-b BASES] SOURCE REPO" \
+    "[FIRST [LAST]]" >&2
   echo "FIRST and LAST are YYYYMMDDNN, or 0; 0 takes YYYYMMDD serials too" >&2
   exit 2
 }
@@ -83,9 +96,14 @@ usage() {
 out=
 jobs=4
 skip=
-while getopts o:P:x: opt
+bases=
+while getopts b:o:P:x: opt
 do
   case $opt in
+    b)
+      bases=$OPTARG
+      ;;
+
     o)
       out=$OPTARG
       ;;
@@ -163,6 +181,16 @@ case $source in
     files=root
     server=unknown
     skip="$skip 0d0f47e3c052cbc09483318c8b1a337c861dbd7d"
+    ;;
+
+  saveroot-journal)
+    url=github.com/fanf2/saveroot
+    kind=journal
+    if [ -z "$bases" ]; then
+      echo "import: saveroot-journal needs -b, a clone of" \
+        "github.com/kjd/root-zone-history" >&2
+      exit 2
+    fi
     ;;
 
   *)
@@ -352,6 +380,64 @@ if [ "$kind" = history ]; then
       wait
     fi
   done <"$stage/list"
+  wait
+  if [ -s "$stage/failed" ]; then
+    echo "import: these failed, and can be imported again:" >&2
+    cat "$stage/failed" >&2
+    exit 1
+  fi
+  echo "import: $n zones from $source" >&2
+  exit 0
+fi
+
+if [ "$kind" = journal ]; then
+  commit=$(git -C "$repo" rev-parse HEAD)
+  pieces=$(git -C "$repo" ls-tree --name-only HEAD journal/ |
+    awk '/^journal\/root\.jnl\.gz\.[0-9][0-9]$/' | LC_ALL=C sort)
+  if [ -z "$pieces" ]; then
+    echo "import: no journal in $repo" >&2
+    exit 1
+  fi
+  # The pieces as received, kept beside what is made from them.
+  : >"$stage/root.jnl.gz"
+  for path in $pieces
+  do
+    git -C "$repo" cat-file blob "HEAD:$path" >"$stage/piece"
+    put "journals/$source/$commit/${path##*/}" "$stage/piece" \
+      application/octet-stream
+    cat "$stage/piece" >>"$stage/root.jnl.gz"
+  done
+  rm -f "${stage:?}/piece"
+  gzip -dc "$stage/root.jnl.gz" >"$stage/root.jnl"
+  rm -f "${stage:?}/root.jnl.gz"
+
+  # The full copies the rebuild starts from, if the clone has no
+  # contents yet: every year the journal covers, in one go.
+  if [ "$(git -C "$bases" config --get remote.origin.promisor || :)" = true ]
+  then
+    git -C "$bases" sparse-checkout set --no-cone /archive/2005/ \
+      /archive/2006/ /archive/2007/ /archive/2008/ /archive/2009/ \
+      /archive/2010/ /archive/2011/ /archive/2012/ /archive/2013/ \
+      /archive/2014/
+    git -C "$bases" checkout -q
+  fi
+
+  here=$(dirname "$0")
+  "${NODE:-node}" "$here/journal.ts" "$stage/root.jnl" "$bases" "$stage" \
+    "$first" "$last"
+  rm -f "${stage:?}/root.jnl"
+  n=0
+  for zone in "$stage"/root.*.journal.zone.gz
+  do
+    [ -e "$zone" ] || continue
+    name=${zone##*/}
+    name=${name%.zone.gz}
+    { one "$name" || echo "$name" >>"$stage/failed"; } &
+    n=$((n + 1))
+    if [ $((n % jobs)) -eq 0 ]; then
+      wait
+    fi
+  done
   wait
   if [ -s "$stage/failed" ]; then
     echo "import: these failed, and can be imported again:" >&2

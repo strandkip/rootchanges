@@ -85,6 +85,8 @@ reference: never work in it). Get the DNS exactly right.
 - `src/inbox.ts`: filing zones from other people's archives, which
   `tools/import` puts in R2 under `inbox/`, a few each minute
   (decision 0007). `.github/workflows/import.yml` runs it, by hand.
+  `tools/journal.ts`: zones rebuilt from saveroot's BIND journal, from
+  IANA's copies, for `tools/import` (decision 0017).
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, the themes' pages (`/archive`, `/today`, `/history`,
@@ -162,6 +164,12 @@ reference: never work in it). Get the DNS exactly right.
   `CONFIDENCE_RULE`: the scheduled runs grade everything again. Each
   download has a sidecar, `/SERIAL.zone.gz.json`, saying how it was
   made and why it is trusted.
+- A rebuilt copy (`sources.rebuilt`, saveroot's journal) is never
+  worked from while a copy received whole, as well checked, is held:
+  the journal's server and IANA's corpus disagree on hundreds of
+  serials, over TTLs, glue and DURZ signatures (decision 0017). No
+  rebuilt zone is written for a serial the chain starts from, so that
+  every rebuilt copy is independent of the copies of its own serial.
 - Master files from archives omit TTLs in the ways BIND allows, and
   `zone.ts` reads them as BIND's `master.c` does: `$TTL` before the
   last TTL given, and an SOA with neither takes its MINIMUM.

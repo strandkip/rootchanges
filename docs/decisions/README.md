@@ -22,3 +22,4 @@ why.
 | [0014](0014-confidence-from-evidence.md) | Confidence is worked out from evidence kept with each copy, by a written rule | Accepted |
 | [0015](0015-feeds-pictures-and-notes.md) | Feed entries are written for people, show the history behind a change, and can carry notes | Accepted |
 | [0016](0016-checks-by-whose-data.md) | Checks are grouped by whose data they look at | Accepted |
+| [0017](0017-zones-rebuilt-from-a-journal.md) | Zones are rebuilt from saveroot's BIND journal, and never preferred to copies received whole | Accepted |

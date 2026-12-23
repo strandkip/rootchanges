@@ -30,8 +30,10 @@ import { join } from "node:path";
 import { test } from "node:test";
 import { fileInbox } from "../src/inbox.ts";
 import { CloudStore } from "../src/store.ts";
-import { baseZone, database, fullySigned, makeKeys, MemoryBucket, NOW } from
-    "./helpers.ts";
+import { gzipSync } from "node:zlib";
+import { parseZone } from "../src/zone.ts";
+import { baseZone, database, fullySigned, journal, makeKeys, MemoryBucket,
+    NOW } from "./helpers.ts";
 
 function git(dir: string, ...args: string[]) {
 	execFileSync("git", ["-C", dir, "-c", "user.name=t", "-c",
@@ -365,4 +367,77 @@ test("saveroot's history: one copy of each serial's records, from a server not n
 	assert.deepEqual({ ...d.db.prepare("SELECT usable, derived FROM sources " +
 	    "WHERE name = 'saveroot'").get() }, { usable: 1, derived: 0 },
 	    "shown, but nothing derived from it offered");
+});
+
+test("saveroot's journal is kept, and rebuilt into zones for the inbox",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+		execFileSync("git", ["--version"], { stdio: "ignore" });
+	} catch {
+		t.skip("needs node:sqlite (Node.js 22.13 or later) and git");
+		return;
+	}
+	const top = mkdtempSync(join(tmpdir(), "import-test-"));
+	t.after(() => rmSync(top, { recursive: true, force: true }));
+	const one = (line: string) => parseZone(baseZone(1) + line + "\n").pop()!;
+	const net = one("net.\t172800\tIN\tNS\tns1.example.");
+	const org = one("org.\t172800\tIN\tNS\tns1.example.");
+	const gz = gzipSync(journal([[2005072701, 2005072800, [], [net]],
+	    [2005072800, 2005072801, [net], [org]]]));
+	const half = Math.floor(gz.length / 2);
+
+	const repo = join(top, "saveroot"), bases = join(top, "kjd");
+	mkdirSync(join(repo, "journal"), { recursive: true });
+	writeFileSync(join(repo, "journal", "root.jnl.gz.00"),
+	    gz.subarray(0, half));
+	writeFileSync(join(repo, "journal", "root.jnl.gz.01"),
+	    gz.subarray(half));
+	writeFileSync(join(repo, "root"), baseZone(2014030501));
+	mkdirSync(join(bases, "archive", "2005"), { recursive: true });
+	writeFileSync(join(bases, "archive", "2005", "root.2005072701.zone"),
+	    baseZone(2005072701));
+	for (const r of [repo, bases]) {
+		git(r, "init", "-q");
+		git(r, "add", ".");
+		git(r, "commit", "-q", "-m", "files");
+	}
+	const out = join(top, "out");
+	const run = (...args: string[]) => spawnSync("sh",
+	    ["tools/import", "-o", out, ...args], { encoding: "utf-8" });
+	assert.equal(run("saveroot-journal", repo).status, 2, "needs -b");
+	const r = run("-b", bases, "saveroot-journal", repo);
+	assert.equal(r.status, 0, r.stderr);
+	assert.match(r.stderr, /import: 2 zones from saveroot-journal\n$/);
+
+	/* The pieces as received. */
+	const commit = execFileSync("git", ["-C", repo, "rev-parse", "HEAD"],
+	    { encoding: "utf-8" }).trim();
+	const kept = join(out, "journals", "saveroot-journal", commit);
+	assert.deepEqual(readdirSync(kept), ["root.jnl.gz.00", "root.jnl.gz.01"]);
+	assert.deepEqual(readFileSync(join(kept, "root.jnl.gz.01")),
+	    Buffer.from(gz.subarray(half)));
+
+	const dir = join(out, "inbox", "saveroot-journal");
+	assert.deepEqual(readdirSync(dir).sort(), ["root.2005072800.journal.json",
+	    "root.2005072800.journal.zone.gz", "root.2005072801.journal.json",
+	    "root.2005072801.journal.zone.gz"], "not the base itself");
+	const side = JSON.parse(readFileSync(join(dir,
+	    "root.2005072801.journal.json"), "utf-8"));
+	assert.equal(side.fetchedAt, Date.UTC(2005, 6, 28, 1));
+	assert.match(side.provenance, /^rebuilt: github\.com\/kjd\/root-zone-history's archive\/2005\/root\.2005072701\.zone \(SHA-256 [0-9a-f]{64}\), with changes 1 to 2 of the journal in github\.com\/fanf2\/saveroot journal\/ \(SHA-256 of the whole, gunzipped, [0-9a-f]{64}\) applied, dated by its serial$/);
+
+	/* Through the Worker: shown, unknown, unchecked. */
+	const bucket = new MemoryBucket();
+	for (const f of readdirSync(dir))
+		await bucket.put(`inbox/saveroot-journal/${f}`,
+		    new Uint8Array(readFileSync(join(dir, f))));
+	const store = new CloudStore(d.d1, bucket as any);
+	assert.equal(await fileInbox(store, NOW), 2);
+	assert.deepEqual(d.db.prepare("SELECT serial, data_source AS ds, " +
+	    "checks FROM shown WHERE origin = 'saveroot-journal' ORDER BY " +
+	    "serial").all().map((x: any) => `${x.serial} ${x.ds} ${x.checks}`),
+	    ["2005072800 unknown 0", "2005072801 unknown 0"]);
+	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
 });

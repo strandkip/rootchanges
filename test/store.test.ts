@@ -542,7 +542,8 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.equal(await store.latest(), 2026121902, "latest sees every source");
 	d.db.prepare("DELETE FROM revisions WHERE serial = 2026121902").run();
 	assert.deepEqual((await store.sources()).map((s) => s.name),
-	    ["rootchanges", "root-zone-history", "tldr", "tldr-2"]);
+	    ["rootchanges", "root-zone-history", "saveroot-journal", "tldr",
+	    "tldr-2"]);
 	assert.deepEqual((await store.sourceHeld()).map((r) => r.origin),
 	    ["rootchanges"]);
 	assert.deepEqual((await store.revisions(10)).map((r) => r.origin),
@@ -583,8 +584,8 @@ test("Revisions from a source not yet usable are held but never shown",
 	assert.equal((await store.byObject("zones/2026/2026121900.zone.gz"))
 	    ?.serial, 2026121900, "our own fetches are");
 	assert.deepEqual((await store.sources()).map((s) => s.name),
-	    ["rootchanges", "root-zone-history", "saveroot", "tldr",
-	    "tldr-2"],
+	    ["rootchanges", "root-zone-history", "saveroot",
+	    "saveroot-journal", "tldr", "tldr-2"],
 	    "ours first, then usable ones");
 	assert.deepEqual((await store.sourceHeld()).map((r) => ({ ...r })), [
 		{ origin: "rootchanges", date: 20261219, n: 2, first: 2026121900,
@@ -595,7 +596,7 @@ test("Revisions from a source not yet usable are held but never shown",
 	const sources = d.db.prepare("SELECT name, usable FROM sources ORDER " +
 	    "BY name").all().map((r: any) => `${r.name} ${r.usable}`);
 	assert.deepEqual(sources, ["root-zone-history 1", "rootchanges 1",
-	    "saveroot 1", "saveroot-journal 0", "tldr 1", "tldr-2 1"]);
+	    "saveroot 1", "saveroot-journal 1", "tldr 1", "tldr-2 1"]);
 });
 
 test("A revision saved with an archive's origin is held, not shown",
@@ -702,6 +703,38 @@ test("The best checked copy is worked from, ours before an archive's",
 	assert.equal((await store.before(2015010103))?.object, "f-ok");
 	assert.equal((await store.before(2015010105))?.object, "h-first");
 	assert.equal(await store.before(2015010100), null);
+});
+
+test("A rebuilt copy is worked from only when nothing received is as good",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, origin, checks) VALUES (?, ?, " +
+	    "'zone', 's', ?, 1, 0, '', NULL, NULL, 'p', ?, 0, ?, ?)");
+	/*
+	 * Dated alike, by their serials, with nothing to check: received
+	 * whole wins, whatever the SHA-256s say.
+	 */
+	add.run(2006041001, "0", 5, "rebuilt", "saveroot-journal", 0);
+	add.run(2006041001, "f", 5, "received", "root-zone-history", 0);
+	/* Better checked still wins. */
+	add.run(2010071501, "1", 5, "rebuilt-checked", "saveroot-journal", 1);
+	add.run(2010071501, "2", 5, "received-unchecked",
+	    "root-zone-history", 0);
+	/* Alone, a rebuilt copy is worked from. */
+	add.run(2007010100, "3", 5, "rebuilt-alone", "saveroot-journal", 0);
+	const store = new CloudStore(d.d1, {} as any);
+	assert.deepEqual((await store.pending(10)).map((k) => k.object),
+	    ["rebuilt-checked", "rebuilt-alone", "received"]);
+	assert.equal(d.db.prepare("SELECT rebuilt FROM sources WHERE name = " +
+	    "'saveroot-journal'").get().rebuilt, 1);
 });
 
 test("Revisions filed before checks were graded count as checked both ways",

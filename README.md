@@ -131,7 +131,13 @@ where there is none, and nothing before the root zone was signed in July
 serial, and git histories of zone transfers, read version by version:
 TLDR's, dig's output from each root server, and saveroot's, one file
 from a server it does not name. One copy of each serial's records goes
-up from each server, or from saveroot as a whole. Each copy records
+up from each server, or from saveroot as a whole. saveroot also has a
+BIND journal of the changes from 2005 to 2014, which `tools/journal.ts`
+applies to IANA's copy of its first serial, rebuilding a zone for each
+serial it reaches; those copies are second opinions, never preferred
+to a copy received whole
+([decision 0017](docs/decisions/0017-zones-rebuilt-from-a-journal.md)).
+Each copy records
 its source, the collection that holds it, and its data source, where
 its bytes came from: a root server, IANA, or unknown
 ([decision 0008](docs/decisions/0008-collections-and-data-sources.md)).

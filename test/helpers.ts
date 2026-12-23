@@ -32,7 +32,7 @@ import { type Name, compareNames, nameText, nameWire } from
 import { typeText } from "../src/rdata.ts";
 import { type Net, type Revision, type Store, hex } from "../src/poll.ts";
 import { type History } from "../src/servers.ts";
-import { type RR, parseZone } from "../src/zone.ts";
+import { type RR, parseZone, rrWire } from "../src/zone.ts";
 import { zoneDigest } from "../src/zonemd.ts";
 import { readdirSync, readFileSync } from "node:fs";
 
@@ -368,3 +368,37 @@ export class MemoryBucket {
 		return { objects, delimitedPrefixes: prefixes };
 	}
 }
+
+/* An apex SOA with a serial, for journals. */
+function soa(serial: number): RR {
+	return parseZone(baseZone(serial))[0];
+}
+
+/* A BIND 9 journal of changes: from, to, deletions, additions. */
+export function journal(cs: [number, number, (RR | Uint8Array)[], RR[]][]):
+    Uint8Array {
+	const body: number[] = [];
+	const u32 = (a: number[], v: number) => a.push(v >>> 24, v >>> 16 & 255,
+	    v >>> 8 & 255, v & 255);
+	for (const [from, to, dels, adds] of cs) {
+		const x: number[] = [];
+		for (const rr of [soa(from), ...dels, soa(to), ...adds]) {
+			const w = rr instanceof Uint8Array ? rr : rrWire(rr);
+			u32(x, w.length);
+			x.push(...w);
+		}
+		u32(body, x.length);
+		u32(body, from);
+		u32(body, to);
+		body.push(...x);
+	}
+	const h = new Uint8Array(64);
+	h.set(new TextEncoder().encode(";BIND LOG V9\n"));
+	const dv = new DataView(h.buffer);
+	dv.setUint32(16, cs[0]?.[0] ?? 0);
+	dv.setUint32(20, 64);
+	dv.setUint32(24, cs[cs.length - 1]?.[1] ?? 0);
+	dv.setUint32(28, 64 + body.length);
+	return new Uint8Array([...h, ...body]);
+}
+
