@@ -91,12 +91,31 @@ export interface Coverage {
 }
 
 /*
+ * A serial's date, YYYYMMDD, unchecked: the root zone's serials have
+ * been YYYYMMDDNN since 1999, and before that, in 1993 and 1994 at
+ * least, were YYYYMMDD (Joe, 23 December 2026). Anything else, null.
+ */
+export function serialDate(serial: number): number | null {
+	if (!Number.isInteger(serial))
+		return null;
+	if (serial >= 1e9 && serial < 1e10)
+		return Math.floor(serial / 100);
+	return serial >= 1e7 && serial < 1e8 ? serial : null;
+}
+
+/* serialDate in SQL, for a column named serial. */
+export const SERIAL_DATE_SQL = "(CASE WHEN serial < 100000000 THEN " +
+    "serial ELSE serial / 100 END)";
+
+/*
  * A serial's day, in days since 1970, or null if it is not a date. The
  * DNS is younger than 1980, so no root zone's serial is a date before
  * it; the upper bound keeps the year to four digits.
  */
 export function dayOf(serial: number): number | null {
-	const date = Math.floor(serial / 100);
+	const date = serialDate(serial);
+	if (date === null)
+		return null;
 	const y = Math.floor(date / 10000), m = Math.floor(date / 100) % 100,
 	    d = date % 100;
 	if (y < 1980 || y > 2999 || m < 1 || m > 12 || d < 1)

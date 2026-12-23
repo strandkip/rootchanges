@@ -41,6 +41,12 @@ test("A serial's day is its date, if it is one", () => {
 	assert.equal(dayOf(42), null);
 	assert.equal(dayOf(2999123100), day("2999-12-31"));
 	assert.equal(dayOf(3000010100), null);
+	/* Before 1999, YYYYMMDD with no counter (Joe, 23 December 2026). */
+	assert.equal(dayOf(19930311), day("1993-03-11"));
+	assert.equal(dayOf(19940810), day("1994-08-10"));
+	assert.equal(dayOf(19941310), null);
+	assert.equal(dayOf(1993031), null, "seven digits");
+	assert.equal(dayOf(199303111), null, "nine digits");
 	assert.equal(isoDay(day("1999-03-04")), "1999-03-04");
 });
 

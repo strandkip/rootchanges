@@ -52,6 +52,10 @@ test("Revisions are kept by year and serial", () => {
 	    `quarantine/2026121900-${"ab".repeat(32)}.zone.gz`);
 	assert.equal(objectKey(rev(42, "zone"), true, false),
 	    "zones/other/42.zone.gz");
+	assert.equal(objectKey(rev(19930311, "zone"), true, false),
+	    "zones/1993/19930311.zone.gz", "YYYYMMDD, as in 1993");
+	assert.equal(objectKey(rev(199303111, "zone"), true, false),
+	    "zones/other/199303111.zone.gz");
 });
 
 test("gzip round trips", async () => {

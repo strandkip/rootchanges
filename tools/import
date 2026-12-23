@@ -377,12 +377,14 @@ awk -v first="$first" -v last="$last" "$DAYS"'
     s = $0
     sub(/^.*root\./, "", s)
     sub(/\.zone$/, "", s)
-    if (length(s) != 10 || s + 0 < first + 0 || s + 0 > last + 0)
+    # YYYYMMDDNN, or YYYYMMDD as the root zone had in 1993 and 1994.
+    if ((length(s) != 10 && length(s) != 8) || s + 0 < first + 0 ||
+        s + 0 > last + 0)
       next
     y = substr(s, 1, 4) + 0
     m = substr(s, 5, 2) + 0
     d = substr(s, 7, 2) + 0
-    h = substr(s, 9, 2) + 0
+    h = length(s) == 10 ? substr(s, 9, 2) + 0 : 0
     if (m < 1 || m > 12 || d < 1 || d > 31)
       next
     if (h > 23)
