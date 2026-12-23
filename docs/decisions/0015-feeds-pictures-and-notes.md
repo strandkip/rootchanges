@@ -3,7 +3,9 @@
 - **Status:** Accepted (Joe, 23 December 2026)
 - **Recorded:** 23 December 2026
 - **Adds to:** decision 0012 (events and their annotations)
-- **Built:** 1, in pull request 59; 2, in pull request 60; 3, in pull request 63; 4, in pull request 62
+- **Built:** 1, in pull request 59; 2, in pull request 60; 3, in pull
+  request 63, with every related chart, first, in pull request 67; 4,
+  in pull request 62
 
 ## Context
 

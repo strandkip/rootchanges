@@ -872,7 +872,10 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * Compliance, for the revisions shown: each check's verdicts by day
 	 * from the day from (YYYYMMDD), the revisions held each such day,
 	 * the newest revision's results, the span of inconsistent ones, and
-	 * how many revisions have been checked so far.
+	 * how many revisions have been checked so far. to, a normal serial,
+	 * bounds the verdicts by day and the revisions held, which are all a
+	 * picture draws; the newest results, the spans and the progress are
+	 * as of now whatever it is.
 	 */
 	async complianceRows(from: number, to?: number):
 	    Promise<ComplianceRows> {
