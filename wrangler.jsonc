@@ -28,6 +28,9 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	// Browser Run, to draw each feed post's picture once as a PNG
+	// (docs/decisions/0015); no API token is needed through a binding.
+	"browser": { "binding": "BROWSER" },
 	// A root zone parses, digests and verifies in a second or two;
 	// this leaves room for a slow day.
 	"limits": { "cpu_ms": 60000 }

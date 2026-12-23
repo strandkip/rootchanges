@@ -150,6 +150,10 @@ export async function gunzipMax(s: ReadableStream<Uint8Array>, max: number):
 }
 
 /* Where a revision's full diff is kept: derived, so not under zones/. */
+/* A claim to draw a picture, apart from the pictures (decision 0015). */
+const claimKey = (key: string) => key.replace(/^derived\/pictures\//,
+    "derived/drawing/");
+
 export function diffKey(serial: number): string {
 	return `derived/diffs/${serial}.diff.gz`;
 }
@@ -809,6 +813,58 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    "serial IN " + FETCHED + " ORDER BY serial DESC LIMIT ?1")
 		    .bind(limit).all<ChangeRow>();
 		return results;
+	}
+
+	/* One of /feed's revisions, if it is one, for its pictures. */
+	async feedChange(serial: number): Promise<ChangeRow | null> {
+		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1 " +
+		    "AND error IS NULL AND previous IS NOT NULL AND (events > 0 " +
+		    "OR (events IS NULL AND (changed > 0 OR apex = 1))) AND " +
+		    "serial IN " + FETCHED).bind(serial).first<ChangeRow>();
+	}
+
+	/* The apex keys worked out for some revisions, for pictures. */
+	async keysOf(serials: number[]): Promise<Map<number, KeyRow>> {
+		const m = new Map<number, KeyRow>();
+		for (let i = 0; i < serials.length; i += BATCH) {
+			const some = serials.slice(i, i + BATCH);
+			const { results } = await this.db.prepare("SELECT serial, " +
+			    "keys FROM stats WHERE serial IN (" + some.map((_, j) =>
+			    `?${j + 1}`).join(",") + ")").bind(...some).all<KeyRow>();
+			for (const r of results)
+				m.set(r.serial, r);
+		}
+		return m;
+	}
+
+	/*
+	 * A claim to draw a picture, made if there is none, or taken over
+	 * once older than hold, from a drawing that never finished. Both
+	 * are conditional puts, so of requests racing for it one wins.
+	 */
+	async claimPicture(key: string, now: number, hold: number):
+	    Promise<boolean> {
+		const claim = claimKey(key);
+		if (await this.bucket.put(claim, String(now), { onlyIf:
+		    new Headers({ "if-none-match": "*" }) }) !== null)
+			return true;
+		const held = await this.bucket.get(claim);
+		if (held === null || now - Number(new TextDecoder().decode(
+		    await held.arrayBuffer())) < hold)
+			return false;
+		return await this.bucket.put(claim, String(now), { onlyIf:
+		    new Headers({ "if-match": held.etag }) }) !== null;
+	}
+
+	/* The claim given up, the drawing done or failed. */
+	async releasePicture(key: string): Promise<void> {
+		await this.bucket.delete(claimKey(key));
+	}
+
+	/* A picture, once rendered (decision 0015). */
+	async putPicture(key: string, png: ArrayBuffer): Promise<void> {
+		await this.bucket.put(key, png, {
+		    httpMetadata: { contentType: "image/png" } });
 	}
 
 	/* Each check's results across the revisions shown (decision 0013). */

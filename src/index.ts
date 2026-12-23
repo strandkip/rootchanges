@@ -46,6 +46,8 @@ import { keyPoints } from "./keys.ts";
 import { sourceStats } from "./sources.ts";
 import { type Note, notesFor, serialsOf, unmatchedOf } from "./notes.ts";
 import { NOTES } from "./notes.data.ts";
+import { type Browser, drawPicture, type Picture, PICTURE_PATH,
+    pictureResponse, picturesFor } from "./pictures.ts";
 import { summarise, windowDays } from "./compliance.ts";
 import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     type PageData, recordsHeader, type RevisionData, revisionPage,
@@ -54,14 +56,31 @@ import { coveragePage, coverageTextPage, CSP, keysPage, keysTextPage,
     "./page.ts";
 import { poll, pollDue, sha256 } from "./poll.ts";
 import { SERVERS } from "./servers.ts";
-import { CloudStore, diffKey, gunzip, recordsFile, type Row } from "./store.ts";
+import { type ChangeRow, CloudStore, diffKey, type EventKey, gunzip,
+    recordsFile, type Row } from "./store.ts";
 
 interface Env {
 	DB: D1Database;
 	ARCHIVE: R2Bucket;
 	/* A Cloudflare API token that may read Radar, or none (decision 0011). */
 	RADAR_TOKEN?: string;
+	/* Browser Run, for the feeds' pictures (decision 0015), or none. */
+	BROWSER?: Browser;
 }
+
+
+/* The pictures for some of /feed's revisions, by serial. */
+async function feedPictures(store: CloudStore, rows: ChangeRow[],
+    evs: Map<number, EventKey[]>): Promise<Map<number, Picture[]>> {
+	const keyed = rows.filter((r) => r.previous !== null &&
+	    (evs.get(r.serial) ?? []).some((e) => e.kind.startsWith("key-")));
+	const keys = await store.keysOf(keyed.flatMap((r) =>
+	    [r.serial, r.previous as number]));
+	return new Map(rows.map((r) => [r.serial, picturesFor(evs.get(r.serial)
+	    ?? [], { now: keys.get(r.serial) ?? null,
+	    before: r.previous === null ? null : keys.get(r.previous) ?? null })]));
+}
+
 
 const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
     "quarantine)/[0-9]+(?:-[0-9a-f]{16}|-[0-9a-f]{64})?" +
@@ -336,8 +355,10 @@ export default {
 				const rows = await store.feedChanges(FEED_ENTRIES);
 				const evs = await store.eventsOf(rows.map((r) =>
 				    r.serial));
+				const pics = await feedPictures(store, rows, evs);
 				return revisionsFeed(rows, (serial) => notesFor(NOTES,
-				    serial, evs.get(serial) ?? [], false));
+				    serial, evs.get(serial) ?? [], false), (serial) =>
+				    pics.get(serial) ?? []);
 			    })(), { headers: h });
 		}
 		const tf = TLD_FEED.exec(url.pathname);
@@ -348,9 +369,19 @@ export default {
 				return new Response(null, { headers: h });
 			const rows = await store.tldLines(tf[1], FEED_ENTRIES);
 			const evs = await store.eventsOf(rows.map((r) => r.serial));
+			const mine = (serial: number) => (evs.get(serial) ?? [])
+			    .filter((e) => e.tld === tf[1]);
+			/* A TLD's events have no keys of the root zone's own. */
 			return new Response(tldFeed(tf[1], rows, (serial) =>
-			    notesFor(NOTES, serial, (evs.get(serial) ?? []).filter((e) =>
-			    e.tld === tf[1]), false)), { headers: h });
+			    notesFor(NOTES, serial, mine(serial), false), (serial) =>
+			    picturesFor(mine(serial), { now: null, before: null })),
+			    { headers: h });
+		}
+		const pm = PICTURE_PATH.exec(url.pathname);
+		if (pm !== null) {
+			return pictureResponse(await drawPicture(store, env.BROWSER,
+			    Number(pm[1]), pm[2] as Picture, Date.now()),
+			    req.method === "HEAD", headers);
 		}
 		const m = OBJECT.exec(url.pathname);
 		if (m !== null) {

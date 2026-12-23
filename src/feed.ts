@@ -26,6 +26,7 @@
 
 import { type ChangeRow, headlineOf } from "./store.ts";
 import { type Note, noteDay, noteHtml } from "./notes.ts";
+import { CAPTIONS, type Picture } from "./pictures.ts";
 import { FEED_IDS, lineText, SITE, title, where } from "./summary.ts";
 
 export const FEED_ENTRIES = 50;
@@ -99,6 +100,16 @@ interface Entry {
 	updated: number;
 	content: string;
 	notes: Note[];
+	/* Its pictures, at link/NAME.png (decision 0015). */
+	pictures: Picture[];
+	serial: number;
+}
+
+/* An entry's pictures, in its HTML. */
+function picturesHtml(e: Entry): string {
+	return e.pictures.map((p) => `<p><img src="${e.link}/${p}.png" ` +
+	    `alt="${CAPTIONS[p]}, to root zone ${e.serial}" width="760"></p>\n`)
+	    .join("");
 }
 
 function atom(id: string, name: string, self: string, alternate: string,
@@ -118,7 +129,8 @@ ${entries.map((e) => `<entry>
 <title>${xml(e.title)}</title>
 <link rel="alternate" type="text/html" href="${xml(e.link)}"/>
 <updated>${stamp(Math.max(e.updated, ...e.notes.map(noteDay)))}</updated>
-<content type="html">${xml(entryHtml(e.content) + e.notes.map((n) =>
+<content type="html">${xml(entryHtml(e.content) + picturesHtml(e) +
+    e.notes.map((n) =>
     `${noteHtml(n, 3, SITE)}\n`).join(""))}</content>
 </entry>
 `).join("")}</feed>
@@ -126,11 +138,12 @@ ${entries.map((e) => `<entry>
 }
 
 /* The revisions with events, newest first, with their summaries. */
-/* No notes, for a feed that has none to give. */
-const NONE = (): Note[] => [];
+/* No notes, or no pictures, for a feed that has none to give. */
+const NONE = (): never[] => [];
 
 export function revisionsFeed(rows: ChangeRow[],
-    notes: (serial: number) => Note[] = NONE): string {
+    notes: (serial: number) => Note[] = NONE,
+    pictures: (serial: number) => Picture[] = NONE): string {
 	return atom(`${FEED_IDS}/feed`, "Root zone changes", `${SITE}/feed`,
 	    `${SITE}/`, rows.map((r) => ({
 		id: `${FEED_IDS}/${r.serial}`,
@@ -139,13 +152,16 @@ export function revisionsFeed(rows: ChangeRow[],
 		updated: r.fetched_at,
 		content: shorten(r.summary, `${SITE}/${r.serial}`),
 		notes: notes(r.serial),
+		pictures: pictures(r.serial),
+		serial: r.serial,
 	    })));
 }
 
 /* One TLD's changes, newest first. */
 export function tldFeed(tld: string,
     rows: { serial: number; text: string; fetched_at: number }[],
-    notes: (serial: number) => Note[] = NONE): string {
+    notes: (serial: number) => Note[] = NONE,
+    pictures: (serial: number) => Picture[] = NONE): string {
 	const self = `${SITE}/tld/${tld}/feed`;
 	return atom(`${FEED_IDS}/tld/${tld}/feed`,
 	    `Root zone changes for ${where(tld)}`, self,
@@ -157,5 +173,7 @@ export function tldFeed(tld: string,
 		content: shorten(lineText({ tld, text: r.text }, r.serial),
 		    `${SITE}/${r.serial}`),
 		notes: notes(r.serial),
+		pictures: pictures(r.serial),
+		serial: r.serial,
 	    })));
 }
