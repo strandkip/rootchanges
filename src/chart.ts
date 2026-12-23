@@ -144,9 +144,14 @@ export function timeFrame(first: number, last: number, height: number,
 	    grid: [TOP + height], brk, out };
 }
 
+/* The longest span, in days, whose axis is marked month by month. */
+export const MONTHLY_DAYS = 731;
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug",
+    "Sep", "Oct", "Nov", "Dec"];
+
 /*
  * The time axis, under base: the first and last day, and each new year
- * between. Every 1 January gets a tick, so that it is plain where each
+ * between, or each new month on a short chart. Every 1 January gets a tick, so that it is plain where each
  * year begins; those labelled get a longer one, with the label centred
  * under it.
  */
@@ -165,7 +170,27 @@ function axis(out: string[], x: (d: number) => number, first: number,
 	}
 	const every = Math.max(1, Math.ceil((y1 - y0 - cut) / 8));
 	const years: number[] = [];
-	for (let yr = y0 + 1; yr <= y1; yr++) {
+	/*
+	 * A chart of two years or less gets a tick at the start of every
+	 * month, named, and 1 January named by its year (Joe, 23 December
+	 * 2026): a year's chart with only a tick at each new year says
+	 * little about when in it things happened.
+	 */
+	const monthly = last - first <= MONTHLY_DAYS;
+	const m0 = new Date(first * DAY_MS);
+	for (let i = 1; monthly; i++) {
+		const d = Date.UTC(m0.getUTCFullYear(), m0.getUTCMonth() + i, 1) /
+		    DAY_MS;
+		if (d > last)
+			break;
+		if (brk !== null && d >= brk.from && d < brk.next)
+			continue;
+		years.push(d);
+		const m = new Date(d * DAY_MS).getUTCMonth();
+		ticks.set(d, m === 0 ? String(new Date(d * DAY_MS)
+		    .getUTCFullYear()) : MONTHS[m]);
+	}
+	for (let yr = y0 + 1; !monthly && yr <= y1; yr++) {
 		const d = Date.UTC(yr, 0, 1) / DAY_MS;
 		/* No year inside the break: it would sit on the squiggle. */
 		if (brk !== null && d >= brk.from && d < brk.next)
@@ -201,7 +226,7 @@ function axis(out: string[], x: (d: number) => number, first: number,
 		out.push(`<text x="${tx}" y="${base + 14}" class="tick" ` +
 		    `text-anchor="middle">${label}</text>`);
 	}
-	/* The marks: each end, and each year's start, longer if labelled. */
+	/* The marks: each end, and each year's or month's start, longer if labelled. */
 	const marks = [x(first), x(end), ...years.map((d) => x(d))];
 	out.push(`<path d="${marks.map((m, i) => `M${m},${base}v${i < 2 ||
 	    labelled.has(years[i - 2]) ? 5 : 3}`).join("")}" class="mark"/>`);
