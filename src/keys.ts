@@ -262,8 +262,8 @@ function cls(k: ApexKey): string {
  * 2026). With ksk false, the same for ZSKs, for a feed post's picture
  * of the last six months (decision 0015).
  */
-export function keyChart(all: KeyPoint[], ksk = true, from?: number):
-    string {
+export function keyChart(all: KeyPoint[], ksk = true, from?: number,
+    history: KeyPoint[] = all): string {
 	const points = all.map((p) => ({ ...p, keys: p.keys.filter((k) =>
 	    k.ksk === ksk) }));
 	const spans = keySpans(points);
@@ -275,10 +275,26 @@ export function keyChart(all: KeyPoint[], ksk = true, from?: number):
 	 * a row each time, and no row ever holds two keys (Joe, 20 December
 	 * 2026).
 	 */
-	const lane = new Map<string, number>();
+	/*
+	 * First appearance is taken from history, the points before the
+	 * window included, so that keys already there when a window starts
+	 * keep their real order: the outgoing key above the incoming one,
+	 * not whichever has the lower tag (Joe, 23 December 2026). Keys
+	 * first seen in the same revision go by tag.
+	 */
+	const first = new Map<string, number>();
+	history.forEach((p, i) => {
+		for (const k of p.keys)
+			if (k.ksk === ksk && !first.has(idOf(k)))
+				first.set(idOf(k), i);
+	});
+	const ids: string[] = [];
 	for (const s of spans)
-		if (!lane.has(s.id))
-			lane.set(s.id, lane.size);	/* spans come in order */
+		if (!ids.includes(s.id))
+			ids.push(s.id);	/* spans come in order */
+	const at = (id: string) => first.get(id) ?? Infinity;
+	ids.sort((a, b) => at(a) - at(b));	/* stable: ties keep span order */
+	const lane = new Map(ids.map((id, i) => [id, i]));
 	const height = lane.size * PITCH;
 	const laneY = (s: { id: string }) => TOP + lane.get(s.id)! * PITCH +
 	    LABEL;

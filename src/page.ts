@@ -758,7 +758,7 @@ revision held with the key doing that to the next revision held.
 ${esc(kskLegend(d.keys))} Hover over a bar for its dates.</p>
 <h3>ZSKs over the last year</h3>
 ${keyChart(lastDays(d.keys, ZSK_HISTORY_DAYS), false,
-    firstOfLast(d.keys, ZSK_HISTORY_DAYS))}
+    firstOfLast(d.keys, ZSK_HISTORY_DAYS), d.keys)}
 <p class="dim">The same for the ZSKs, over the last year only: rolled
 every quarter, the root zone has had dozens since 2010, too many to draw
 in one chart. The <a href="/keys">table</a> has every key.</p>`, contact);

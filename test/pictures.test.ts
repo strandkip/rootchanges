@@ -126,6 +126,17 @@ test("The ZSK picture spans its six months, however little is held", () => {
 	assert.doesNotMatch(z, /class="brk"/);
 });
 
+test("The ZSK picture keeps keys in their real order", () => {
+	/* ZSK 900 signs from January; ZSK 100 comes in in June. */
+	const all = rows(356).map((r, i) => ({ ...r, keys: JSON.stringify(
+	    [ksk(20326), ...(i < 150 ? [zsk(900)] : i < 200 ?
+	    [zsk(900), zsk(100, false)] : [zsk(100)])]) }));
+	const z = pictureChart("zsk", 2026122200, all);
+	const y = (tag: number) => Number(new RegExp(
+	    `<text[^>]*y="([\\d.]+)"[^>]*>ZSK ${tag}<`).exec(z)?.[1]);
+	assert.ok(y(900) < y(100), "outgoing above incoming");
+});
+
 /* A compliance window's rows: one check failing on 2026-12-22. */
 function verdicts(to = 2026122299): ComplianceRows {
 	const days = [];

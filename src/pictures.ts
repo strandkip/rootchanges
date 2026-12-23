@@ -128,7 +128,7 @@ export function pictureChart(which: Exclude<Picture, "compliance">,
 	if (which === "ksk")
 		return keyChart(points);
 	return keyChart(lastDays(points, ZSK_DAYS), false,
-	    firstOfLast(points, ZSK_DAYS));
+	    firstOfLast(points, ZSK_DAYS), points);
 }
 
 /* The month to a revision's day, UTC, or none if its serial is no date. */
