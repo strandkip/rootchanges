@@ -123,7 +123,7 @@ test("Pages say the analysis and visualisations are under CC BY 4.0", () => {
 	for (const html of [page, frontPage(data), todayPage(data),
 	    historyPage(data), eventsPage(data), coveragePage(coverage([], 0)),
 	    sourcesPage([]), compliancePage(data)]) {
-		assert.match(html, /<footer>[^]*Analysis and visualisations © Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.org\/\. The root zone and the archived files are understood to be public domain and no copyright is claimed over them\.[^]*<\/footer>/);
+		assert.match(html, /<footer>[^]*Analysis and visualisations © Joe Abley, under the Creative Commons Attribution 4\.0 licence \(<a href="https:\/\/creativecommons\.org\/licenses\/by\/4\.0\/" rel="license">CC BY 4\.0<\/a>\)[^]*with a link to https:\/\/rootchanges\.org\/\. The root zone and the archived files are not covered; each source's own terms apply\. Where no copyright subsists, none is claimed\.[^]*<\/footer>/);
 	}
 	for (const text of [textPage(data, ""), archiveText(data),
 	    todayText(data), historyText(data), eventsText(data),

@@ -189,8 +189,9 @@ const CC_BY = "https://creativecommons.org/licenses/by/4.0/";
 const TERMS = "Analysis and visualisations © Joe Abley, under the Creative " +
     "Commons Attribution 4.0 licence (CC BY 4.0): anyone may share and " +
     "adapt them, for any purpose, crediting Joe Abley with a link to " +
-    `${SITE}/. The root zone and the archived files are understood to ` +
-    "be public domain and no copyright is claimed over them.";
+    `${SITE}/. The root zone and the archived files are not covered; ` +
+    "each source's own terms apply. Where no copyright subsists, none " +
+    "is claimed.";
 const TERMS_LINE = `${TERMS} The licence: ${CC_BY}`;
 const ZONE_URL = "https://www.internic.net/domain/root.zone";
 
