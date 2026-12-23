@@ -33,7 +33,8 @@ import { type SizePoint, sizeChart, sizeText, typeBar } from "./size.ts";
 import { CHART_STYLE, esc } from "./chart.ts";
 import { mixChart, mixName, mixRows, type SignPoint, seen, shareChart,
     shareText, signSentence, type Which } from "./signing.ts";
-import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
+import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend,
+    lastDays, ZSK_HISTORY_DAYS }
     from "./keys.ts";
 import { type Line } from "./diff.ts";
 import { and } from "./events.ts";
@@ -732,9 +733,12 @@ ${keyChart(d.keys)}
 appeared: solid while the key signs, pale while it is published but
 signs nothing, outlined once revoked. Each bar runs from the first
 revision held with the key doing that to the next revision held.
-${esc(kskLegend(d.keys))} ZSKs, rolled every quarter, are left out; the
-<a href="/keys">table</a> has every key. Hover over a bar for its
-dates.</p>`, contact);
+${esc(kskLegend(d.keys))} Hover over a bar for its dates.</p>
+<h3>ZSKs over the last year</h3>
+${keyChart(lastDays(d.keys, ZSK_HISTORY_DAYS), false)}
+<p class="dim">The same for the ZSKs, over the last year only: rolled
+every quarter, the root zone has had dozens since 2010, too many to draw
+in one chart. The <a href="/keys">table</a> has every key.</p>`, contact);
 }
 
 export function historyText(d: PageData, contact = CONTACT): string {
@@ -746,6 +750,9 @@ export function historyText(d: PageData, contact = CONTACT): string {
 	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
 	    "## The root zone's keys", "", keySentence(d.keys), "",
 	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
+	    "The HTML page also draws the ZSKs over the last year; rolled " +
+	    "every quarter, there have been too many since 2010 to draw in one " +
+	    "chart.", "",
 	    `Every key, as text: ${SITE}/keys.txt`, "",
 	    ...aboutText(contact)].join("\n");
 }

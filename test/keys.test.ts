@@ -23,9 +23,12 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { keyChart, keyPoints, keySentence, keySpans, keyText, kskLegend }
+import { keyChart, keyPoints, keySentence, keySpans, keyText, kskLegend,
+    lastDays, ZSK_HISTORY_DAYS }
     from "../src/keys.ts";
-import { keysPage, keysTextPage } from "../src/page.ts";
+import { historyPage, historyText, keysPage, keysTextPage, type PageData } from
+    "../src/page.ts";
+import { coverage } from "../src/coverage.ts";
 import { type ApexKey, apexKeys } from "../src/stats.ts";
 import { svg, timeFrame } from "../src/chart.ts";
 import { parseZone } from "../src/zone.ts";
@@ -237,4 +240,35 @@ test("The keys chart starts at the first signed root; unsigned days are gaps", (
 	assert.ok(bar !== null && gap !== null);
 	assert.ok(Math.abs(Number(bar[1]) + Number(bar[2]) - Number(gap[1])) < 0.11,
 	    `bar ${bar[1]}+${bar[2]}, gap ${gap[1]}`);
+});
+
+test("The history page draws the last year's ZSKs", () => {
+	/* A ZSK a quarter for two years, under one KSK. */
+	const rows = [];
+	for (let i = 0; i < 730; i++) {
+		const d = new Date(Date.UTC(2025, 0, 1 + i)).toISOString()
+		    .slice(0, 10).replace(/-/g, "");
+		rows.push(row(Number(`${d}00`), [key(20326, true, "k"),
+		    key(100 + Math.floor(i / 91), false, "z")]));
+	}
+	const points = keyPoints(rows);
+	const year = lastDays(points, ZSK_HISTORY_DAYS);
+	assert.equal(year.length, 365);
+	assert.equal(year[0].serial, 2026010100);
+	assert.deepEqual(lastDays([], 365), []);
+	const d: PageData = { revisions: [], count: 0, servers: [],
+	    problems: [], changes: new Map(), coverage: coverage([], 0),
+	    size: [], signing: [], keys: points, events: [], said: new Map(),
+	    compliance: null, now: 0 };
+	const h = historyPage(d);
+	assert.match(h, /<h3>ZSKs over the last year<\/h3>\n<svg class="chart keys"[^>]*aria-label="The root zone's ZSKs, 2026-01-01 to 2026-12-31;/);
+	assert.match(h, /aria-label="The root zone's KSKs, 2025-01-01 to 2026-12-31;/);
+	const zsks = h.slice(h.indexOf("ZSKs over the last year"));
+	assert.doesNotMatch(zsks, /ZSK 103\b/, "rolled before the year");
+	assert.match(zsks, /ZSK 104\b/);
+	assert.match(zsks, /ZSK 108\b/);
+	assert.match(historyText(d), /also draws the ZSKs over the last year/);
+	/* 365 calendar days, the newest's among them. */
+	const last = year[year.length - 1].day;
+	assert.equal(last - year[0].day, ZSK_HISTORY_DAYS - 1);
 });
