@@ -224,7 +224,10 @@ export function keySentence(points: KeyPoint[]): string {
 	    `${n === 0 ? "no keys." : `${n} key${n === 1 ? "" : "s"}: ${list}.`}`;
 }
 
-/* The revisions in the last days days before the newest. */
+/*
+ * The revisions on the newest's day and the days - 1 days before it:
+ * days calendar days in all.
+ */
 export function lastDays(points: KeyPoint[], days: number): KeyPoint[] {
 	const last = points[points.length - 1];
 	return last === undefined ? [] : points.filter((p) =>

@@ -26,7 +26,7 @@ import { test } from "node:test";
 import { keyChart, keyPoints, keySentence, keySpans, keyText, kskLegend,
     lastDays, ZSK_HISTORY_DAYS }
     from "../src/keys.ts";
-import { historyPage, keysPage, keysTextPage, type PageData } from
+import { historyPage, historyText, keysPage, keysTextPage, type PageData } from
     "../src/page.ts";
 import { coverage } from "../src/coverage.ts";
 import { type ApexKey, apexKeys } from "../src/stats.ts";
@@ -267,4 +267,8 @@ test("The history page draws the last year's ZSKs", () => {
 	assert.doesNotMatch(zsks, /ZSK 103\b/, "rolled before the year");
 	assert.match(zsks, /ZSK 104\b/);
 	assert.match(zsks, /ZSK 108\b/);
+	assert.match(historyText(d), /also draws the ZSKs over the last year/);
+	/* 365 calendar days, the newest's among them. */
+	const last = year[year.length - 1].day;
+	assert.equal(last - year[0].day, ZSK_HISTORY_DAYS - 1);
 });

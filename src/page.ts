@@ -750,6 +750,9 @@ export function historyText(d: PageData, contact = CONTACT): string {
 	    `Day by day, as text: ${SITE}/dnssec.txt`, "",
 	    "## The root zone's keys", "", keySentence(d.keys), "",
 	    ...(kskLegend(d.keys) === "" ? [] : [kskLegend(d.keys), ""]),
+	    "The HTML page also draws the ZSKs over the last year; rolled " +
+	    "every quarter, there have been too many since 2010 to draw in one " +
+	    "chart.", "",
 	    `Every key, as text: ${SITE}/keys.txt`, "",
 	    ...aboutText(contact)].join("\n");
 }
