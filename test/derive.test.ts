@@ -246,6 +246,16 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "12:03 UTC, not checked): the serial only since 2026121900. " +
 	    "https://rootchanges.org/2026121901\n",
 	    "an archive's copy, from before the root was signed");
+	/* An event with no records changed, from a check, is told. */
+	assert.equal(summaryText({ ...changes, lines: [], events: [{ tld: ".",
+	    kind: "compliance", text: "The glue and the DNS check found " +
+	    "something inconsistent.", short: "the glue and the DNS check " +
+	    "failing" }] }),
+	    "Root zone 2026121901 (fetched 2026-12-19 12:03 UTC, ZONEMD and " +
+	    "DNSSEC checked), changes since 2026121900:\n\n" +
+	    "The glue and the DNS check found something inconsistent.\n\n" +
+	    "In its records, the serial and signatures only. " +
+	    "https://rootchanges.org/2026121901\n");
 	assert.match(summaryText({ ...changes, origin: "root-zone-history",
 	    checks: 1 }), /^Root zone 2026121901 \(from root-zone-history, dated 2026-12-19 12:03 UTC, every signature checked\), changes/);
 	assert.match(summaryText({ ...changes, checks: 7 }), /UTC, checks 7\)/,
@@ -268,6 +278,11 @@ test("Titles", () => {
 	assert.equal(title(h), "Root zone 5: the serial and signatures only");
 	assert.equal(title({ ...h, signed: false }),
 	    "Root zone 5: the serial only", "before the root was signed");
+	assert.equal(title({ ...h, said: "" }),
+	    "Root zone 5: the serial and signatures only", "no events");
+	assert.equal(title({ ...h, said: "the glue and the DNS check failing" }),
+	    "Root zone 5: the glue and the DNS check failing",
+	    "an event from its checks, with no records changed");
 	assert.equal(title({ ...h, previous: null }),
 	    "Root zone 5: the first in the archive");
 	assert.equal(title({ ...h, previous: null, nearest: 3 }),
