@@ -38,7 +38,7 @@ import { type KeyPoint, keyChart, keySentence, keySpans, keyText, kskLegend }
 import { type Line } from "./diff.ts";
 import { and } from "./events.ts";
 import { basisText } from "./confidence.ts";
-import { CHECKS, type CheckSummary, type Compliance, type Day,
+import { CHECKS, PARTIES, type Party, type CheckSummary, type Compliance, type Day,
     type Reference, type Verdict } from "./compliance.ts";
 import { densityText, heldText, type SourceStats } from "./sources.ts";
 import { type History, type Server } from "./servers.ts";
@@ -150,6 +150,7 @@ svg.verdicts .cross { stroke: var(--bg); stroke-width: 2; fill: none; }
 svg.verdicts .skip { fill: none; stroke: var(--dim); stroke-width: 1.5; }
 svg.verdicts .wait { fill: var(--dim); }
 svg.verdicts .month { stroke: var(--line); stroke-width: 1; }
+svg.verdicts .party { font: 600 12px system-ui, sans-serif; fill: currentColor; }
 p svg.verdicts { vertical-align: -2px; }`;
 
 /* Where to write about problems or suggestions; left out if empty. */
@@ -813,13 +814,18 @@ function changesProse(d: RevisionData): string {
 	return "";
 }
 
-/* A revision's check results, in the order the checks are listed. */
+/*
+ * A revision's check results, by whose data each looks at, in PARTIES'
+ * order, then in CHECKS' order; a result for a check no longer listed
+ * is left out.
+ */
 function checkRows(d: RevisionData):
-    { name: string; verdict: string; detail: string }[] {
+    { name: string; whose: string; verdict: string; detail: string }[] {
 	const got = d.checks ?? [];
-	return CHECKS.flatMap((c) => got.filter((r) => r.check === c.id)
-	    .map((r) => ({ name: cap(c.name), verdict: r.verdict,
-	    detail: r.detail })));
+	return PARTIES.flatMap((p) => CHECKS.filter((c) => c.party === p.id))
+	    .flatMap((c) => got.filter((r) => r.check === c.id)
+	    .map((r) => ({ name: cap(c.name), whose: cap(partyOf(c.party).short),
+	    verdict: r.verdict, detail: r.detail })));
 }
 
 const CHECKS_LEDE = "Each check is held to the references in force on " +
@@ -833,8 +839,8 @@ function checksHtml(d: RevisionData): string {
 	    esc(CHECKS_LEDE).replace("Compliance",
 	    '<a href="/compliance">Compliance</a>')}</p>${rows.length === 0 ? "" :
 	    `\n<table>
-<tr><th>Check</th><th>Verdict</th><th>What was found</th></tr>
-${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${r.verdict ===
+<tr><th>Check</th><th>Whose data</th><th>Verdict</th><th>What was found</th></tr>
+${rows.map((r) => `<tr><td>${esc(r.name)}</td><td>${esc(r.whose)}</td><td>${r.verdict ===
 	    "inconsistent" ? `<span class="bad">${esc(r.verdict)}</span>` :
 	    esc(r.verdict)}</td><td>${esc(r.detail)}</td></tr>`).join("\n")}
 </table>`}`;
@@ -844,7 +850,7 @@ function checksText(d: RevisionData): string[] {
 	const rows = checkRows(d);
 	return rows.length === 0 ? ["Checks: not checked yet."] :
 	    [`Checks, as at ${SITE}/compliance: ${CHECKS_LEDE}`, "",
-	    ...rows.map((r) => `  ${r.name}: ${r.verdict}` +
+	    ...rows.map((r) => `  ${r.name} (${r.whose}): ${r.verdict}` +
 	    (r.detail === "" ? "" : `; ${r.detail}`))];
 }
 
@@ -1126,6 +1132,14 @@ const COMPLIANCE_LEDE = "A reference applies only from the date it " +
     "An inconsistency is a finding, not an accusation: it says what was " +
     "expected, what was seen, and where the expectation is written.";
 
+/* The checks of a summary, by whose data each looks at, in PARTIES' order. */
+function byParty(c: Compliance): { party: Party; checks: CheckSummary[] }[] {
+	return PARTIES.map((party) => ({ party, checks: c.checks.filter((s) =>
+	    s.check.party === party.id) })).filter((g) => g.checks.length > 0);
+}
+
+const partyOf = (id: string) => PARTIES.find((p) => p.id === id) as Party;
+
 /* A check's short name, as a heading. */
 function cap(s: string): string {
 	return s.charAt(0).toUpperCase() + s.slice(1);
@@ -1195,7 +1209,8 @@ export function newestFailing(c: Compliance): string {
 	    `all ${all.length} checks find it consistent.` :
 	    `In ${serial}, the newest revision checked, ${bad.length} of ` +
 	    `${all.length} checks find something inconsistent: ` +
-	    and(bad.map((s) => s.check.name)) + ".";
+	    and(bad.map((s) => `${s.check.name} (` +
+	    `${partyOf(s.check.party).short})`)) + ".";
 }
 
 /* The marks: ✓, ✗, – and ·, with blank for a day with nothing held. */
@@ -1242,9 +1257,19 @@ export function complianceStrip(c: Compliance): string {
 	if (c.window.length === 0)
 		return "";
 	const LABEL = 128, PITCH = 15, CELL = 12, ROW = 20;
-	const w = LABEL + c.window.length * PITCH, h = c.checks.length * ROW + 18;
+	const groups = byParty(c);
+	const rows = groups.length + c.checks.length;
+	const w = LABEL + c.window.length * PITCH, h = rows * ROW + 18;
 	const out: string[] = [];
-	c.checks.forEach((s, i) => {
+	let i = 0;
+	for (const g of groups) {
+		out.push(`<text x="0" y="${i * ROW + 13}" class="party">` +
+		    `${esc(g.party.name)}</text>`);
+		i++;
+		for (const s of g.checks)
+			row(s, i++);
+	}
+	function row(s: CheckSummary, i: number): void {
 		const y = i * ROW + 2;
 		out.push(`<text x="0" y="${y + 11}" class="tick">` +
 		    `${esc(cap(s.check.name))}</text>`);
@@ -1270,9 +1295,9 @@ export function complianceStrip(c: Compliance): string {
 				out.push(`<circle cx="${x + CELL / 2}" cy="${y + CELL / 2}" ` +
 				    `r="2" class="wait">${t}</circle>`);
 		});
-	});
+	}
 	/* Each month named under its first day, and marked off from the last. */
-	const ty = c.checks.length * ROW + 14;
+	const ty = rows * ROW + 14;
 	const first = c.window[0], last = c.window[c.window.length - 1];
 	c.window.forEach((day, j) => {
 		if (day % 100 !== 1)
@@ -1304,8 +1329,9 @@ function stripText(c: Compliance): string[] {
 	    c.window[j] % 100 === 1 ? "|" : "") + m).join("");
 	return ["```", `${"".padEnd(wide)}  ${dayText(c.window[0])} to ` +
 	    dayText(c.window[c.window.length - 1]),
-	    ...c.checks.map((s) => `${cap(s.check.name).padEnd(wide)}  ` +
-	    row(s.days.map((d) => MARK[d.state]))), "```", "",
+	    ...byParty(c).flatMap((g) => [g.party.name,
+	    ...g.checks.map((s) => `  ${cap(s.check.name).padEnd(wide)}  ` +
+	    row(s.days.map((d) => MARK[d.state])))]), "```", "",
 	    `Each column is a day, UTC, its mark the worst of that day's ` +
 	    `revisions, and a bar starts each month: ${STRIP_WORDS}`];
 }
@@ -1317,13 +1343,16 @@ ${c === null ? "<p>Nothing checked yet.</p>" : `<h2>${esc(sinceHead(c))}</h2>
 ${complianceStrip(c)}
 ${STRIP_KEY}
 <p>${esc(progressText(c))}</p>
-${c.checks.map((s) => `<h2>${esc(cap(s.check.name))}</h2>
+${byParty(c).map((g) => `<h2>${esc(g.party.name)}</h2>
+<p>${esc(g.party.about)}</p>
+${g.checks.map((s) => `<h3>${esc(cap(s.check.name))}</h3>
 <p>${esc(s.check.title)}.</p>
 <p class="dim">Reference: ${s.check.references.map(refHtml).join("; ")}.</p>
 <p>${esc(newestText(s)).replace(/^Newest, ([0-9]+)/,
 	    "Newest, <a href=\"/$1\">$1</a>")}</p>
 <p>${esc(windowText(c, s))}${spanText(s) === "" ? "" :
-	    ` ${serialLinks(esc(spanText(s)))}`}</p>`).join("\n")}`}`, contact);
+	    ` ${serialLinks(esc(spanText(s)))}`}</p>`).join("\n")}`).join("\n")}`}`,
+	    contact);
 }
 
 export function complianceText(d: PageData, contact = CONTACT): string {
@@ -1333,12 +1362,13 @@ export function complianceText(d: PageData, contact = CONTACT): string {
 	    ...(c === null ? ["Nothing checked yet.", ""] : [
 	    `## ${sinceHead(c)}`, "", ...stripText(c), "",
 	    progressText(c), "",
-	    ...c.checks.flatMap((s) => [`## ${cap(s.check.name)}`, "",
-	    `${s.check.title}.`, "",
+	    ...byParty(c).flatMap((g) => [`## ${g.party.name}`, "",
+	    g.party.about, "", ...g.checks.flatMap((s) => [
+	    `### ${cap(s.check.name)}`, "", `${s.check.title}.`, "",
 	    `Reference: ${s.check.references.map((r) => r.url === "" ? r.text :
 	    `${r.text} (${r.url})`).join("; ")}.`, "", newestText(s), "",
 	    windowText(c, s) + (spanText(s) === "" ? "" : ` ${spanText(s)}`),
-	    ""])]), ...aboutText(contact)].join("\n");
+	    ""])])]), ...aboutText(contact)].join("\n");
 }
 
 /* The size of the root in the newest revision, as a sentence. */

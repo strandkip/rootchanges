@@ -180,7 +180,7 @@ test("A check that starts or stops failing is an event", async () => {
 	const said = (serial: number) => a.derived.get(serial)!.changes.events
 	    .filter((e) => e.kind === "compliance").map((e) => e.text);
 	assert.deepEqual(said(2026121901), ["The DS digests check found " +
-	    "something inconsistent: SHA-1 (MUST NOT, RFC 9904 and RFC 9905, " +
+	    "something inconsistent in a TLD manager's data: SHA-1 (MUST NOT, RFC 9904 and RFC 9905, " +
 	    "in the IANA registries): 1 TLD, .example."]);
 	assert.deepEqual(said(2026121902), [], "still failing is no news");
 	assert.deepEqual(said(2026121903),

@@ -55,10 +55,49 @@ export interface Reference {
 	url: string;
 }
 
+/*
+ * Who is responsible for what a check looks at (Joe, 23 December 2026,
+ * decision 0016), so that no one reads one TLD's inconsistency as the
+ * IANA functions operator's or the Root Zone Maintainer's.
+ */
+export interface Party {
+	id: "iana" | "rzm" | "rso" | "tld";
+	name: string;		/* as a heading */
+	short: string;		/* in a table */
+	data: string;		/* "whose data", in a sentence */
+	about: string;
+}
+
+export const PARTIES: Party[] = [
+	{ id: "iana", name: "The IANA functions operator", short: "IANA",
+	    data: "IANA's data",
+	    about: "PTI, an affiliate of ICANN, performs the IANA functions: " +
+	    "it keeps the root zone database, processes TLD managers' " +
+	    "requests for changes, and manages the root zone's KSK." },
+	{ id: "rzm", name: "The Root Zone Maintainer",
+	    short: "Root Zone Maintainer",
+	    data: "the Root Zone Maintainer's data",
+	    about: "Verisign builds the root zone from IANA's database, signs " +
+	    "it with the ZSK, adds its ZONEMD record and publishes it to the " +
+	    "root servers." },
+	{ id: "rso", name: "The root server operators",
+	    short: "root server operators",
+	    data: "the root server operators' data",
+	    about: "Twelve organisations run the thirteen root servers. The " +
+	    "addresses the root zone gives for them are theirs." },
+	{ id: "tld", name: "TLD managers", short: "TLD managers",
+	    data: "a TLD manager's data",
+	    about: "Each TLD's manager chooses its name servers, their glue " +
+	    "and its DS records, and the root zone publishes what it asks " +
+	    "for. An inconsistency here is in one TLD's own data, not in how " +
+	    "the root zone is run." },
+];
+
 export interface Check {
 	id: string;
 	name: string;		/* short, lower case unless a proper noun */
 	group: number;		/* decision 0013's groups */
+	party: Party["id"];	/* whose data it looks at */
 	title: string;
 	references: Reference[];
 }
@@ -92,10 +131,10 @@ const GLUE_TERMS: Reference = { text: "RFC 9499, section 7 (glue, zone " +
     url: "https://www.rfc-editor.org/rfc/rfc9499#section-7" };
 
 export const CHECKS: Check[] = [
-	{ id: "serial", name: "serial", group: 1,
+	{ id: "serial", name: "serial", group: 1, party: "rzm",
 	    title: "The serial increases, in serial number arithmetic",
 	    references: [rfc(1034, "4.3.5"), rfc(1982)] },
-	{ id: "delegation-only", name: "delegation-only", group: 1,
+	{ id: "delegation-only", name: "delegation-only", group: 1, party: "rzm",
 	    title: "The root zone is delegation-only: beside its apex's own " +
 	    "records (SOA, NS, DNSKEY, ZONEMD, NSEC and RRSIG) it holds only " +
 	    "delegations (NS, DS, NSEC and RRSIG at each TLD) and address " +
@@ -112,53 +151,53 @@ export const CHECKS: Check[] = [
 	    { text: "RZERC003, Adding Zone Data Protections to the Root " +
 	    "Zone (ZONEMD at the apex)",
 	    url: "https://community.icann.org/x/wwDyF" }] },
-	{ id: "glue-in-use", name: "glue in use", group: 1,
+	{ id: "glue-in-use", name: "glue in use", group: 1, party: "rzm",
 	    title: "Every address record below a zone cut is glue: some NS " +
 	    "record names it",
 	    references: [GLUE_TERMS, rfc(9471)] },
 	{ id: "root-server-addresses", name: "root server addresses",
-	    group: 1,
+	    group: 1, party: "rso",
 	    title: "Every name server for the root zone has at least one IPv4 " +
 	    "address and at least one IPv6 address in it",
 	    references: [{ text: "observed practice: every root server has " +
 	    "had both since serial 2016102001, 20 October 2016", url: "" }] },
-	{ id: "zonemd", name: "ZONEMD", group: 1,
+	{ id: "zonemd", name: "ZONEMD", group: 1, party: "rzm",
 	    title: "The zone's ZONEMD digest matches the zone",
 	    references: [rfc(8976, "4"),
 	    { text: "RZERC003, Adding Zone Data Protections to the Root Zone",
 	    url: "https://community.icann.org/x/wwDyF" }] },
-	{ id: "ksk-signatures", name: "KSK signatures", group: 1,
+	{ id: "ksk-signatures", name: "KSK signatures", group: 1, party: "iana",
 	    title: "Every signature over the root zone's DNSKEY RRset verifies " +
 	    "with one of its keys, and one with a key a root trust anchor names",
 	    references: [rfc(4035, "5.3"), rfc(4034, "3"),
 	    { text: "IANA, root zone trust anchors",
 	    url: "https://data.iana.org/root-anchors/" }] },
-	{ id: "zsk-signatures", name: "ZSK signatures", group: 1,
+	{ id: "zsk-signatures", name: "ZSK signatures", group: 1, party: "rzm",
 	    title: "Every other signature in the root zone verifies with one " +
 	    "of its keys",
 	    references: [rfc(4035, "5.3"), rfc(4034, "3")] },
-	{ id: "nsec", name: "NSEC chain", group: 1,
+	{ id: "nsec", name: "NSEC chain", group: 1, party: "rzm",
 	    title: "The NSEC records form one complete chain through every " +
 	    "name in the zone, in canonical order, each listing exactly the " +
 	    "types at its name",
 	    references: [rfc(4034, "4"), rfc(4034, "6.1"), rfc(4035, "2.3")] },
-	{ id: "ds-algorithm", name: "DS algorithms", group: 2,
+	{ id: "ds-algorithm", name: "DS algorithms", group: 2, party: "tld",
 	    title: "No TLD's DS records are for an algorithm that must not be " +
 	    "used for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
-	{ id: "ds-digest", name: "DS digests", group: 2,
+	{ id: "ds-digest", name: "DS digests", group: 2, party: "tld",
 	    title: "No TLD's DS records use a digest type that must not be " +
 	    "used for delegation",
 	    references: [rfc(8624, "3.3"), DIGEST_REGISTRY] },
-	{ id: "ksk-algorithm", name: "KSK algorithms", group: 2,
+	{ id: "ksk-algorithm", name: "KSK algorithms", group: 2, party: "iana",
 	    title: "The root zone's KSKs use algorithms that are neither " +
 	    "MUST NOT nor NOT RECOMMENDED for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
-	{ id: "zsk-algorithm", name: "ZSK algorithms", group: 2,
+	{ id: "zsk-algorithm", name: "ZSK algorithms", group: 2, party: "rzm",
 	    title: "The root zone's ZSKs use algorithms that are neither " +
 	    "MUST NOT nor NOT RECOMMENDED for signing",
 	    references: [rfc(8624, "3.1"), ALG_REGISTRY] },
-	{ id: "glue-dns", name: "glue and the DNS", group: 4,
+	{ id: "glue-dns", name: "glue and the DNS", group: 4, party: "tld",
 	    title: "Every glue address is one the DNS gives for its name " +
 	    "server, looked up for the revision just after it was fetched, " +
 	    "or, for one from before such lookups, in the first lookup " +
@@ -168,11 +207,11 @@ export const CHECKS: Check[] = [
 	    "authoritative data)",
 	    url: "https://www.iana.org/help/nameserver-requirements" },
 	    GLUE_TERMS] },
-	{ id: "iana-db", name: "IANA's database", group: 4,
+	{ id: "iana-db", name: "IANA's database", group: 4, party: "iana",
 	    title: "Every TLD delegated is in IANA's root zone database, " +
 	    "under any status: retired TLDs stay listed there",
 	    references: [IANA_DB] },
-	{ id: "reserved-names", name: "reserved names", group: 4,
+	{ id: "reserved-names", name: "reserved names", group: 4, party: "iana",
 	    title: "No name that IANA's root zone database lists as reserved " +
 	    "is delegated",
 	    references: [IANA_DB, rfc(6761),
@@ -764,7 +803,8 @@ export function complianceEvents(before: Result[], after: Result[]):
 		const w = was.get(c.id);
 		if (r.verdict === "inconsistent" && w !== "inconsistent")
 			out.push({ tld: ".", kind: "compliance",
-			    text: `The ${c.name} check found something inconsistent: ` +
+			    text: `The ${c.name} check found something inconsistent ` +
+			    `in ${PARTIES.find((p) => p.id === c.party)?.data}: ` +
 			    `${r.detail}.`, short: `the ${c.name} check failing` });
 		else if (r.verdict === "consistent" && w === "inconsistent")
 			out.push({ tld: ".", kind: "compliance",

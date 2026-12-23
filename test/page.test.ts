@@ -253,11 +253,12 @@ test("A revision's page says what each check found", () => {
 	];
 	const html = revisionPage({ ...base, checks });
 	assert.match(html, /<h2>Checks<\/h2>\n<p>Each check is held to the references in force on the revision's own date; <a href="\/compliance">Compliance<\/a> has each/);
-	assert.match(html, /<tr><td>Serial<\/td><td>consistent<\/td><td>after 2026121900<\/td><\/tr>\n<tr><td>Glue and the DNS<\/td><td><span class="bad">inconsistent<\/span><\/td><td>glue the DNS does not give: ans1\.canar\.sd\. 196\.29\.180\.14<\/td><\/tr>/,
-	    "in the checks' order");
+	assert.match(html, /<tr><th>Check<\/th><th>Whose data<\/th>/);
+	assert.match(html, /<tr><td>Serial<\/td><td>Root Zone Maintainer<\/td><td>consistent<\/td><td>after 2026121900<\/td><\/tr>\n<tr><td>Glue and the DNS<\/td><td>TLD managers<\/td><td><span class="bad">inconsistent<\/span><\/td><td>glue the DNS does not give: ans1\.canar\.sd\. 196\.29\.180\.14<\/td><\/tr>/,
+	    "by whose data, then in the checks' order");
 	assert.doesNotMatch(html, /unknown check/, "only checks still listed");
 	const text = revisionText({ ...base, checks });
-	assert.match(text, /\n  Glue and the DNS: inconsistent; glue the DNS does not give: ans1\.canar\.sd\. 196\.29\.180\.14\n/);
+	assert.match(text, /\n  Glue and the DNS \(TLD managers\): inconsistent; glue the DNS does not give: ans1\.canar\.sd\. 196\.29\.180\.14\n/);
 	assert.match(revisionPage(base), /<h2>Checks<\/h2>\n<p>Not checked yet\.<\/p>/);
 	assert.match(revisionText(base), /\nChecks: not checked yet\.\n/);
 });
@@ -429,9 +430,18 @@ const COMPLIANCE = summarise({
 test("The compliance page gives each check its reference and verdicts", () => {
 	const d = { ...data, compliance: COMPLIANCE };
 	const p = compliancePage(d, "x@example.org");
-	assert.match(p, /<h2>DS digests<\/h2>\n<p>No TLD's DS records use a digest type/);
-	assert.match(p, /<h2>KSK algorithms<\/h2>/);
-	assert.match(p, /<h2>ZSK signatures<\/h2>/);
+	assert.match(p, /<h3>DS digests<\/h3>\n<p>No TLD's DS records use a digest type/);
+	assert.match(p, /<h3>KSK algorithms<\/h3>/);
+	assert.match(p, /<h3>ZSK signatures<\/h3>/);
+	/* Grouped by whose data each looks at (decision 0016). */
+	const heads = [...p.matchAll(/<h2>([^<]*)<\/h2>/g)].map((m) => m[1]);
+	assert.deepEqual(heads.slice(heads.indexOf("Since 1 Nov 2026") + 1,
+	    heads.indexOf("Since 1 Nov 2026") + 5), ["The IANA functions operator",
+	    "The Root Zone Maintainer", "The root server operators",
+	    "TLD managers"]);
+	assert.match(p, /<h2>TLD managers<\/h2>\n<p>Each TLD's manager chooses[^<]*not in how the root zone is run\.<\/p>\n<h3>DS algorithms<\/h3>/);
+	assert.ok(p.indexOf("<h3>KSK algorithms</h3>") < p.indexOf(
+	    "<h2>The Root Zone Maintainer</h2>"), "IANA's KSK first");
 	assert.match(p, /<a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3">RFC 8624, section 3\.3<\/a>/);
 	assert.match(p, /Reference: observed practice: no published list[^<]*; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9499#section-7">RFC 9499, section 7 \(glue, zone cut, delegation\)<\/a>; <a href="https:\/\/www\.rfc-editor\.org\/rfc\/rfc9471">RFC 9471<\/a>; <a href="[^"]*sac-048-en\.pdf">SSAC, SAC048, section 4\.2 \(orphan glue\)<\/a>; <a href="https:\/\/www\.iana\.org\/help\/nameserver-requirements">/);
 	assert.match(p, /Newest, <a href="\/2026122100">2026122100<\/a>: inconsistent, SHA-1 .*\.a &amp; \.b\./);
@@ -459,8 +469,11 @@ test("The compliance page gives each check its reference and verdicts", () => {
 	assert.equal(strip.match(/class="month"/g)?.length, 1, "a line before 1 December");
 	const t = complianceText(d);
 	assert.match(t, /^# Compliance\n/);
-	assert.match(t, /\nDS digests +✗{27} {3}\| {20}·\n/);
-	assert.match(t, /\nSerial +·{27} {3}\| {18}–✓·\n/);
+	assert.match(t, /\n  DS digests +✗{27} {3}\| {20}·\n/);
+	assert.match(t, /\nThe Root Zone Maintainer\n  Serial +·{27} {3}\| {18}–✓·\n/);
+	assert.match(t, /\n## TLD managers\n\nEach TLD's manager/);
+	assert.match(t, /\n### DS digests\n/);
+	assert.equal(strip.match(/class="party"/g)?.length, 4);
 	assert.match(t, /Reference: RFC 8624, section 3\.3 \(https:\/\/www\.rfc-editor\.org\/rfc\/rfc8624#section-3\.3\); IANA, Digest Algorithms/);
 	assert.match(t, /Newest, 2026122100: inconsistent, SHA-1/);
 	assert.match(t, /\.a & \.b/);
@@ -470,7 +483,7 @@ test("The compliance page gives each check its reference and verdicts", () => {
 test("The front page shows the month's compliance", () => {
 	const p = frontPage({ ...data, compliance: COMPLIANCE });
 	assert.match(p, /<h2><a href="\/compliance">Compliance<\/a><\/h2>/);
-	assert.match(p, /In 2026122100, the newest revision checked, 1 of 1 checks find something inconsistent: DS digests\./);
+	assert.match(p, /In 2026122100, the newest revision checked, 1 of 1 checks find something inconsistent: DS digests \(TLD managers\)\./);
 	assert.match(p, /<svg class="strip verdicts"/);
 	assert.match(frontPage(data), /Compliance<\/a><\/h2>\n<p>[^<]*<\/p>\n<p>Nothing checked yet/);
 });

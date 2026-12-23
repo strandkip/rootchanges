@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { CHECKS, checkRevision, complianceEvents, serialAfter, summarise,
+import { CHECKS, PARTIES, checkRevision, complianceEvents, serialAfter, summarise,
     type Result, type Verdict, windowDays } from "../src/compliance.ts";
 import { type TrustAnchor } from "../src/dnssec.ts";
 import { parseZone } from "../src/zone.ts";
@@ -47,9 +47,11 @@ async function check(id: string, text: string, at = NOW,
 
 test("Every check cites a reference, and every result names a check",
     async () => {
-	for (const c of CHECKS)
+	for (const c of CHECKS) {
 		assert.ok(c.references.length > 0 && c.references.every((r) =>
 		    r.text !== ""), c.id);
+		assert.ok(PARTIES.some((p) => p.id === c.party), `${c.id}'s party`);
+	}
 	const ids = (await checkRevision(1, null, NOW, parseZone(baseZone(1))))
 	    .map((r) => r.check);
 	assert.deepEqual(ids, CHECKS.map((c) => c.id));
@@ -443,7 +445,7 @@ test("Events say when a check starts or stops failing, not while it does",
 	assert.deepEqual(complianceEvents([r("ds-digest", "consistent")],
 	    [r("ds-digest", "inconsistent", "SHA-1")]), [{ tld: ".",
 	    kind: "compliance", text: "The DS digests check found something " +
-	    "inconsistent: SHA-1.", short: "the DS digests check failing" }]);
+	    "inconsistent in a TLD manager's data: SHA-1.", short: "the DS digests check failing" }]);
 	assert.deepEqual(complianceEvents([r("ds-digest", "inconsistent")],
 	    [r("ds-digest", "inconsistent")]), []);
 	assert.deepEqual(complianceEvents([r("ds-digest", "inconsistent")],
