@@ -105,6 +105,18 @@ interface Entry {
 	serial: number;
 }
 
+/*
+ * When every entry before it was written again, once, with today's
+ * summaries and pictures first (Joe, 23 December 2026): such an entry
+ * says it was updated then, so that readers fetch it again.
+ */
+export const REBUILT = Date.UTC(2026, 11, 23, 12, 25);
+
+/* An entry's updated time, from its revision's fetched time. */
+export function rebuilt(fetched: number): number {
+	return fetched < REBUILT ? REBUILT : fetched;
+}
+
 /* An entry's pictures, in its HTML. */
 function picturesHtml(e: Entry): string {
 	return e.pictures.map((p) => `<p><img src="${e.link}/${p}.png" ` +
@@ -149,7 +161,7 @@ export function revisionsFeed(rows: ChangeRow[],
 		id: `${FEED_IDS}/${r.serial}`,
 		title: title(headlineOf(r)),
 		link: `${SITE}/${r.serial}`,
-		updated: r.fetched_at,
+		updated: rebuilt(r.fetched_at),
 		content: shorten(r.summary, `${SITE}/${r.serial}`),
 		notes: notes(r.serial),
 		pictures: pictures(r.serial),
@@ -169,7 +181,7 @@ export function tldFeed(tld: string,
 		id: `${FEED_IDS}/${r.serial}#${tld}`,
 		title: `${where(tld)} in root zone ${r.serial}`,
 		link: `${SITE}/${r.serial}`,
-		updated: r.fetched_at,
+		updated: rebuilt(r.fetched_at),
 		content: shorten(lineText({ tld, text: r.text }, r.serial),
 		    `${SITE}/${r.serial}`),
 		notes: notes(r.serial),
