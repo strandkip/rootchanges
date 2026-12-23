@@ -305,7 +305,7 @@ export default {
 			const h = headers("application/atom+xml; charset=utf-8");
 			h.set("cache-control", FRESH);
 			return new Response(req.method === "HEAD" ? null :
-			    revisionsFeed(await store.recentChanges(FEED_ENTRIES)),
+			    revisionsFeed(await store.feedChanges(FEED_ENTRIES)),
 			    { headers: h });
 		}
 		const tf = TLD_FEED.exec(url.pathname);

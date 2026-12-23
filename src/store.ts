@@ -790,6 +790,20 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		return results;
 	}
 
+	/*
+	 * The newest of our own revisions with something to say, for /feed
+	 * (decision 0015): those with events, as `notable` in page.ts has
+	 * it, so never a baseline or one that only signatures changed.
+	 */
+	async feedChanges(limit: number): Promise<ChangeRow[]> {
+		const { results } = await this.db.prepare("SELECT * FROM changes " +
+		    "WHERE error IS NULL AND previous IS NOT NULL AND (events > 0 " +
+		    "OR (events IS NULL AND (changed > 0 OR apex = 1))) AND " +
+		    "serial IN " + FETCHED + " ORDER BY serial DESC LIMIT ?1")
+		    .bind(limit).all<ChangeRow>();
+		return results;
+	}
+
 	/* Each check's results across the revisions shown (decision 0013). */
 	/*
 	 * Compliance, for the revisions shown: each check's verdicts by day
