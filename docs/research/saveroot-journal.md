@@ -9,7 +9,7 @@
 
 github.com/fanf2/saveroot's `journal/` holds a BIND 9 journal, in 15
 gzipped pieces, `root.jnl.gz.00` to `14`. Put together with
-`cat journal/* | zcat -d > root.jnl`, it is 185,094,920 bytes, SHA-256
+`cat journal/root.jnl.gz.* | zcat -d > root.jnl`, it is 185,094,920 bytes, SHA-256
 `135f0f421fee598ed4e7e61018be85ee90c1423499d3f13bd0b1cfa8b97a738d`:
 the first format ("BIND LOG V9"), 3,563 changes from serial 2005072701
 to 2014030500, with no discontinuity, as a secondary server received
@@ -36,7 +36,15 @@ decision record, tests and a fuzz test.
   and 2,401 more in the same span: IXFR condenses the changes made
   between two transfers into one.
 - 2,858 rebuilt zones have the same records as IANA's copies of the
-  same serials. 704 do not.
+  same serials, TTLs included. 704 do not:
+  - 234, from 2006041001 to 2006110601, have different records: mil's
+    glue (below);
+  - 366, from 2007070600 to 2010031001, differ in TTLs alone: the
+    root-servers.net addresses and arpa's NS records (below). Since
+    IANA's TTLs then are the file's, these are no evidence that the
+    records differed, only the TTLs served;
+  - 104, from 2010041500 to 2010071401, are the journal's DURZ
+    signatures (below).
 
 ### IANA's copies before mid-2010 record no TTL per record
 
@@ -102,7 +110,10 @@ as it does any signed copy that fails its checks.
 - Rebuilt copies should never be worked from while a copy received
   whole, as well checked, is held. Otherwise a serial's diffs would
   depend on which copy happened to be preferred, and could flip between
-  two distributions.
+  two distributions. The journal reaches no serial that IANA's corpus
+  lacks, so no serial would have a rebuilt copy as the only one to work
+  from; if a later source did, the rebuilt copy would be worked from,
+  as the best held.
 
 ## What would settle it
 
