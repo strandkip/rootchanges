@@ -814,7 +814,11 @@ function changesProse(d: RevisionData): string {
 	return "";
 }
 
-/* A revision's check results, in the order the checks are listed. */
+/*
+ * A revision's check results, by whose data each looks at, in PARTIES'
+ * order, then in CHECKS' order; a result for a check no longer listed
+ * is left out.
+ */
 function checkRows(d: RevisionData):
     { name: string; whose: string; verdict: string; detail: string }[] {
 	const got = d.checks ?? [];

@@ -43,5 +43,8 @@ might sit better beside the check against IANA's database (Joe).
   names none.
 - Events already worked out keep their old wording until their
   revisions are worked out again.
+- `/compliance` and `/compliance.txt` change shape: each party is a
+  second-level heading, and each check a third-level one under it,
+  where checks were second-level headings before.
 - Decision 0013's four groups, by what a check compares against, are
   kept as they were. They answer a different question.
