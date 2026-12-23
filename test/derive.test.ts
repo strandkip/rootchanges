@@ -23,12 +23,13 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { LOOKUP_WINDOW } from "../src/compliance.ts";
+import { complianceEvents, LOOKUP_WINDOW } from "../src/compliance.ts";
 import { type TldDb } from "../src/ianadb.ts";
 import { daysApart, derive, type Derived, type DeriveStore, type Kept,
     loadZone, MAX_GAP_DAYS }
     from "../src/derive.ts";
-import { lineText, summaryText, thousands, title } from "../src/summary.ts";
+import { headline, lineText, summaryText, thousands, title }
+    from "../src/summary.ts";
 import { type Event } from "../src/events.ts";
 import { WireError } from "../src/wire.ts";
 import { parseZone } from "../src/zone.ts";
@@ -256,6 +257,12 @@ test("Summaries: a heading, a line for each change, and the counts", () => {
 	    "The glue and the DNS check found something inconsistent.\n\n" +
 	    "In its records, the serial and signatures only. " +
 	    "https://rootchanges.org/2026121901\n");
+	/* And its title, from the event's own phrase. */
+	assert.equal(title(headline({ ...changes, lines: [],
+	    events: complianceEvents([{ check: "glue-dns",
+	    verdict: "consistent", detail: "" }], [{ check: "glue-dns",
+	    verdict: "inconsistent", detail: "glue the DNS does not give" }]) })),
+	    "Root zone 2026121901: the glue and the DNS check failing");
 	assert.match(summaryText({ ...changes, origin: "root-zone-history",
 	    checks: 1 }), /^Root zone 2026121901 \(from root-zone-history, dated 2026-12-19 12:03 UTC, every signature checked\), changes/);
 	assert.match(summaryText({ ...changes, checks: 7 }), /UTC, checks 7\)/,
