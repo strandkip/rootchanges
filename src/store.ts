@@ -71,8 +71,9 @@ export async function recordsFile(header: string, records: Uint8Array):
 
 /*
  * Where a revision is kept: zones/YEAR/SERIAL.zone.gz or .axfr.gz, the
- * year from the serial's YYYYMMDDNN, or YYYYMMDD as in 1993 and 1994; a second, different copy of one
- * serial gets its hash in its name, as does anything quarantined.
+ * year from the serial's YYYYMMDDNN, or YYYYMMDD as in 1993 and 1994;
+ * a second, different copy of one serial gets its hash in its name, as
+ * does anything quarantined.
  */
 export function objectKey(rev: Revision, first: boolean,
     quarantined: boolean): string {

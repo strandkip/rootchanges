@@ -137,6 +137,7 @@ test("From a clone without contents, only the years asked for are fetched",
 	for (const [p, z] of [
 		["archive/1993/root.19930311.zone", baseZone(19930311)],
 		["archive/1993/root.19930231.zone", baseZone(19930231)],
+		["archive/1994/root.19940229.zone", baseZone(19940229)],
 		["archive/2009/root.2009010100.zone", baseZone(2009010100)],
 		["archive/2010/root.2010010100.zone", baseZone(2010010100)],
 		["archive/2011/root.2011010100.zone", baseZone(2011010100)],
@@ -155,7 +156,7 @@ test("From a clone without contents, only the years asked for are fetched",
 	const missing = () => execFileSync("git", ["-C", clone, "rev-list",
 	    "--objects", "--missing=print", "HEAD"], { encoding: "utf-8" })
 	    .split("\n").filter((l) => l.startsWith("?")).length;
-	assert.equal(missing(), 6, "nothing fetched yet");
+	assert.equal(missing(), 7, "nothing fetched yet");
 	const out = join(top, "out");
 	const run = (...args: string[]) => spawnSync("sh",
 	    ["tools/import", "-o", out, "root-zone-history", clone, ...args],
@@ -164,7 +165,7 @@ test("From a clone without contents, only the years asked for are fetched",
 	assert.equal(r.status, 0, r.stderr);
 	assert.deepEqual(readdirSync(join(out, "inbox", "root-zone-history")),
 	    ["root.2010010100.json", "root.2010010100.zone.gz"]);
-	assert.equal(missing(), 5, "only 2010's zone was fetched");
+	assert.equal(missing(), 6, "only 2010's zone was fetched");
 	/* In one go, by checking out that year and no other. */
 	assert.deepEqual(readdirSync(join(clone, "archive")), ["2010"]);
 	/* A range with no years in it says so, rather than reading none. */
@@ -174,12 +175,14 @@ test("From a clone without contents, only the years asked for are fetched",
 	/* Everything, by default: every year, and nothing that is not one. */
 	assert.equal(run().status, 0);
 	assert.deepEqual(readdirSync(join(clone, "archive")).sort(),
-	    ["1993", "2009", "2010", "2011"]);
+	    ["1993", "1994", "2009", "2010", "2011"]);
 	const old = JSON.parse(readFileSync(join(out, "inbox",
 	    "root-zone-history", "root.19930311.json"), "utf-8"));
 	assert.equal(old.fetchedAt, Date.UTC(1993, 2, 11), "dated by its serial");
 	assert.ok(!existsSync(join(out, "inbox", "root-zone-history",
 	    "root.19930231.json")), "31 February is no day");
+	assert.ok(!existsSync(join(out, "inbox", "root-zone-history",
+	    "root.19940229.json")), "1994 was no leap year");
 	/* A range must be ten digits, and says how to take 1993. */
 	const short = run("19930311");
 	assert.equal(short.status, 2);

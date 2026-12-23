@@ -21,7 +21,8 @@
 
 /*
  * Where the archive has gaps. The root zone's serials are dates,
- * YYYYMMDDNN, so each revision says which day it belongs to. A day is
+ * YYYYMMDDNN, or YYYYMMDD before 1999, so each revision says which day
+ * it belongs to. A day is
  * held if any revision of that date is; the gaps are the runs of days
  * not held, from the earliest day held to today. Drawn as a calendar
  * strip, one row a year and one column a day, in SVG with no script.
@@ -96,8 +97,9 @@ export interface Coverage {
  * serials have been YYYYMMDDNN since 1999; before that, in 1993 and
  * 1994 at least, they were YYYYMMDD, which becomes YYYYMMDD99. That
  * could be mistaken for a published serial only if the same day had
- * been published in both forms. Anything else is null: serials come
- * from the network, so this does not throw.
+ * been published in both forms. Only the number of digits is checked,
+ * and anything else is null, since serials come from the network and
+ * this must not throw; whether it is a real day is dayOf's to say.
  */
 export function normalSerial(serial: number | null): number | null {
 	if (serial === null || !Number.isInteger(serial))

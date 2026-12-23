@@ -372,6 +372,9 @@ test("Compliance comes by day from the window's first day", async (t) => {
 	    .map((x) => [x.day, x.n]), [[19930311, 1]]);
 	assert.deepEqual(old.held.filter((x) => x.day < 20000000)
 	    .map((x) => [x.day, x.n]), [[19930311, 1]]);
+	assert.deepEqual(old.held.filter((x) => x.day > 20000000)
+	    .map((x) => [x.day, x.n]),
+	    [[20261119, 1], [20261220, 2], [20261221, 1]], "and every later day");
 });
 
 test("Revisions from a source not yet usable are held but never shown",
