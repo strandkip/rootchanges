@@ -100,6 +100,15 @@ test("A picture shows the root zone as it stood at its revision", () => {
 	assert.equal(pictureChart("tlds", 19940810, all), "");
 });
 
+test("The ZSK picture spans its six months, however little is held", () => {
+	/* A year-old revision, then the last five days. */
+	const sparse = [rows(1)[0], ...rows(356).slice(-5)];
+	const z = pictureChart("zsk", 2026122200, sparse);
+	assert.match(z, /The root zone's ZSKs, 2026-06-2[23] to 2026-12-22;/);
+	assert.match(z, /No DNSSEC held from 2026-06-2[23] to 2026-12-17/);
+	assert.doesNotMatch(z, /class="brk"/);
+});
+
 test("A picture's page needs nothing from outside", () => {
 	const h = pictureHtml("ksk", 2026122200, "<svg></svg>");
 	assert.match(h, /<div id="picture">\n<p>The root zone's KSKs <span>to root zone 2026122200, rootchanges\.org<\/span><\/p>\n<svg><\/svg>/);

@@ -28,7 +28,8 @@
 
 import { CHART_STYLE } from "./chart.ts";
 import { normalSerial } from "./coverage.ts";
-import { doing, keyChart, type KeyPoint, keyPoints, type KeyRow, lastDays }
+import { doing, keyChart, type KeyPoint, keyPoints, type KeyRow,
+    firstOfLast, lastDays }
     from "./keys.ts";
 import { type ApexKey } from "./stats.ts";
 import { shareChart, signPoints, type SignRow } from "./signing.ts";
@@ -104,7 +105,8 @@ export function pictureChart(which: Picture, serial: number,
 	const points = keyPoints(held);
 	if (which === "ksk")
 		return keyChart(points);
-	return keyChart(lastDays(points, ZSK_DAYS), false);
+	return keyChart(lastDays(points, ZSK_DAYS), false,
+	    firstOfLast(points, ZSK_DAYS));
 }
 
 /*
