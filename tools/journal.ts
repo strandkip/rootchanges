@@ -45,6 +45,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
 import { canonicalText } from "../src/canonical.ts";
+import { DAY_MS, dayOf } from "../src/coverage.ts";
 import { lower, type Name, nameWire, ZoneError } from "../src/name.ts";
 import { canonicalRdata } from "../src/rdata.ts";
 import { parseZone, type RR, soaSerial } from "../src/zone.ts";
@@ -215,11 +216,16 @@ export function rebuild(cs: Iterable<Change>,
 	return { written, breaks };
 }
 
-/* When a serial, YYYYMMDDNN, says it was made: NN:00 UTC on its day. */
-export function serialTime(s: number): number {
-	const h = Math.min(s % 100, 23);
-	return Date.UTC(Math.floor(s / 1e6), Math.floor(s / 1e4) % 100 - 1,
-	    Math.floor(s / 100) % 100, h);
+/*
+ * When a serial says it was made, as tools/import dates IANA's copies:
+ * NN:00 UTC on its day for YYYYMMDDNN, NN above 23 as 23, and midnight
+ * for YYYYMMDD; null for a serial that is not a date.
+ */
+export function serialTime(s: number): number | null {
+	const day = dayOf(s);
+	if (day === null)
+		return null;
+	return day * DAY_MS + (s >= 1e9 ? Math.min(s % 100, 23) : 0) * 3600000;
 }
 
 const SAVEROOT = "github.com/fanf2/saveroot";
@@ -230,7 +236,7 @@ export function sidecar(z: Rebuilt, journal: string): string {
 	    `changes ${z.first} to ${z.last}`;
 	return JSON.stringify({
 		source: `rebuilt from the BIND journal in ${SAVEROOT}`,
-		fetchedAt: serialTime(z.serial),
+		fetchedAt: serialTime(z.serial) ?? 0,
 		provenance: `rebuilt: ${z.base.where} (SHA-256 ` +
 		    `${z.base.sha256}), with ${changes} of the journal in ` +
 		    `${journal} applied, dated by its serial`,
@@ -257,6 +263,11 @@ if (process.argv[1]?.endsWith("tools/journal.ts")) {
 	}, (z) => {
 		if (z.serial < Number(lo) || z.serial > Number(hi))
 			return;
+		if (serialTime(z.serial) === null) {
+			process.stderr.write(`journal: ${z.serial} is not a date, ` +
+			    "so it is left out\n");
+			return;
+		}
 		const name = `root.${z.serial}.journal`;
 		writeFileSync(`${outDir}/${name}.zone.gz`, gzipSync(
 		    canonicalText(z.rrs), { level: 9 }));

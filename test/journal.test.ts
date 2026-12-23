@@ -156,4 +156,8 @@ test("A rebuilt zone's sidecar names its base and changes", () => {
 	assert.match(sidecar(out[0], "j"), /with change 1 of/);
 	assert.equal(side.dataSource, undefined, "the server is not known");
 	assert.equal(serialTime(2005072799), Date.UTC(2005, 6, 27, 23));
+	assert.equal(serialTime(19940810), Date.UTC(1994, 7, 10),
+	    "YYYYMMDD at midnight");
+	assert.equal(serialTime(2005023100), null, "not a day");
+	assert.equal(serialTime(42), null);
 });

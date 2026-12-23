@@ -32,7 +32,8 @@ import { Axfr, WireError, decodeAnswer } from "../src/wire.ts";
 import { diffZones } from "../src/diff.ts";
 import { rdataText } from "../src/present.ts";
 import { parseZone } from "../src/zone.ts";
-import { baseZone, message } from "./helpers.ts";
+import { changes } from "../tools/journal.ts";
+import { baseZone, journal, message } from "./helpers.ts";
 
 const N = Number(process.env.ROOTCHANGES_FUZZ ?? "2000");
 
@@ -63,6 +64,26 @@ test("Mangled messages throw only WireError", () => {
 			new Axfr(9).add(m);
 		} catch (e) {
 			assert.ok(e instanceof WireError, `case ${i}: ${e}`);
+		}
+	}
+});
+
+test("Mangled journals throw only ZoneError", () => {
+	const r = rng(4);
+	const rrs = parseZone(baseZone(7));
+	const base = journal([[7, 8, rrs.slice(1, 4), rrs.slice(4)],
+	    [8, 9, rrs.slice(4, 6), rrs.slice(1, 3)]]);
+	for (let i = 0; i < N; i++) {
+		const j = Uint8Array.from(base.subarray(0,
+		    Math.floor(r() * (base.length + 1))));
+		const flips = 1 + Math.floor(r() * 4);
+		for (let k = 0; k < flips && j.length > 0; k++)
+			j[Math.floor(r() * j.length)] = Math.floor(r() * 256);
+		try {
+			for (const c of changes(j))
+				void c;
+		} catch (e) {
+			assert.ok(e instanceof ZoneError, `case ${i}: ${e}`);
 		}
 	}
 });

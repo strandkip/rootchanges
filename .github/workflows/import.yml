@@ -85,9 +85,6 @@ jobs:
             saveroot-journal)
               url=https://github.com/fanf2/saveroot.git
               depth="--depth 1"
-              git clone -q --filter=blob:none --depth 1 --no-checkout \
-                https://github.com/kjd/root-zone-history.git \
-                "$RUNNER_TEMP/bases"
               ;;
 
           esac
@@ -95,6 +92,12 @@ jobs:
           # shellcheck disable=SC2086
           git clone -q --filter=blob:none $depth --no-checkout "$url" \
             "$RUNNER_TEMP/source"
+      # The full copies the journal is applied to (decision 0017).
+      - name: Clone root-zone-history for the journal
+        if: inputs.source == 'saveroot-journal'
+        run: |
+          git clone -q --filter=blob:none --depth 1 --no-checkout \
+            https://github.com/kjd/root-zone-history.git "$RUNNER_TEMP/bases"
       - uses: actions/setup-node@v5
         if: inputs.source == 'saveroot-journal'
         with:
