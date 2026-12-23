@@ -129,7 +129,7 @@ ${entries.map((e) => `<entry>
 <title>${xml(e.title)}</title>
 <link rel="alternate" type="text/html" href="${xml(e.link)}"/>
 <updated>${stamp(Math.max(e.updated, ...e.notes.map(noteDay)))}</updated>
-<content type="html">${xml(entryHtml(e.content) + picturesHtml(e) +
+<content type="html">${xml(picturesHtml(e) + entryHtml(e.content) +
     e.notes.map((n) =>
     `${noteHtml(n, 3, SITE)}\n`).join(""))}</content>
 </entry>

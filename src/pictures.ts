@@ -27,16 +27,19 @@
  */
 
 import { CHART_STYLE } from "./chart.ts";
-import { normalSerial } from "./coverage.ts";
+import { type ComplianceRows, daysTo, summarise } from "./compliance.ts";
+import { normalSerial, serialDate, STRIP_STYLE } from "./coverage.ts";
 import { doing, keyChart, type KeyPoint, keyPoints, type KeyRow,
     firstOfLast, lastDays }
     from "./keys.ts";
 import { type ApexKey } from "./stats.ts";
-import { shareChart, signPoints, type SignRow } from "./signing.ts";
+import { complianceStrip, VERDICT_STYLE } from "./page.ts";
+import { mixChart, shareChart, signPoints, type SignRow } from "./signing.ts";
 import { sizeChart, sizePoints, type SizeRow } from "./size.ts";
 import { type ChangeRow, type EventKey } from "./store.ts";
 
-export const PICTURES = ["tlds", "ksk", "zsk", "ds"] as const;
+export const PICTURES = ["tlds", "ksk", "zsk", "ds", "algorithms",
+    "digests", "compliance"] as const;
 export type Picture = typeof PICTURES[number];
 
 /* What each shows, for its alt text and its caption. */
@@ -45,10 +48,19 @@ export const CAPTIONS: Record<Picture, string> = {
 	ksk: "The root zone's KSKs",
 	zsk: "The root zone's ZSKs over six months",
 	ds: "The share of TLDs with a DS",
+	algorithms: "TLDs with a DS, by algorithm",
+	digests: "TLDs with a DS, by digest type",
+	compliance: "Each check's verdicts over a month",
 };
 
 /* How far back the ZSK picture goes: six months, in days. */
 export const ZSK_DAYS = 183;
+
+/*
+ * How far back the compliance picture goes, in days: a month, not the
+ * page's two, so that it fits the picture's width.
+ */
+export const COMPLIANCE_DAYS = 31;
 
 /* Each key's role and what it does, to see which changed. */
 function roles(p: KeyPoint | undefined, ksk: boolean): string {
@@ -57,10 +69,12 @@ function roles(p: KeyPoint | undefined, ksk: boolean): string {
 }
 
 /*
- * The pictures for a revision's events, in this order: a TLD added or
- * removed, the KSKs, the ZSKs, then DS. A key event gets the KSK or ZSK
- * picture by which keys changed from the revision before, which the
- * events say only in words; neither, if the keys are not known.
+ * The pictures for a revision's events: every visualisation that
+ * relates to any of them (Joe, 23 December 2026), in this order: a TLD
+ * added or removed, the KSKs, the ZSKs, the three DS charts, then
+ * compliance. A key event gets the KSK or ZSK picture by which keys
+ * changed from the revision before, which the events say only in words;
+ * neither, if the keys are not known.
  */
 export function picturesFor(events: { kind: string }[],
     keys: { now: KeyRow | null; before: KeyRow | null }): Picture[] {
@@ -80,8 +94,11 @@ export function picturesFor(events: { kind: string }[],
 				out.push("zsk");
 		}
 	}
-	if (kinds.has("ds") || kinds.has("ds-algorithm"))
-		out.push("ds");
+	if (["signed", "unsigned", "ds", "ds-algorithm"].some((k) =>
+	    kinds.has(k)))
+		out.push("ds", "algorithms", "digests");
+	if (kinds.has("compliance"))
+		out.push("compliance");
 	return out;
 }
 
@@ -94,19 +111,40 @@ function upTo<T extends { serial: number }>(rows: T[], serial: number): T[] {
 	});
 }
 
-/* A picture's chart, as it stood at a revision: "" if there is nothing. */
-export function pictureChart(which: Picture, serial: number,
-    rows: (SizeRow & SignRow & KeyRow)[]): string {
+/*
+ * A picture's chart, as it stood at a revision: "" if there is nothing.
+ * The compliance picture is drawn by complianceChart instead.
+ */
+export function pictureChart(which: Exclude<Picture, "compliance">,
+    serial: number, rows: (SizeRow & SignRow & KeyRow)[]): string {
 	const held = upTo(rows, serial);
 	if (which === "tlds")
 		return sizeChart(sizePoints(held));
 	if (which === "ds")
 		return shareChart(signPoints(held));
+	if (which === "algorithms" || which === "digests")
+		return mixChart(signPoints(held), which);
 	const points = keyPoints(held);
 	if (which === "ksk")
 		return keyChart(points);
 	return keyChart(lastDays(points, ZSK_DAYS), false,
 	    firstOfLast(points, ZSK_DAYS));
+}
+
+/* The month to a revision's day, UTC, or none if its serial is no date. */
+export function complianceWindow(serial: number): number[] {
+	const date = serialDate(serial);
+	return date === null ? [] : daysTo(date, COMPLIANCE_DAYS);
+}
+
+/*
+ * The compliance picture: the strip of every check's verdicts, as it
+ * stood at a revision, from rows that the store bounded by it.
+ */
+export function complianceChart(serial: number, rows: ComplianceRows):
+    string {
+	const w = complianceWindow(serial);
+	return w.length === 0 ? "" : complianceStrip(summarise(rows, w));
 }
 
 /*
@@ -123,13 +161,15 @@ export function pictureHtml(which: Picture, serial: number,
 :root { color-scheme: light; --fg: #1d1d1f; --bg: #ffffff; --dim: #6b6b70;
   --line: #ddd; --s1: #257de0; --s2: #f47230; --s3: #00b894;
   --s4: #f2a600; --s5: #ee7fac; --s6: #008a17; --s7: #6a4ce2;
-  --s8: #ec4647; }
+  --s8: #ec4647; --bad: #b3261e; }
 body { margin: 0; background: var(--bg); color: var(--fg);
   font: 15px/1.4 system-ui, sans-serif; }
 #picture { width: 760px; padding: 16px 20px 12px; }
 #picture p { margin: 0 0 8px; font-weight: 600; }
 #picture p span { font-weight: 400; color: var(--dim); }
 ${CHART_STYLE}
+${STRIP_STYLE}
+${VERDICT_STYLE}
 svg.chart .hit:hover { fill: transparent; }
 </style>
 </head>
@@ -144,7 +184,8 @@ ${chart}
 }
 
 /* A revision's picture's address: /SERIAL/NAME.png. */
-export const PICTURE_PATH = /^\/([1-9][0-9]{0,9})\/(tlds|ksk|zsk|ds)\.png$/;
+export const PICTURE_PATH = new RegExp(
+    `^/([1-9][0-9]{0,9})/(${PICTURES.join("|")})\\.png$`);
 
 /* How long a claim to draw a picture holds off others, in ms. */
 export const CLAIM_MS = 120_000;
@@ -183,6 +224,8 @@ export interface PictureStore {
 	eventsOf(serials: number[]): Promise<Map<number, EventKey[]>>;
 	keysOf(serials: number[]): Promise<Map<number, KeyRow>>;
 	statRows(): Promise<(SizeRow & SignRow & KeyRow)[]>;
+	complianceRows(from: number, to?: number): Promise<ComplianceRows>;
+	complianceOf(serial: number): Promise<{ check: string }[]>;
 	putPicture(key: string, png: ArrayBuffer): Promise<void>;
 	/* Claim the drawing of a picture: false if another holds it. */
 	claimPicture(key: string, now: number, hold: number): Promise<boolean>;
@@ -221,10 +264,10 @@ export async function drawPicture(store: PictureStore,
 	 * Drawn only once its own numbers are worked out, so that the chart
 	 * ends where its caption says.
 	 */
-	const rows = await store.statRows();
-	if (!rows.some((r) => r.serial === serial))
+	const chart = which === "compliance" ?
+	    await complianceOf(store, serial) : await statsOf(store, which, serial);
+	if (chart === null)
 		return { status: 503, text: "Not worked out yet: try again later\n" };
-	const chart = pictureChart(which, serial, rows);
 	if (chart === "")
 		return NOT_FOUND;
 	/* One drawing at a time, however many ask at once. */
@@ -242,6 +285,27 @@ export async function drawPicture(store: PictureStore,
 		await store.releasePicture(key);
 	}
 	return { png };
+}
+
+/* A picture of the stats' charts, or null if they are not worked out. */
+async function statsOf(store: PictureStore,
+    which: Exclude<Picture, "compliance">, serial: number):
+    Promise<string | null> {
+	const rows = await store.statRows();
+	return rows.some((r) => r.serial === serial) ?
+	    pictureChart(which, serial, rows) : null;
+}
+
+/* The compliance picture, or null if the revision is not checked yet. */
+async function complianceOf(store: PictureStore, serial: number):
+    Promise<string | null> {
+	const w = complianceWindow(serial);
+	if (w.length === 0)
+		return "";
+	if ((await store.complianceOf(serial)).length === 0)
+		return null;
+	return complianceChart(serial, await store.complianceRows(w[0],
+	    normalSerial(serial) ?? undefined));
 }
 
 /*

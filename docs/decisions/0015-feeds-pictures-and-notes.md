@@ -44,6 +44,13 @@ event: notes that belong to the history, not to the feed.
    picture by which of the root zone's keys changed from the revision
    before. Back-filled revisions are never
    posted (decision 0012), so they never need a picture.
+   Since 23 December 2026 (Joe), an entry carries every visualisation
+   that relates to any of its events, and they come first, before its
+   text: a DS change (a TLD signed, unsigned, its DS changed or its
+   algorithms) gets all three DS charts, the share and the TLDs by
+   algorithm and by digest type; a compliance event gets the strip of
+   every check's verdicts over the month to that revision (a month,
+   not the compliance page's two, to fit the picture).
 4. **Notes.** A note is Joe's words, with titled https links, attached
    to an event, to a TLD, to a TLD over a span of dates, or to a span
    of dates alone. It is attached by those natural keys (serial, kind

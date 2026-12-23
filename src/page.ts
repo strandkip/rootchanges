@@ -117,6 +117,17 @@ function size(n: number): string {
 	    `${Math.round(n / 1024)} KB`;
 }
 
+/* The compliance verdicts' marks, for pages and pictures. */
+export const VERDICT_STYLE = `svg.verdicts .ok { fill: var(--s6); }
+svg.verdicts .fail { fill: var(--bad); }
+svg.verdicts .cross { stroke: var(--bg); stroke-width: 2; fill: none; }
+svg.verdicts .skip { fill: none; stroke: var(--dim); stroke-width: 1.5; }
+svg.verdicts .wait { fill: var(--dim); }
+svg.verdicts .month { stroke: var(--line); stroke-width: 1; }
+svg.verdicts .party { font: 600 12px system-ui, sans-serif; fill: currentColor; }
+p svg.verdicts { vertical-align: -2px; }
+`;
+
 const STYLE = `
 :root { color-scheme: light dark; --fg: #1d1d1f; --bg: #fdfdfb;
   --dim: #6b6b70; --line: #ddd; --bad: #b3261e; --gap: #f4c7c3;
@@ -151,14 +162,7 @@ a { color: inherit; }
 section.note { border-left: 3px solid var(--line); padding-left: 0.8rem;
   margin: 0.8rem 0; }
 ${STRIP_STYLE}${CHART_STYLE}
-svg.verdicts .ok { fill: var(--s6); }
-svg.verdicts .fail { fill: var(--bad); }
-svg.verdicts .cross { stroke: var(--bg); stroke-width: 2; fill: none; }
-svg.verdicts .skip { fill: none; stroke: var(--dim); stroke-width: 1.5; }
-svg.verdicts .wait { fill: var(--dim); }
-svg.verdicts .month { stroke: var(--line); stroke-width: 1; }
-svg.verdicts .party { font: 600 12px system-ui, sans-serif; fill: currentColor; }
-p svg.verdicts { vertical-align: -2px; }`;
+${VERDICT_STYLE}`;
 
 /* Where to write about problems or suggestions; left out if empty. */
 const CONTACT = "jabley@strandkip.nl";

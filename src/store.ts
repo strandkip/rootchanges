@@ -874,7 +874,8 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * the newest revision's results, the span of inconsistent ones, and
 	 * how many revisions have been checked so far.
 	 */
-	async complianceRows(from: number): Promise<ComplianceRows> {
+	async complianceRows(from: number, to?: number):
+	    Promise<ComplianceRows> {
 		const shown = "serial IN (SELECT serial FROM shown WHERE " +
 		    "quarantined = 0)";
 		/*
@@ -884,16 +885,19 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		 */
 		const since = from * 100;
 		const after = `(serial >= ?1 OR serial < 100000000) AND ` +
-		    `${NORMAL_SERIAL_SQL} >= ?1`;
+		    `${NORMAL_SERIAL_SQL} >= ?1` + (to === undefined ? "" :
+		    ` AND ${NORMAL_SERIAL_SQL} <= ?2`);
+		/* Up to a normal serial, if given, as a picture needs. */
+		const bounds = to === undefined ? [since] : [since, to];
 		const [d, h, n, s, p, q] = await Promise.all([
 			this.db.prepare(`SELECT ${SERIAL_DATE_SQL} AS day, "check", ` +
 			    "verdict, " +
 			    `count(*) AS n FROM compliance WHERE ${shown} AND ${after} ` +
-			    `GROUP BY day, "check", verdict`).bind(since).all(),
+			    `GROUP BY day, "check", verdict`).bind(...bounds).all(),
 			this.db.prepare(`SELECT ${SERIAL_DATE_SQL} AS day, ` +
 			    "count(DISTINCT " +
 			    "serial) AS n FROM shown WHERE quarantined = 0 AND " +
-			    `${after} GROUP BY day`).bind(since).all(),
+			    `${after} GROUP BY day`).bind(...bounds).all(),
 			this.db.prepare(`SELECT serial, "check", verdict, detail FROM ` +
 			    "compliance WHERE serial = (SELECT max(serial) FROM " +
 			    `compliance WHERE ${shown})`).all(),

@@ -366,6 +366,12 @@ test("Compliance comes by day from the window's first day", async (t) => {
 	assert.deepEqual(r.progress, { checked: 3, held: 4, first: 2026111900,
 	    last: 2026122001 });
 
+	/* Bounded by a revision, as a picture is: nothing after it. */
+	const to = await store.complianceRows(20261201, 2026122000);
+	assert.deepEqual(to.days.map((x) => [x.day, x.verdict, x.n]),
+	    [[20261220, "inconsistent", 1]]);
+	assert.deepEqual(to.held.map((x) => [x.day, x.n]), [[20261220, 1]]);
+
 	/* A window in 1993 takes a YYYYMMDD serial by its normal form. */
 	add.run(19930310, "e", 5);
 	add.run(19930311, "f", 6);
