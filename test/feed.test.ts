@@ -70,8 +70,12 @@ test("A long summary is cut at a line, saying where the rest is", () => {
 	    "https://x/2026121900\\n$"));
 	assert.ok(kept > 100);
 	const f = revisionsFeed([{ ...row, summary: long }]);
-	/* Cut as text, so its markup, escaped, adds a few times as much. */
-	assert.ok(f.length < SUMMARY_MAX * 4, `${f.length}`);
+	/*
+	 * Cut as text, so its markup adds a fixed amount a line: an item's
+	 * tags, escaped, are 22 characters, with a few to spare.
+	 */
+	const items = s.split("\n").filter((l) => l !== "").length;
+	assert.ok(f.length < s.length + items * 30 + 2000, `${f.length}`);
 	assert.match(f, /\.\.\. and [0-9,]+ more lines: &lt;a href=/);
 	/* One line longer than the limit: cut at a space, not in a word. */
 	const words = "word ".repeat(3000);

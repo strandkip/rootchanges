@@ -3,6 +3,7 @@
 - **Status:** Accepted (Joe, 23 December 2026)
 - **Recorded:** 23 December 2026
 - **Adds to:** decision 0012 (events and their annotations)
+- **Built:** 1, in pull request 59; 2, 3 and 4 follow, in that order
 
 ## Context
 
