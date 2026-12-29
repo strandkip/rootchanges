@@ -24,7 +24,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ZoneError, nameText, parseName } from "../src/name.ts";
-import { parseZone, rrWire, soaSerial } from "../src/zone.ts";
+import { MAX_RECORDS, parseZone, rrWire, soaSerial } from "../src/zone.ts";
 import { name } from "./helpers.ts";
 
 const hexOf = (b: Uint8Array) => Buffer.from(b).toString("hex");
@@ -173,4 +173,15 @@ test("parseName", () => {
 	assert.deepEqual(parseName("a", name("x.")), name("a.x."));
 	assert.equal(nameText(parseName("a\\032b.", [])), "a\\032b.");
 	assert.throws(() => parseName("a\\256.", []), ZoneError);
+});
+
+test("A zone with too many records, or fields in one, is refused", () => {
+	const soa = ". 1 IN SOA a. b. 1 1 1 1 1\n";
+	const a = "a. 1 IN A 192.0.2.1\n";
+	assert.equal(parseZone(soa + a.repeat(MAX_RECORDS - 1)).length,
+	    MAX_RECORDS);
+	assert.throws(() => parseZone(soa + a.repeat(MAX_RECORDS)),
+	    /more than 200000 records/);
+	assert.throws(() => parseZone(soa + "a. 1 IN TXT (" + " x\n"
+	    .repeat(20000)), /line 2: more than 10000 fields/);
 });

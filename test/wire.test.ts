@@ -97,6 +97,18 @@ test("AXFR: the zone between the opening and closing SOA", () => {
 	assert.throws(() => x.add(message(9, QR_AA, [soa])), /after/);
 });
 
+test("AXFR: one with too many records is refused", () => {
+	const [soa, a] = parseZone(". 1 IN SOA a. b. 1 1 1 1 1\n" +
+	    "a. 1 IN A 192.0.2.1\n");
+	const x = new Axfr(9);
+	x.add(message(9, QR_AA, [soa]));
+	const many = message(9, QR_AA, Array(2000).fill(a));
+	assert.throws(() => {
+		for (let i = 0; i < 101; i++)
+			x.add(many);
+	}, /more than 200000 records/);
+});
+
 test("AXFR: refusals and mistakes", () => {
 	const rrs = parseZone(baseZone(5));
 	assert.throws(() => new Axfr(9).add(message(9, 0x8405, [])),

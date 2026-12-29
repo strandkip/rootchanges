@@ -85,6 +85,9 @@ reference: never work in it). Get the DNS exactly right.
 - `src/inbox.ts`: filing zones from other people's archives, which
   `tools/import` puts in R2 under `inbox/`, a few each minute
   (decision 0007). `.github/workflows/import.yml` runs it, by hand.
+- `src/front.ts`: the cache and the limit in front of the pages.
+  `src/client.ts`: whom a request is counted against, an address or an
+  IPv6 /64; the same file as korimako's.
 - `src/net.ts`: the Workers network, the only file that imports
   `cloudflare:sockets`. `src/store.ts`: R2 and D1. `src/page.ts`: the
   front page, the themes' pages (`/archive`, `/today`, `/history`,
@@ -186,6 +189,19 @@ reference: never work in it). Get the DNS exactly right.
   8976's appendix A zones are the test.
 - NSEC's next name is not lowercased in canonical form (RFC 6840
   section 5.1); RRSIG's signer is.
+- A zone's signatures are checked against what must be signed, not only
+  against those it has: the apex's RRsets, every DS and NSEC, and the
+  NSEC chain itself. `checkSignatures` fails a zone with one missing.
+- What a zone can cost is limited: `MAX_RECORDS` and `MAX_FIELDS` in
+  `src/zone.ts`, `MAX_APEX` in `src/dnssec.ts`, and the changes and
+  events kept for a revision (`keep` in `src/derive.ts`). An item that
+  `MAX_TRIES` runs begin and none finishes is given up, by its count in
+  D1's `tries`: a run that is out of memory cannot say so.
+- Every request goes through `src/front.ts`: Cloudflare's cache first,
+  for answers with `FRESH` alone, then a limit for each client on the
+  rest. A page must not read its query string, which the cache leaves
+  out. Zones as received never go into the cache, so that a source made
+  unusable stops being served.
 - Everything from the network is hostile: every read in `wire.ts` is
   bounded, compression pointers must point backwards, and the parsers
   throw only `WireError` and `ZoneError`; `test/fuzz.test.ts` holds them

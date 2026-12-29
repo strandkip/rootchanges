@@ -71,6 +71,22 @@ export async function share(steps: Step[], until = Infinity):
 	return done;
 }
 
+/*
+ * How many times an item is begun without being finished before it is
+ * given up. A run that uses too much memory or time is ended with no
+ * chance to say so, and would otherwise begin the same item every
+ * minute, holding up everything after it.
+ */
+export const MAX_TRIES = 3;
+
+/* Where the items begun and not yet finished are kept. */
+export interface Tries {
+	/* Notes that item is begun; how many times it has been, this one too. */
+	begin(item: string): Promise<number>;
+	/* Item is done with, well or badly: its count goes. */
+	finish(item: string): Promise<void>;
+}
+
 /* A step that, if it throws, counts as having nothing left. */
 export function quiet(step: Step): Step {
 	return () => step().catch(() => false);

@@ -317,3 +317,38 @@ test("Filing stops taking zones when time runs out, partway", async (t) => {
 	    { anchors: s.keys.anchors }), 2);
 	assert.equal(s.rows().length, 3);
 });
+
+test("A zone that ends the run each time is refused, and the rest filed",
+    async (t) => {
+	const s = await setup(t);
+	if (s === null)
+		return;
+	await s.add("saveroot", "a", baseZone(2009010100));
+	await s.add("saveroot", "b", baseZone(2009010200));
+	/* Begun by three runs that never came back. */
+	for (let i = 1; i <= 3; i++)
+		assert.equal(await s.store.begin("inbox/saveroot/a.json"), i);
+	await fileInbox(s.store, NOW);
+	assert.deepEqual(s.rows().map((r: any) => r.serial), [2009010200]);
+	assert.deepEqual(s.problems(), ["refused inbox/saveroot/a.json: 3 " +
+	    "runs began it and did not finish"]);
+	assert.deepEqual([...s.bucket.objects.keys()].filter((k) =>
+	    k.startsWith("inbox/")), []);
+	assert.equal(s.d.db.prepare("SELECT count(*) AS n FROM tries").get().n,
+	    0, "nothing is left counted");
+});
+
+test("The store failing is not counted against a zone", async (t) => {
+	const s = await setup(t);
+	if (s === null)
+		return;
+	await s.add("saveroot", "a", baseZone(2009010100));
+	const real = s.store.save;
+	s.store.save = async () => { throw new Error("D1 is away"); };
+	for (let i = 0; i < 5; i++)
+		await fileInbox(s.store, NOW);
+	assert.equal(s.problems().length, 5);
+	s.store.save = real;
+	await fileInbox(s.store, NOW);
+	assert.deepEqual(s.rows().map((r: any) => r.serial), [2009010100]);
+});

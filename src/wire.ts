@@ -29,7 +29,7 @@
 
 import { type Name, MAX_NAME, lower } from "./name.ts";
 import { COMPRESSIBLE, LAYOUTS, canonicalRdata } from "./rdata.ts";
-import { type RR, soaSerial } from "./zone.ts";
+import { MAX_RECORDS, type RR, soaSerial } from "./zone.ts";
 
 export class WireError extends Error {
 	constructor(message: string) {
@@ -265,6 +265,8 @@ export class Axfr {
 				this.closed = true;
 				continue;
 			}
+			if (this.rrs.length >= MAX_RECORDS)
+				throw new WireError(`more than ${MAX_RECORDS} records`);
 			this.rrs.push(rr);
 		}
 	}

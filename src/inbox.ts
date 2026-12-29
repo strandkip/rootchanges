@@ -47,7 +47,8 @@ import { type Revision, checkZone, message, sha256 } from "./poll.ts";
 import { soaSerial } from "./zone.ts";
 import { type TrustAnchor, ROOT_ANCHORS } from "./dnssec.ts";
 import { DAY_MS, serialDate } from "./coverage.ts";
-import { batched, share, type Step } from "./work.ts";
+import { batched, MAX_TRIES, share, type Step, type Tries } from
+    "./work.ts";
 
 /*
  * How many inbox zones one scheduled run files at most, if its time
@@ -93,7 +94,7 @@ export function defaultDataSource(origin: string, serial: number): string {
 	return "unknown";
 }
 
-export interface InboxStore {
+export interface InboxStore extends Tries {
 	/* Up to limit sidecars' keys, inbox/ORIGIN/NAME.json, oldest name first. */
 	inbox(limit: number): Promise<string[]>;
 	/* An inbox object's bytes, gunzipped if its name ends .gz. */
@@ -224,22 +225,28 @@ export async function fileOne(store: InboxStore, key: string,
  * Filing from the inbox, a zone a step, oldest name first, from a batch
  * of up to limit. A zone that is refused is noted as a problem and
  * removed with its sidecar; one the store failed on stays for the next
- * run.
+ * run. One that MAX_TRIES runs began and none finished is refused too.
  */
 export function inboxStep(store: InboxStore, now: number,
     { limit = INBOX_BATCH, anchors = ROOT_ANCHORS }:
     { limit?: number; anchors?: TrustAnchor[] } = {}): Step {
 	return batched(() => store.inbox(limit), async (key) => {
 		let r: string;
-		try {
-			r = await fileOne(store, key, now, anchors);
-		} catch (e) {
-			await store.problem(now, `could not file ${key}: ${message(e)}`);
-			return;
-		}
+		if (await store.begin(key) > MAX_TRIES)
+			r = `${MAX_TRIES} runs began it and did not finish`;
+		else
+			try {
+				r = await fileOne(store, key, now, anchors);
+			} catch (e) {
+				await store.finish(key);
+				await store.problem(now, `could not file ${key}: ` +
+				    message(e));
+				return;
+			}
 		if (r !== "filed")
 			await store.problem(now, `refused ${key}: ${r}`);
 		await store.inboxRemove([key, key.replace(/\.json$/, ".zone.gz")]);
+		await store.finish(key);
 	});
 }
 

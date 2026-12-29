@@ -28,7 +28,7 @@
  * after it. Limits are applied as their references write them.
  */
 
-import { ROOT_ANCHORS, signatureReport, type SignerReport,
+import { parseNsec, ROOT_ANCHORS, signatureReport, type SignerReport,
     type TrustAnchor } from "./dnssec.ts";
 import { type Name, compareNames, lower, nameText } from "./name.ts";
 import { rdataText } from "./present.ts";
@@ -349,8 +349,9 @@ function rootServerAddresses(serial: number, rrs: RR[]): Result {
 	const names = [...new Set(rrs.filter((r) => r.type === NS &&
 	    r.owner.length === 0).map((r) => rdataText(NS, r.rdata)
 	    .toLowerCase()))];
-	const has = (n: string, t: number) => rrs.some((r) => r.type === t &&
-	    owner(r) === n);
+	const held = new Set(rrs.filter((r) => r.type === A || r.type === AAAA)
+	    .map((r) => `${r.type} ${owner(r)}`));
+	const has = (n: string, t: number) => held.has(`${t} ${n}`);
 	const lacking = names.flatMap((n) => [...(has(n, A) ? [] :
 	    [`${n} A`]), ...(has(n, AAAA) ? [] : [`${n} AAAA`])]);
 	return lacking.length === 0 ? { check: id, verdict: "consistent",
@@ -384,7 +385,8 @@ function signers(id: string, r: SignerReport, what: [string, string],
 	    "here, so are not checked";
 	const found = [...extra, ...(r.bad.length === 0 ? [] :
 	    [`${r.bad.length} that ${r.bad.length === 1 ? "does" : "do"} not ` +
-	    `verify: ${examples(r.bad)}`])];
+	    `verify: ${examples(r.bad)}`]), ...(r.missing.length === 0 ? [] :
+	    [`no signature over ${examples(r.missing)}`])];
 	if (found.length > 0)
 		return { check: id, verdict: "inconsistent",
 		    detail: found.join("; ") + also };
@@ -410,38 +412,6 @@ async function signatures(rrs: RR[], anchors: TrustAnchor[]):
 	    "DNSKEY RRset", "signatures over the DNSKEY RRset"], unanchored),
 	    signers("zsk-signatures", s.zsk, ["other signature",
 	    "other signatures"], [])];
-}
-
-/* An NSEC record's next name, lowercased, and the types its bitmap lists. */
-function parseNsec(w: Uint8Array): { next: Name, types: number[] } | null {
-	const next: Name = [];
-	let p = 0;
-	for (;;) {
-		if (p >= w.length)
-			return null;
-		const len = w[p];
-		if (len === 0)
-			break;
-		if (len > 63 || p + 1 + len > w.length)
-			return null;
-		next.push(w.subarray(p + 1, p + 1 + len));
-		p += 1 + len;
-	}
-	p++;
-	const types: number[] = [];
-	while (p < w.length) {
-		if (p + 2 > w.length)
-			return null;
-		const win = w[p], len = w[p + 1];
-		if (len === 0 || len > 32 || p + 2 + len > w.length)
-			return null;
-		for (let i = 0; i < len; i++)
-			for (let b = 0; b < 8; b++)
-				if (w[p + 2 + i] & (0x80 >> b))
-					types.push(win * 256 + i * 8 + b);
-		p += 2 + len;
-	}
-	return { next: lower(next.reverse()), types };
 }
 
 /*

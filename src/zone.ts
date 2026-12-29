@@ -31,6 +31,15 @@ import { type Token, canonicalRdata, parseRdata, parseTtl, parseType }
 export const CLASS_IN = 1;
 
 /*
+ * The most records a zone can have here, from a master file or an AXFR,
+ * and the most fields one record can have. The root zone had some
+ * 25,000 records in 2026, and none with more than a few dozen fields.
+ * Past these, a file is refused before it can use up a Worker's memory.
+ */
+export const MAX_RECORDS = 200_000;
+const MAX_FIELDS = 10_000;
+
+/*
  * One resource record, canonical (RFC 4034 section 6.2): owner and
  * the names in RDATA lowercased.
  */
@@ -62,6 +71,9 @@ function* lines(text: string): Generator<Line> {
 	const n = text.length;
 	let atStart = true;
 	while (i < n) {
+		if (tokens.length > MAX_FIELDS)
+			throw new ZoneError(`line ${start}: more than ` +
+			    `${MAX_FIELDS} fields`);
 		const c = text[i];
 		if (c === "\n") {
 			lineNo++;
@@ -225,6 +237,8 @@ export function parseZone(text: string, origin: Name = []): RR[] {
 			if (ttl === null)
 				throw new ZoneError("no TTL and no $TTL");
 			lastTtl = ttl;
+			if (out.length >= MAX_RECORDS)
+				throw new ZoneError(`more than ${MAX_RECORDS} records`);
 			out.push({ owner: lower(owner), type, klass: klass ?? CLASS_IN,
 			    ttl, rdata: canonicalRdata(type, rdata) });
 		} catch (e) {

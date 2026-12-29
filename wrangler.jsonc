@@ -28,6 +28,16 @@
 			"migrations_dir": "migrations"
 		}
 	],
+	// Per client, an IPv4 address or an IPv6 /64: 120 answers a minute
+	// that Cloudflare's cache does not hold (src/front.ts).
+	// namespace_id is any number unique within the account.
+	"ratelimits": [
+		{
+			"name": "LIMITER",
+			"namespace_id": "1101",
+			"simple": { "limit": 120, "period": 60 }
+		}
+	],
 	// Browser Run, to draw each feed post's picture once as a PNG
 	// (docs/decisions/0015); no API token is needed through a binding.
 	"browser": { "binding": "BROWSER" },

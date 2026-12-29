@@ -39,6 +39,7 @@ import { quiet, share } from "./work.ts";
 import { ianaDbStep } from "./ianadb.ts";
 import { cymruStep, dnsStep, glueStep, httpLookup, radarStep,
     revisionLookups } from "./nameservers.ts";
+import { FRESH, front, type Limiter } from "./front.ts";
 import { FEED_ENTRIES, revisionsFeed, tldFeed } from "./feed.ts";
 import { coverage, FILLING_MS } from "./coverage.ts";
 import { sizePoints } from "./size.ts";
@@ -67,6 +68,8 @@ interface Env {
 	RADAR_TOKEN?: string;
 	/* Browser Run, for the feeds' pictures (decision 0015), or none. */
 	BROWSER?: Browser;
+	/* Requests from each client that the cache cannot answer. */
+	LIMITER?: Limiter;
 }
 
 
@@ -87,18 +90,10 @@ const OBJECT = new RegExp("^/((?:zones/(?:19|20)[0-9]{2}|zones/other|" +
     "quarantine)/[0-9]+(?:-[0-9a-f]{16}|-[0-9a-f]{64})?" +
     "\\.(?:zone|axfr)\\.gz)$");
 
-/* A revision's page, its text, and its full diff. */
-/*
- * The cron runs every minute and anything it does, a poll, a zone filed
- * from the inbox, a revision worked out again because an older one
- * arrived, can change any page, a revision's diff included. So every
- * page may be kept for a minute and no longer; only the zones are
- * fixed.
- */
-const FRESH = "max-age=60";
-
 /* How long into its minute a scheduled run takes new work. */
 const RUN_MS = 45_000;
+
+/* A revision's page, its text, and its full diff. */
 const REVISION =
     /^\/([1-9][0-9]{0,9})(\.txt|\.diff|\.zone\.gz|\.zone\.gz\.json)?$/;
 
@@ -200,213 +195,219 @@ function headers(type: string): Headers {
 	});
 }
 
-export default {
-	async fetch(req: Request, env: Env): Promise<Response> {
-		if (req.method !== "GET" && req.method !== "HEAD")
-			return new Response("Method not allowed\n", { status: 405,
-			    headers: { allow: "GET, HEAD" } });
-		const url = new URL(req.url);
-		const away = movedResponse(url, req.method,
-		    headers("text/plain; charset=utf-8"));
-		if (away !== null)
-			return away;
-		const store = new CloudStore(env.DB, env.ARCHIVE);
-		const th = themeOf(url.pathname);
-		if (th !== null) {
-			const h = headers(th.text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			if (req.method === "HEAD")
-				return new Response(null, { headers: h });
-			const [html, txt] = THEME_PAGES[th.which];
-			const d = await themeData(store, th.which);
-			return new Response(th.text ? txt(d) : html(d), { headers: h });
-		}
-		const rv = REVISION.exec(url.pathname);
-		if (rv !== null) {
-			const serial = Number(rv[1]);
-			if (rv[2] === ".diff") {
-				const c = await store.changes(serial);
-				if (c === null || c.error !== null || c.previous === null)
-					return notFound();
-				const o = await store.object(diffKey(serial));
-				if (o === null)
-					return notFound();
-				/* Whole before answering, so a bad object is a 500. */
-				let body: Uint8Array;
-				try {
-					body = await gunzip(new Uint8Array(await o.arrayBuffer()));
-				} catch {
-					return new Response("The diff could not be read\n",
-					    { status: 500,
-					    headers: headers("text/plain; charset=utf-8") });
-				}
-				const h = headers("text/plain; charset=utf-8");
-				h.set("cache-control", FRESH);
-				return new Response(req.method === "HEAD" ? null : body,
-				    { headers: h });
-			}
-			const copies = await store.copies(serial);
-			if (copies.length === 0)
+async function answer(req: Request, env: Env): Promise<Response> {
+	if (req.method !== "GET" && req.method !== "HEAD")
+		return new Response("Method not allowed\n", { status: 405,
+		    headers: { allow: "GET, HEAD" } });
+	const url = new URL(req.url);
+	const away = movedResponse(url, req.method,
+	    headers("text/plain; charset=utf-8"));
+	if (away !== null)
+		return away;
+	const store = new CloudStore(env.DB, env.ARCHIVE);
+	const th = themeOf(url.pathname);
+	if (th !== null) {
+		const h = headers(th.text ? "text/plain; charset=utf-8" :
+		    "text/html; charset=utf-8");
+		h.set("cache-control", FRESH);
+		if (req.method === "HEAD")
+			return new Response(null, { headers: h });
+		const [html, txt] = THEME_PAGES[th.which];
+		const d = await themeData(store, th.which);
+		return new Response(th.text ? txt(d) : html(d), { headers: h });
+	}
+	const rv = REVISION.exec(url.pathname);
+	if (rv !== null) {
+		const serial = Number(rv[1]);
+		if (rv[2] === ".diff") {
+			const c = await store.changes(serial);
+			if (c === null || c.error !== null || c.previous === null)
 				return notFound();
-			const records = servedContent(copies.map((r) => ({
-			    content: r.content, confidence: r.confidence,
-			    quarantined: r.quarantined === 1,
-			    offered: r.derived === 1 })));
-			if (rv[2] === ".zone.gz" || rv[2] === ".zone.gz.json") {
-				const o = records === null ? null :
-				    await store.object(canonicalKey(records));
-				if (records === null || o === null)
-					return notFound();
-				const out = await recordsFile(recordsHeader(serial, records,
-				    copies.map(page)), new Uint8Array(await o.arrayBuffer()));
-				if (rv[2] === ".zone.gz.json") {
-					const [sources, results] = await Promise.all([
-					    store.sources(), store.complianceOf(serial)]);
-					const h = headers("application/json; charset=utf-8");
-					h.set("cache-control", FRESH);
-					return new Response(req.method === "HEAD" ? null :
-					    recordsSidecar({ serial, records,
-					    file: { sha256: await sha256(out), size: out.length },
-					    copies: copies.map(sidecarCopy), sources,
-					    compliance: results }), { headers: h });
-				}
-				const h = headers("application/gzip");
-				h.set("content-disposition",
-				    `attachment; filename="root.${serial}.zone.gz"`);
-				/* A copy held with more confidence may yet arrive. */
-				h.set("cache-control", FRESH);
-				return new Response(req.method === "HEAD" ? null : out,
-				    { headers: h });
-			}
-			const [changes, lines, near, said, checks] = await Promise.all([
-				store.changes(serial), store.lines(serial),
-				store.neighbours(serial), store.eventsOf([serial]),
-				store.complianceOf(serial),
-			]);
-			const d: RevisionData = { serial, copies: copies.map(page),
-			    records, changes, lines,
-			    said: (said.get(serial) ?? []).map((e) => e.text),
-			    notes: notesFor(NOTES, serial, said.get(serial) ?? [],
-			    true),
-			    older: near.older, newer: near.newer, checks };
-			const text = rv[2] === ".txt";
-			const h = headers(text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			return new Response(req.method === "HEAD" ? null : text ?
-			    revisionText(d) : revisionPage(d), { headers: h });
-		}
-		if (url.pathname === "/coverage" || url.pathname === "/coverage.txt") {
-			const now = Date.now();
-			const c = coverage(await store.held(), now,
-			    await store.filling(now - FILLING_MS));
-			const text = url.pathname === "/coverage.txt";
-			const h = headers(text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			return new Response(req.method === "HEAD" ? null : text ?
-			    coverageTextPage(c) : coveragePage(c), { headers: h });
-		}
-		if (url.pathname === "/notes" || url.pathname === "/notes.txt") {
-			const text = url.pathname === "/notes.txt";
-			const h = headers(text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			if (req.method === "HEAD")
-				return new Response(null, { headers: h });
-			const list = await listNotes(store, NOTES);
-			return new Response(text ? notesText(list) : notesPage(list),
-			    { headers: h });
-		}
-		if (url.pathname === "/sources" || url.pathname === "/sources.txt") {
-			const text = url.pathname === "/sources.txt";
-			const h = headers(text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			if (req.method === "HEAD")
-				return new Response(null, { headers: h });
-			const [list, held] = await Promise.all([store.sources(),
-			    store.sourceHeld()]);
-			const s = sourceStats(list, held);
-			return new Response(text ? sourcesTextPage(s) : sourcesPage(s),
-			    { headers: h });
-		}
-		const tm = TABLED.exec(url.pathname);
-		if (tm !== null) {
-			const text = tm[2] === ".txt";
-			const h = headers(text ? "text/plain; charset=utf-8" :
-			    "text/html; charset=utf-8");
-			h.set("cache-control", FRESH);
-			if (req.method === "HEAD")
-				return new Response(null, { headers: h });
-			const rows = await store.statRows();
-			return new Response(tm[1] === "size" ? (text ?
-			    sizeTextPage(sizePoints(rows)) : sizePage(sizePoints(rows))) :
-			    tm[1] === "dnssec" ? (text ?
-			    signTextPage(signPoints(rows)) : signPage(signPoints(rows))) :
-			    text ? keysTextPage(keyPoints(rows)) :
-			    keysPage(keyPoints(rows)), { headers: h });
-		}
-		if (url.pathname === "/feed") {
-			const h = headers("application/atom+xml; charset=utf-8");
-			h.set("cache-control", FRESH);
-			return new Response(req.method === "HEAD" ? null :
-			    await (async () => {
-				const rows = await store.feedChanges(FEED_ENTRIES);
-				const evs = await store.eventsOf(rows.map((r) =>
-				    r.serial));
-				const pics = await feedPictures(store, rows, evs);
-				return revisionsFeed(rows, (serial) => notesFor(NOTES,
-				    serial, evs.get(serial) ?? [], false), (serial) =>
-				    pics.get(serial) ?? []);
-			    })(), { headers: h });
-		}
-		const tf = TLD_FEED.exec(url.pathname);
-		if (tf !== null) {
-			const h = headers("application/atom+xml; charset=utf-8");
-			h.set("cache-control", FRESH);
-			if (req.method === "HEAD")
-				return new Response(null, { headers: h });
-			const rows = await store.tldLines(tf[1], FEED_ENTRIES);
-			const evs = await store.eventsOf(rows.map((r) => r.serial));
-			const mine = (serial: number) => (evs.get(serial) ?? [])
-			    .filter((e) => e.tld === tf[1]);
-			/* A TLD's events have no keys of the root zone's own. */
-			return new Response(tldFeed(tf[1], rows, (serial) =>
-			    notesFor(NOTES, serial, mine(serial), false), (serial) =>
-			    picturesFor(mine(serial), { now: null, before: null })),
-			    { headers: h });
-		}
-		const pm = PICTURE_PATH.exec(url.pathname);
-		if (pm !== null) {
-			return pictureResponse(await drawPicture(store, env.BROWSER,
-			    Number(pm[1]), pm[2] as Picture, Date.now()),
-			    req.method === "HEAD", headers);
-		}
-		const m = OBJECT.exec(url.pathname);
-		if (m !== null) {
-			const row = await store.byObject(m[1]);
-			const obj = row === null ? null : await store.object(m[1]);
-			if (row === null || obj === null)
-				return new Response("Not found\n", { status: 404,
+			const o = await store.object(diffKey(serial));
+			if (o === null)
+				return notFound();
+			/* Whole before answering, so a bad object is a 500. */
+			let body: Uint8Array;
+			try {
+				body = await gunzip(new Uint8Array(await o.arrayBuffer()));
+			} catch {
+				return new Response("The diff could not be read\n",
+				    { status: 500,
 				    headers: headers("text/plain; charset=utf-8") });
-			const h = headers("application/gzip");
-			h.set("content-disposition", "attachment; filename=\"" +
-			    m[1].replace(/^.*\//, "") + "\"");
-			h.set("cache-control", "max-age=31536000, immutable");
-			return new Response(req.method === "HEAD" ? null : obj.body,
+			}
+			const h = headers("text/plain; charset=utf-8");
+			h.set("cache-control", FRESH);
+			return new Response(req.method === "HEAD" ? null : body,
 			    { headers: h });
 		}
-		const icon = iconResponse(url.pathname, req.method === "HEAD",
-		    headers);
-		if (icon !== null)
-			return icon;
-		if (url.pathname === "/robots.txt")
-			return new Response("User-agent: *\nAllow: /\n",
-			    { headers: headers("text/plain; charset=utf-8") });
-		return new Response("Not found\n", { status: 404,
-		    headers: headers("text/plain; charset=utf-8") });
+		const copies = await store.copies(serial);
+		if (copies.length === 0)
+			return notFound();
+		const records = servedContent(copies.map((r) => ({
+		    content: r.content, confidence: r.confidence,
+		    quarantined: r.quarantined === 1,
+		    offered: r.derived === 1 })));
+		if (rv[2] === ".zone.gz" || rv[2] === ".zone.gz.json") {
+			const o = records === null ? null :
+			    await store.object(canonicalKey(records));
+			if (records === null || o === null)
+				return notFound();
+			const out = await recordsFile(recordsHeader(serial, records,
+			    copies.map(page)), new Uint8Array(await o.arrayBuffer()));
+			if (rv[2] === ".zone.gz.json") {
+				const [sources, results] = await Promise.all([
+				    store.sources(), store.complianceOf(serial)]);
+				const h = headers("application/json; charset=utf-8");
+				h.set("cache-control", FRESH);
+				return new Response(req.method === "HEAD" ? null :
+				    recordsSidecar({ serial, records,
+				    file: { sha256: await sha256(out), size: out.length },
+				    copies: copies.map(sidecarCopy), sources,
+				    compliance: results }), { headers: h });
+			}
+			const h = headers("application/gzip");
+			h.set("content-disposition",
+			    `attachment; filename="root.${serial}.zone.gz"`);
+			/* A copy held with more confidence may yet arrive. */
+			h.set("cache-control", FRESH);
+			return new Response(req.method === "HEAD" ? null : out,
+			    { headers: h });
+		}
+		const [changes, lines, near, said, checks] = await Promise.all([
+			store.changes(serial), store.lines(serial),
+			store.neighbours(serial), store.eventsOf([serial]),
+			store.complianceOf(serial),
+		]);
+		const d: RevisionData = { serial, copies: copies.map(page),
+		    records, changes, lines,
+		    said: (said.get(serial) ?? []).map((e) => e.text),
+		    notes: notesFor(NOTES, serial, said.get(serial) ?? [],
+		    true),
+		    older: near.older, newer: near.newer, checks };
+		const text = rv[2] === ".txt";
+		const h = headers(text ? "text/plain; charset=utf-8" :
+		    "text/html; charset=utf-8");
+		h.set("cache-control", FRESH);
+		return new Response(req.method === "HEAD" ? null : text ?
+		    revisionText(d) : revisionPage(d), { headers: h });
+	}
+	if (url.pathname === "/coverage" || url.pathname === "/coverage.txt") {
+		const now = Date.now();
+		const c = coverage(await store.held(), now,
+		    await store.filling(now - FILLING_MS));
+		const text = url.pathname === "/coverage.txt";
+		const h = headers(text ? "text/plain; charset=utf-8" :
+		    "text/html; charset=utf-8");
+		h.set("cache-control", FRESH);
+		return new Response(req.method === "HEAD" ? null : text ?
+		    coverageTextPage(c) : coveragePage(c), { headers: h });
+	}
+	if (url.pathname === "/notes" || url.pathname === "/notes.txt") {
+		const text = url.pathname === "/notes.txt";
+		const h = headers(text ? "text/plain; charset=utf-8" :
+		    "text/html; charset=utf-8");
+		h.set("cache-control", FRESH);
+		if (req.method === "HEAD")
+			return new Response(null, { headers: h });
+		const list = await listNotes(store, NOTES);
+		return new Response(text ? notesText(list) : notesPage(list),
+		    { headers: h });
+	}
+	if (url.pathname === "/sources" || url.pathname === "/sources.txt") {
+		const text = url.pathname === "/sources.txt";
+		const h = headers(text ? "text/plain; charset=utf-8" :
+		    "text/html; charset=utf-8");
+		h.set("cache-control", FRESH);
+		if (req.method === "HEAD")
+			return new Response(null, { headers: h });
+		const [list, held] = await Promise.all([store.sources(),
+		    store.sourceHeld()]);
+		const s = sourceStats(list, held);
+		return new Response(text ? sourcesTextPage(s) : sourcesPage(s),
+		    { headers: h });
+	}
+	const tm = TABLED.exec(url.pathname);
+	if (tm !== null) {
+		const text = tm[2] === ".txt";
+		const h = headers(text ? "text/plain; charset=utf-8" :
+		    "text/html; charset=utf-8");
+		h.set("cache-control", FRESH);
+		if (req.method === "HEAD")
+			return new Response(null, { headers: h });
+		const rows = await store.statRows();
+		return new Response(tm[1] === "size" ? (text ?
+		    sizeTextPage(sizePoints(rows)) : sizePage(sizePoints(rows))) :
+		    tm[1] === "dnssec" ? (text ?
+		    signTextPage(signPoints(rows)) : signPage(signPoints(rows))) :
+		    text ? keysTextPage(keyPoints(rows)) :
+		    keysPage(keyPoints(rows)), { headers: h });
+	}
+	if (url.pathname === "/feed") {
+		const h = headers("application/atom+xml; charset=utf-8");
+		h.set("cache-control", FRESH);
+		return new Response(req.method === "HEAD" ? null :
+		    await (async () => {
+			const rows = await store.feedChanges(FEED_ENTRIES);
+			const evs = await store.eventsOf(rows.map((r) =>
+			    r.serial));
+			const pics = await feedPictures(store, rows, evs);
+			return revisionsFeed(rows, (serial) => notesFor(NOTES,
+			    serial, evs.get(serial) ?? [], false), (serial) =>
+			    pics.get(serial) ?? []);
+		    })(), { headers: h });
+	}
+	const tf = TLD_FEED.exec(url.pathname);
+	if (tf !== null) {
+		const h = headers("application/atom+xml; charset=utf-8");
+		h.set("cache-control", FRESH);
+		if (req.method === "HEAD")
+			return new Response(null, { headers: h });
+		const rows = await store.tldLines(tf[1], FEED_ENTRIES);
+		const evs = await store.eventsOf(rows.map((r) => r.serial));
+		const mine = (serial: number) => (evs.get(serial) ?? [])
+		    .filter((e) => e.tld === tf[1]);
+		/* A TLD's events have no keys of the root zone's own. */
+		return new Response(tldFeed(tf[1], rows, (serial) =>
+		    notesFor(NOTES, serial, mine(serial), false), (serial) =>
+		    picturesFor(mine(serial), { now: null, before: null })),
+		    { headers: h });
+	}
+	const pm = PICTURE_PATH.exec(url.pathname);
+	if (pm !== null) {
+		return pictureResponse(await drawPicture(store, env.BROWSER,
+		    Number(pm[1]), pm[2] as Picture, Date.now()),
+		    req.method === "HEAD", headers);
+	}
+	const m = OBJECT.exec(url.pathname);
+	if (m !== null) {
+		const row = await store.byObject(m[1]);
+		const obj = row === null ? null : await store.object(m[1]);
+		if (row === null || obj === null)
+			return new Response("Not found\n", { status: 404,
+			    headers: headers("text/plain; charset=utf-8") });
+		const h = headers("application/gzip");
+		h.set("content-disposition", "attachment; filename=\"" +
+		    m[1].replace(/^.*\//, "") + "\"");
+		h.set("cache-control", "max-age=31536000, immutable");
+		return new Response(req.method === "HEAD" ? null : obj.body,
+		    { headers: h });
+	}
+	const icon = iconResponse(url.pathname, req.method === "HEAD",
+	    headers);
+	if (icon !== null)
+		return icon;
+	if (url.pathname === "/robots.txt")
+		return new Response("User-agent: *\nAllow: /\n",
+		    { headers: headers("text/plain; charset=utf-8") });
+	return new Response("Not found\n", { status: 404,
+	    headers: headers("text/plain; charset=utf-8") });
+}
+
+export default {
+	async fetch(req: Request, env: Env, ctx: ExecutionContext):
+	    Promise<Response> {
+		return front(req, env.LIMITER, caches.default, (p) =>
+		    ctx.waitUntil(p), () => answer(req, env));
 	},
 
 	/*

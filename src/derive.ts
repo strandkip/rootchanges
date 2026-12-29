@@ -37,7 +37,8 @@ import { type Stats, zoneStats } from "./stats.ts";
 import { checkRevision, complianceEvents, type Result } from
     "./compliance.ts";
 import { type TldDb } from "./ianadb.ts";
-import { batched, share, type Step } from "./work.ts";
+import { batched, MAX_TRIES, share, type Step, type Tries } from
+    "./work.ts";
 import { DAY_MS, dayOf } from "./coverage.ts";
 
 /*
@@ -57,6 +58,23 @@ export const DERIVE_BATCH = 50;
  * compared has no events, from its checks or otherwise, until then.
  */
 export const MAX_GAP_DAYS = 7;
+
+/*
+ * The most changes, and the most characters of them, kept for one
+ * revision, and the same for its events: a row in D1 holds no more than
+ * 2 MB. The root zone has some 1,500 TLDs, each with one line, so a real
+ * revision comes nowhere near.
+ */
+const MAX_KEPT = 5000;
+const MAX_KEPT_TEXT = 400_000;
+
+/* As many of the first of l as may be kept. */
+export function keep<T extends { text: string }>(l: T[]): T[] {
+	let size = 0;
+	const n = l.findIndex((x, i) => i >= MAX_KEPT ||
+	    (size += x.text.length) > MAX_KEPT_TEXT);
+	return n < 0 ? l : l.slice(0, n);
+}
 
 /* The day of a revision: its serial's date, or failing that, its time. */
 function dayOfKept(k: Kept): number {
@@ -90,7 +108,7 @@ export interface Derived {
 	error: string | null;
 }
 
-export interface DeriveStore {
+export interface DeriveStore extends Tries {
 	/*
 	 * Checked revisions with nothing worked out yet, or no numbers,
 	 * newest first, so that a back-fill never holds up today's.
@@ -173,14 +191,18 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	const earlier = prev === null || older === null ? [] :
 	    await checkRevision(prev.serial, null, prev.fetchedAt, older, { db,
 	    lookups: await store.lookupsFor(prev.serial, prev.fetchedAt) });
+	const events = prev === null ? [] : keep([...d.events,
+	    ...complianceEvents(earlier, compliance)]);
+	const lines = prev === null ? [] : keep(d.lines);
+	if (prev !== null && lines.length < d.lines.length)
+		lines.push({ tld: ".", text: `${d.lines.length - lines.length} ` +
+		    "more changes, too many to list." });
 	const changes: Changes = {
 		serial: k.serial, previous: prev?.serial ?? null,
 		nearest: prev === null ? held?.serial ?? null : null,
 		fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks,
 		tlds: d.tlds,
-		lines: prev === null ? [] : d.lines, rrsig: d.rrsig, nsec: d.nsec,
-		events: prev === null ? [] : [...d.events,
-		    ...complianceEvents(earlier, compliance)],
+		lines, rrsig: d.rrsig, nsec: d.nsec, events,
 		found: k.found ?? null,
 	};
 	return {
@@ -194,34 +216,53 @@ export async function deriveOne(store: DeriveStore, k: Kept):
 	};
 }
 
+/* What is saved for a revision that cannot be worked out. */
+function failed(k: Kept, error: string): Derived {
+	return { changes: { serial: k.serial, previous: null,
+	    fetchedAt: k.fetchedAt, origin: k.origin, checks: k.checks, tlds: 0,
+	    lines: [], rrsig: { added: 0, removed: 0 },
+	    nsec: { added: 0, removed: 0 }, events: [] }, added: 0, removed: 0,
+	    summary: "", full: null, stats: null, compliance: [], error };
+}
+
 /*
  * Working out what changed, a revision a step, newest first, from a
  * batch of up to limit. One whose records cannot be read is noted as a
  * problem and saved with its error, so that it is not tried again every
- * run (delete its row to try again); any other failure, such as the
- * archive not answering, is noted and tried again next run.
+ * run (delete its row to try again), and so is one that MAX_TRIES runs
+ * began and none finished or could save. Any other failure, such as the
+ * archive not answering, is noted and tried again next run. None holds
+ * up the revisions after it.
  */
 export function deriveStep(store: DeriveStore, now: number,
     { limit = DERIVE_BATCH }: { limit?: number } = {}): Step {
 	return batched(() => store.pending(limit), async (k) => {
+		const item = `changes in ${k.serial}`;
+		const what = `could not work out what changed in ${k.serial}: `;
 		let d: Derived;
+		if (await store.begin(item) > MAX_TRIES) {
+			d = failed(k, `${MAX_TRIES} runs began it and did not finish`);
+			await store.problem(now, what + d.error);
+		} else
+			try {
+				d = await deriveOne(store, k);
+			} catch (e) {
+				await store.problem(now, what + message(e));
+				if (!(e instanceof WireError || e instanceof ZoneError)) {
+					await store.finish(item);
+					return;
+				}
+				d = failed(k, message(e));
+			}
 		try {
-			d = await deriveOne(store, k);
+			await store.saveDerived(d, now);
 		} catch (e) {
-			const error = message(e);
-			await store.problem(now, `could not work out what changed in ` +
-			    `${k.serial}: ${error}`);
-			if (!(e instanceof WireError || e instanceof ZoneError))
-				return;
-			d = { changes: { serial: k.serial, previous: null,
-			    fetchedAt: k.fetchedAt, origin: k.origin,
-			    checks: k.checks, tlds: 0, lines: [],
-			    rrsig: { added: 0, removed: 0 },
-			    nsec: { added: 0, removed: 0 }, events: [] },
-			    added: 0, removed: 0, summary: "", full: null, stats: null,
-			    compliance: [], error };
+			/* Its count stays, so that it is given up in the end. */
+			await store.problem(now, `could not save what changed in ` +
+			    `${k.serial}: ${message(e)}`);
+			return;
 		}
-		await store.saveDerived(d, now);
+		await store.finish(item);
 	});
 }
 

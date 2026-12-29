@@ -25,7 +25,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { complianceEvents, LOOKUP_WINDOW } from "../src/compliance.ts";
 import { type TldDb } from "../src/ianadb.ts";
-import { daysApart, derive, type Derived, type DeriveStore, type Kept,
+import { daysApart, derive, type Derived, type DeriveStore, keep, type Kept,
     loadZone, MAX_GAP_DAYS }
     from "../src/derive.ts";
 import { headline, lineText, summaryText, thousands, title }
@@ -56,7 +56,21 @@ class Archive implements DeriveStore {
 	async read(object: string): Promise<Uint8Array | null> {
 		return this.kept.find((k) => k.object === object)?.bytes ?? null;
 	}
+	tries = new Map<string, number>();
+	/* A save this refuses throws, as D1 does when a row is too big. */
+	refuse: (d: Derived) => boolean = () => false;
+
+	async begin(item: string): Promise<number> {
+		const n = (this.tries.get(item) ?? 0) + 1;
+		this.tries.set(item, n);
+		return n;
+	}
+	async finish(item: string): Promise<void> {
+		this.tries.delete(item);
+	}
 	async saveDerived(d: Derived): Promise<void> {
+		if (this.refuse(d))
+			throw new Error("string or blob too big");
 		this.derived.set(d.changes.serial, d);
 	}
 	async problem(_at: number, text: string): Promise<void> {
@@ -216,6 +230,63 @@ test("A revision that cannot be read is noted, and saved only if it never will b
 	assert.equal(a.derived.has(2), false);
 	assert.equal(a.problems.length, 2);
 	assert.match(a.problems[0], /could not work out what changed in 2: 2\.zone is missing/);
+});
+
+test("A revision that cannot be saved holds up no other, and is given up",
+    async () => {
+	const a = new Archive();
+	a.add(2026121900, "zone", enc(baseZone(2026121900)));
+	a.add(2026121901, "zone", enc(baseZone(2026121901)));
+	a.refuse = (d) => d.changes.serial === 2026121901 && d.error === null;
+	await derive(a, NOW);
+	assert.deepEqual([...a.derived.keys()], [2026121900],
+	    "the older one is worked out all the same");
+	assert.match(a.problems[0], /^could not save what changed in 2026121901: /);
+	await derive(a, NOW);
+	await derive(a, NOW);
+	assert.equal(a.derived.has(2026121901), false);
+	await derive(a, NOW);
+	assert.equal(a.derived.get(2026121901)!.error,
+	    "3 runs began it and did not finish");
+	assert.equal(a.tries.size, 0);
+});
+
+test("A revision that ends the run each time is given up", async () => {
+	const a = new Archive();
+	a.add(2026121900, "zone", enc(baseZone(2026121900)));
+	/* Begun by three runs that never came back. */
+	a.tries.set("changes in 2026121900", 3);
+	await derive(a, NOW);
+	assert.match(a.derived.get(2026121900)!.error!, /did not finish/);
+	assert.equal(a.problems.length, 1);
+	/* The archive not answering is no reason to give up. */
+	const b = new Archive();
+	b.add(2, "zone", null);
+	for (let i = 0; i < 5; i++)
+		await derive(b, NOW);
+	assert.equal(b.derived.size, 0);
+	assert.equal(b.tries.size, 0);
+});
+
+test("The changes kept for one revision are limited", async () => {
+	const a = new Archive();
+	const many = Array.from({ length: 6000 }, (_, i) =>
+	    `t${i}.\t172800\tIN\tNS\tns1.example.`).join("\n");
+	a.add(2026121900, "zone", enc(baseZone(2026121900)));
+	a.add(2026121901, "zone", enc(baseZone(2026121901, many)));
+	await derive(a, NOW);
+	const c = a.derived.get(2026121901)!;
+	assert.equal(c.changes.lines.length, 5001);
+	assert.deepEqual(c.changes.lines.at(-1), { tld: ".",
+	    text: "1000 more changes, too many to list." });
+	assert.equal(c.changes.events.length, 5000);
+	assert.match(c.summary, /1000 more changes, too many to list/);
+	assert.equal(c.added, 6001, "the counts are of them all");
+	/* Few but long ones are limited too. */
+	const long = Array.from({ length: 10 }, () => ({ text:
+	    "x".repeat(90_000) }));
+	assert.equal(keep(long).length, 4);
+	assert.equal(keep(long.slice(0, 4)).length, 4);
 });
 
 const changes = {
