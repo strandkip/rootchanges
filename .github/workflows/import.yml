@@ -20,7 +20,8 @@
 
 # Puts a source's root zones into the Worker's inbox, which files them
 # a few a minute (decision 0007). Started by hand, from the Actions
-# tab: Import, Run workflow. Its files are not shown until the source
+# tab: Import, Run workflow, from main alone, since only main may use
+# the production environment. Its files are not shown until the source
 # is marked usable, nor offered for download until its terms allow.
 # Uses the CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets that
 # deploying uses, whose token can edit R2.
