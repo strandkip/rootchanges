@@ -215,10 +215,15 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		this.now = now;
 	}
 
-	/* The newest serial held from any source, usable or not. */
+	/*
+	 * The newest serial we have fetched, or hold from any source, usable
+	 * or not, with its ZONEMD and DNSSEC both checked. A copy with less
+	 * is not enough to say that the servers are behind.
+	 */
 	async latest(): Promise<number | null> {
 		const r = await this.db.prepare("SELECT max(serial) AS s FROM " +
-		    "revisions WHERE quarantined = 0").first<{ s: number | null }>();
+		    "revisions WHERE quarantined = 0 AND (origin = " +
+		    "'rootchanges' OR checks = 2)").first<{ s: number | null }>();
 		return r?.s ?? null;
 	}
 

@@ -46,6 +46,7 @@ import { ZoneError } from "./name.ts";
 import { type Revision, checkZone, message, sha256 } from "./poll.ts";
 import { soaSerial } from "./zone.ts";
 import { type TrustAnchor, ROOT_ANCHORS } from "./dnssec.ts";
+import { DAY_MS, serialDate } from "./coverage.ts";
 import { batched, share, type Step } from "./work.ts";
 
 /*
@@ -57,6 +58,19 @@ export const INBOX_BATCH = 50;
 /* The longest sidecar or zone the inbox takes, in octets. */
 const MAX_SIDECAR = 4096;
 export const MAX_INBOX_ZONE = 32 * 1024 * 1024;
+
+/* The day the signed root zone was first published: from 2010071501. */
+const ROOT_SIGNED = 20100715;
+
+/*
+ * The highest serial an archived zone can have: none is dated after
+ * today, give or take two days for clocks and time zones. A mistaken
+ * one would pass for the newest revision.
+ */
+function lastSerial(now: number): number {
+	const d = new Date(now + 2 * DAY_MS).toISOString().slice(0, 10);
+	return Number(d.replaceAll("-", "")) * 100 + 99;
+}
 
 export interface Sidecar {
 	source: string;
@@ -146,7 +160,7 @@ export function inboxName(key: string): { origin: string; name: string } |
  * fails, so that the zone stays in the inbox for the next run.
  */
 export async function fileOne(store: InboxStore, key: string,
-    anchors: TrustAnchor[] = ROOT_ANCHORS): Promise<string> {
+    now: number, anchors: TrustAnchor[] = ROOT_ANCHORS): Promise<string> {
 	const n = inboxName(key);
 	if (n === null)
 		return "not an inbox sidecar's name";
@@ -172,6 +186,8 @@ export async function fileOne(store: InboxStore, key: string,
 	const serial = soaSerial(rrs);
 	if (serial === null)
 		return "it has no SOA";
+	if (serial > lastSerial(now))
+		return `its serial, ${serial}, is in the future`;
 	const text = new TextEncoder().encode(canonicalText(rrs));
 	const content = await sha256(text);
 	const dataSource = side.dataSource ?? defaultDataSource(n.origin,
@@ -188,10 +204,11 @@ export async function fileOne(store: InboxStore, key: string,
 	};
 	/*
 	 * Before the root was signed, in July 2010, nothing can be checked;
-	 * after, a zone that fails its checks is quarantined.
+	 * after, a zone that fails its checks is quarantined, and so is one
+	 * with no DNSKEY to check it by.
 	 */
-	const signed = rrs.some((rr) => rr.type === 48 &&
-	    rr.owner.length === 0);
+	const signed = (serialDate(serial) ?? 0) > ROOT_SIGNED ||
+	    rrs.some((rr) => rr.type === 48 && rr.owner.length === 0);
 	await store.putCanonical(content, text);
 	if (c.checks === 0 && signed)
 		await store.quarantine(rev, body);
@@ -215,7 +232,7 @@ export function inboxStep(store: InboxStore, now: number,
 	return batched(() => store.inbox(limit), async (key) => {
 		let r: string;
 		try {
-			r = await fileOne(store, key, anchors);
+			r = await fileOne(store, key, now, anchors);
 		} catch (e) {
 			await store.problem(now, `could not file ${key}: ${message(e)}`);
 			return;

@@ -539,6 +539,12 @@ test("Revisions from a source not yet usable are held but never shown",
 	 * a newer one from any source means a server behind it is behind.
 	 */
 	add.run(2026121902, "d", 4, "zones/2026/2026121902.zone.gz", "saveroot");
+	assert.equal(await store.latest(), 2026121901, "but not unchecked ones");
+	d.db.prepare("UPDATE revisions SET checks = 1 WHERE serial = 2026121902")
+	    .run();
+	assert.equal(await store.latest(), 2026121901, "nor by DNSSEC alone");
+	d.db.prepare("UPDATE revisions SET checks = 2 WHERE serial = 2026121902")
+	    .run();
 	assert.equal(await store.latest(), 2026121902, "latest sees every source");
 	d.db.prepare("DELETE FROM revisions WHERE serial = 2026121902").run();
 	assert.deepEqual((await store.sources()).map((s) => s.name),

@@ -102,7 +102,8 @@ test("Archived zones are filed, checked as well as they can be", async (t) => {
 	    .customMetadata!.origin, "saveroot");
 	/* Held: not shown until the source is allowed. */
 	assert.deepEqual((await s.store.revisions(10)).map((r) => r.serial), []);
-	assert.equal(await s.store.latest(), 2015010100);
+	assert.equal(await s.store.latest(), null,
+	    "signatures alone do not say what the newest is");
 });
 
 test("Copies with the same records are kept once for each data source",
@@ -145,6 +146,36 @@ test("What the inbox cannot file is refused and removed", async (t) => {
 	assert.match(p[3], /d\.json: it has no SOA$/);
 	assert.match(p[4], /e\.json: inbox\/saveroot\/e\.zone\.gz is missing/);
 	assert.deepEqual([...s.bucket.objects.keys()], []);
+});
+
+test("A serial in the future is refused", async (t) => {
+	const s = await setup(t);
+	if (s === null)
+		return;
+	/* NOW is 19 December 2026. */
+	await s.add("saveroot", "a", await fullySigned(2099010100, s.keys));
+	await s.add("saveroot", "b", await fullySigned(4000000000, s.keys));
+	await s.add("saveroot", "c", await fullySigned(2026122200, s.keys));
+	await s.add("saveroot", "d", await fullySigned(2026122199, s.keys));
+	assert.equal(await fileInbox(s.store, NOW, { anchors: s.keys.anchors }), 4);
+	assert.deepEqual(s.rows().map((r: any) => r.serial), [2026122199]);
+	assert.deepEqual(s.problems().map((p: string) => p.replace(/^.*: /, "")),
+	    [2099010100, 4000000000, 2026122200].map((n) =>
+	    `its serial, ${n}, is in the future`));
+});
+
+test("A zone with no DNSKEY is quarantined once the root was signed",
+    async (t) => {
+	const s = await setup(t);
+	if (s === null)
+		return;
+	await s.add("saveroot", "a", baseZone(2010071500));
+	await s.add("saveroot", "b", baseZone(2010071600));
+	assert.equal(await fileInbox(s.store, NOW, { anchors: s.keys.anchors }), 2);
+	assert.deepEqual(s.rows().map((r: any) => [r.serial, r.quarantined]),
+	    [[2010071500, 0], [2010071600, 1]]);
+	assert.equal(await s.store.latest(), null,
+	    "neither says what the newest is");
 });
 
 test("A zone filed between two worked out has the later worked out again",
