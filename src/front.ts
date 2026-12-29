@@ -68,10 +68,16 @@ export async function front(req: Request, limiter: Limiter | undefined,
 	const read = req.method === "GET" || req.method === "HEAD";
 	const held = read ? await cache?.match(key).catch(() => undefined) :
 	    undefined;
-	if (held !== undefined)
-		return req.method === "HEAD" ?
-		    new Response(null, { status: held.status,
-		    headers: held.headers }) : held;
+	if (held !== undefined) {
+		/*
+		 * Cloudflare puts the zone's Browser Cache TTL, four hours,
+		 * in place of a shorter max-age in what its cache gives back.
+		 */
+		const headers = new Headers(held.headers);
+		headers.set("cache-control", FRESH);
+		return new Response(req.method === "HEAD" ? null : held.body,
+		    { status: held.status, headers });
+	}
 	const ok = await limiter?.limit({ key: clientKey(req.headers
 	    .get("cf-connecting-ip")) }).catch(() => ({ success: true }));
 	if (ok?.success === false)
