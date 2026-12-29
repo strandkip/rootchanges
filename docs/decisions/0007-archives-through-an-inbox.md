@@ -17,7 +17,11 @@ before, and files up to four inbox zones a run. Each is read, put in
 canonical form and checked as well as it can be: ZONEMD and DNSSEC
 where there is a ZONEMD it can check (`checks` 2), every signature
 where there is none (1), nothing before the root was signed (0). A
-signed zone that passes neither is quarantined. A copy whose records
+signed zone that passes neither is quarantined, and so is a zone dated
+after 15 July 2010 with no DNSKEY, since every root zone from then on is
+signed. A zone whose serial is dated more than two days ahead is
+refused; nearer than that, clocks and time zones could explain it, and
+its checks have to answer for it. A copy whose records
 the source already holds for that serial is dropped (decision card,
 19 December 2026: one copy per content per source). A zone that cannot
 be read is refused, noted as a problem, and taken out of the inbox; a
