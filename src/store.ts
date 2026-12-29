@@ -217,8 +217,9 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 
 	/*
 	 * The newest serial we have fetched, or hold from any source, usable
-	 * or not, with its ZONEMD and DNSSEC both checked. A copy with less
-	 * is not enough to say that the servers are behind.
+	 * or not (so from revisions, not the shown view), with its ZONEMD and
+	 * DNSSEC both checked. A copy with less is not enough to say that
+	 * the servers are behind.
 	 */
 	async latest(): Promise<number | null> {
 		const r = await this.db.prepare("SELECT max(serial) AS s FROM " +
