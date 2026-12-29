@@ -85,6 +85,8 @@ reference: never work in it). Get the DNS exactly right.
 - `src/inbox.ts`: filing zones from other people's archives, which
   `tools/import` puts in R2 under `inbox/`, a few each minute
   (decision 0007). `.github/workflows/import.yml` runs it, by hand.
+  It and the deploy take their Cloudflare token from the `production`
+  environment, which only `main` may use.
 - `src/front.ts`: the cache and the limit in front of the pages.
   `src/client.ts`: whom a request is counted against, an address or an
   IPv6 /64; the same file as korimako's.
