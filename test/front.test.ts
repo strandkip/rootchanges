@@ -31,7 +31,13 @@ function world(limit = Infinity) {
 	const seen: string[] = [];
 	let made = 0;
 	const cache: PageCache = {
-		match: async (k) => kept.get(k)?.clone(),
+		/* As Cloudflare's does, with the zone's Browser Cache TTL. */
+		match: async (k) => {
+			const r = kept.get(k);
+			return r && new Response(r.clone().body, { headers: {
+			    ...Object.fromEntries(r.headers),
+			    "cache-control": "max-age=14400" } });
+		},
 		put: async (k, r) => void kept.set(k, r),
 	};
 	const limiter = { limit: async ({ key }: { key: string }) => {
@@ -55,6 +61,8 @@ test("A page is made once while the cache holds it", async () => {
 	const w = world();
 	assert.equal(await (await w.ask("/size")).text(), "page 1");
 	assert.equal(await (await w.ask("/size?again")).text(), "page 1");
+	assert.equal((await w.ask("/size")).headers.get("cache-control"),
+	    "max-age=60", "a browser keeps it no longer than the first");
 	const head = await w.ask("/size", { method: "HEAD" });
 	assert.equal(await head.text(), "");
 	assert.equal(head.headers.get("cache-control"), "max-age=60");
