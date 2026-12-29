@@ -23,7 +23,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { checkSignatures } from "../src/dnssec.ts";
+import { checkSignatures, signatureReport } from "../src/dnssec.ts";
 import { parseZone } from "../src/zone.ts";
 import { checkZone } from "../src/poll.ts";
 import { baseZone, fullySigned, makeKeys, NOW, signedZone } from
@@ -33,8 +33,8 @@ test("Every signature in a fully signed zone verifies", async () => {
 	const keys = await makeKeys();
 	const z = await fullySigned(2015010100, keys);
 	const r = await checkSignatures(parseZone(z), [], keys.anchors);
-	/* DNSKEY, SOA, NS at the apex, and example.'s DS. */
-	assert.deepEqual(r, { ok: true, anchor: keys.ksk.tag, detail: "all 4 " +
+	/* DNSKEY, SOA, NS and NSEC at the apex, two NSEC and a DS below. */
+	assert.deepEqual(r, { ok: true, anchor: keys.ksk.tag, detail: "all 7 " +
 	    `signatures verify, the DNSKEY RRset's with the key with tag ` +
 	    `${keys.ksk.tag}` });
 });
@@ -69,7 +69,7 @@ test("An archived zone from before ZONEMD is graded by its signatures",
 	const c = await checkZone(z, null, keys.anchors);
 	assert.equal(c.checks, 1);
 	assert.equal(c.verified, false);
-	assert.match(c.detail, /^no ZONEMD; all 4 signatures verify/);
+	assert.match(c.detail, /^no ZONEMD; all 7 signatures verify/);
 	/* A fresh fetch needs its ZONEMD: no grade without one. */
 	assert.equal((await checkZone(z, NOW, keys.anchors)).checks, 0);
 	/* With a ZONEMD, the ZONEMD decides, archived or not. */
@@ -83,9 +83,9 @@ test("A ZONEMD that cannot be checked falls back to the signatures",
     async () => {
 	const keys = await makeKeys();
 	const z = await fullySigned(2023120600, keys);
-	/* The root's placeholder, from September to December 2023. */
-	const placeholder = z + ".\t86400\tIN\tZONEMD\t2023120600 1 241 " +
-	    "00".repeat(48) + "\n";
+	/* The root's placeholder, from September to December 2023, signed. */
+	const placeholder = await fullySigned(2023120600, keys,
+	    ".\t86400\tIN\tZONEMD\t2023120600 1 241 " + "00".repeat(48));
 	const c = await checkZone(parseZone(placeholder), null, keys.anchors);
 	assert.equal(c.checks, 1);
 	assert.match(c.detail, /^no ZONEMD with the SIMPLE scheme and a known /);
@@ -98,4 +98,55 @@ test("A ZONEMD that cannot be checked falls back to the signatures",
 	    "00".repeat(48) + "\n";
 	assert.equal((await checkZone(parseZone(stale), null, keys.anchors))
 	    .checks, 0);
+});
+
+test("A signed zone with a signature or a record taken out fails",
+    async () => {
+	const keys = await makeKeys();
+	const z = (await fullySigned(2015010100, keys)).trimEnd().split("\n");
+	const without = async (...what: RegExp[]) => (await checkSignatures(
+	    parseZone(z.filter((l) => !what.some((w) => w.test(l)))
+	    .join("\n") + "\n"), [], keys.anchors));
+	const cases: [RegExp[], string][] = [
+		[[/^\.\t.*RRSIG\tSOA/], "there is no signature over . SOA"],
+		[[/^\.\t.*RRSIG\tNS /], "there is no signature over . NS"],
+		[[/^example\.\t.*RRSIG\tDS/],
+		    "there is no signature over example. DS"],
+		[[/^example\.\t.*RRSIG\tNSEC/],
+		    "there is no signature over example. NSEC"],
+		/* The records and their signatures both. */
+		[[/^example\.\t.*\tDS[\t ]/],
+		    "example. has no DS, which its NSEC lists"],
+		[[/^example\.\t.*\tNSEC[\t ]/], "example. has no NSEC"],
+		[[/\tNSEC[\t ]/], ". has no NSEC"],
+	];
+	for (const [what, detail] of cases)
+		assert.deepEqual(await without(...what), { ok: false,
+		    anchor: keys.ksk.tag, detail });
+	/* An address under no cut is not signed, and is not held against it. */
+	assert.equal((await without()).ok, true);
+});
+
+test("Repeated records and signatures cost no more to check", async () => {
+	const keys = await makeKeys();
+	const z = await fullySigned(2015010100, keys);
+	const l = z.split("\n");
+	const again = l.filter((x) => /^\.\t.*\tNS\t/.test(x)).join("\n") + "\n";
+	const sig = l.find((x) => /^\.\t.*\tRRSIG\tNS /.test(x))! + "\n";
+	const rrs = parseZone(z + again.repeat(20000) + sig.repeat(4000));
+	const start = Date.now();
+	const r = await checkSignatures(rrs, [], keys.anchors);
+	assert.match(r.detail, /^all 7 signatures verify/);
+	const s = await signatureReport(rrs, [], keys.anchors);
+	assert.deepEqual([s.ksk.total, s.zsk.total, s.zsk.bad], [1, 6, []]);
+	assert.ok(Date.now() - start < 10000, `${Date.now() - start} ms`);
+});
+
+test("A crowd of keys or signatures at the apex is not tried", async () => {
+	const keys = await makeKeys();
+	const z = await fullySigned(2015010100, keys);
+	const key = z.split("\n").find((x) => /\tDNSKEY\t256/.test(x))! + "\n";
+	const r = await checkSignatures(parseZone(z + key.repeat(100)), [],
+	    keys.anchors);
+	assert.match(r.detail, /^too many keys or signatures at the apex/);
 });

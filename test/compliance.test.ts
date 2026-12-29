@@ -269,10 +269,19 @@ test("Every signature verifies, the KSK's and the ZSK's apart", async () => {
 		assert.deepEqual(k, { check: "ksk-signatures",
 		    verdict: "consistent", detail: "the one signature over the " +
 		    "DNSKEY RRset verifies" });
-		assert.equal((await check("zsk-signatures", z, NOW, 2026122000,
-		    keys.anchors)).verdict, "consistent");
 	}
 	const z = await fullySigned(2026122100, keys);
+	assert.equal((await check("zsk-signatures", z, NOW, 2026122000,
+	    keys.anchors)).verdict, "consistent");
+	/* A signature taken out, over a DS and over the DNSKEY RRset. */
+	const without = (what: string) => z.split("\n").filter((l) =>
+	    !l.includes(what)).join("\n");
+	assert.equal((await check("zsk-signatures", without("\tRRSIG\tDS "),
+	    NOW, 2026122000, keys.anchors)).detail,
+	    "no signature over example. DS");
+	assert.match((await check("ksk-signatures", without(
+	    "\tRRSIG\tDNSKEY "), NOW, 2026122000, keys.anchors)).detail,
+	    /no signature over \. DNSKEY/);
 	/* A DS changed after signing: the ZSK's work, not the KSK's. */
 	const bad = z.replace("12345 13 2", "12346 13 2");
 	const zr = await check("zsk-signatures", bad, NOW, 2026122000,

@@ -26,14 +26,14 @@
  * and cut down.
  */
 
-import { type Name, cmpBytes, compareNames, nameText, nameWire } from
-    "./name.ts";
+import { type Name, cmpBytes, compareNames, lower, nameText, nameWire }
+    from "./name.ts";
 import { typeText } from "./rdata.ts";
 import { algorithmName } from "./registry.ts";
 import { type RR } from "./zone.ts";
 import { ZONEMD } from "./zonemd.ts";
 
-const DNSKEY = 48, RRSIG = 46;
+const NS = 2, SOA = 6, DS = 43, RRSIG = 46, NSEC = 47, DNSKEY = 48;
 const subtle = crypto.subtle;
 
 export interface TrustAnchor {
@@ -236,12 +236,21 @@ async function importKey(k: Key): Promise<CryptoKey | null> {
  */
 export function signedData(sig: Sig, owner: Name, type: number,
     klass: number, rdatas: Uint8Array[]): Uint8Array {
+	return signedSorted(sig, owner, type, klass, sortedSet(rdatas));
+}
+
+function sortedSet(rdatas: Uint8Array[]): Uint8Array[] {
+	return [...rdatas].sort(cmpBytes).filter((r, i, a) =>
+	    i === 0 || cmpBytes(r, a[i - 1]) !== 0);
+}
+
+/* The same, of RDATA that sortedSet() has been through. */
+function signedSorted(sig: Sig, owner: Name, type: number, klass: number,
+    sorted: Uint8Array[]): Uint8Array {
 	let o = nameWire(owner);
 	if (sig.labels < owner.length)
 		o = nameWire([Uint8Array.of(0x2a),
 		    ...owner.slice(owner.length - sig.labels)]);
-	const sorted = [...rdatas].sort(cmpBytes).filter((r, i, a) =>
-	    i === 0 || cmpBytes(r, a[i - 1]) !== 0);
 	const parts: Uint8Array[] = [sig.head];
 	const t = sig.originalTtl;
 	for (const r of sorted) {
@@ -292,6 +301,13 @@ export interface DnssecResult {
 }
 
 /*
+ * The most keys, or signatures over one RRset, that checkDnssec takes
+ * at the apex, since it tries each signature with each key. The root
+ * zone has had no more than a handful of either.
+ */
+const MAX_APEX = 100;
+
+/*
  * Checks that the apex DNSKEY RRset is signed by a key a trust anchor
  * names, and that the apex ZONEMD RRset is signed by a key in that
  * RRset. nowMs, if given, is when the signatures must be current; a
@@ -310,6 +326,11 @@ export async function checkDnssec(rrs: RR[], origin: Name,
 	    .filter((k): k is Key => k !== null && (k.flags & 0x0100) !== 0);
 	if (keys.length === 0)
 		return { ok: false, detail: "no DNSKEY at the apex" };
+
+	if (keys.length > MAX_APEX || sigsOver(DNSKEY).length > MAX_APEX ||
+	    sigsOver(ZONEMD).length > MAX_APEX)
+		return { ok: false, detail: "too many keys or signatures at the " +
+		    "apex to check" };
 
 	const current = (s: Sig) => nowMs === null || sigCurrent(s, nowMs);
 	const dnskeyData = rrset(DNSKEY).map((rr) => rr.rdata);
@@ -367,12 +388,129 @@ export async function checkDnssec(rrs: RR[], origin: Name,
 	    "no valid signature over the ZONEMD RRset" };
 }
 
+/* One RRset, its RDATA sorted once for all the signatures over it. */
+interface RRset {
+	owner: Name;
+	type: number;
+	klass: number;
+	rdatas: Uint8Array[];
+}
+
+const setId = (owner: Name, type: number) =>
+    `${hexOf(nameWire(owner))}/${type}`;
+
+/*
+ * A zone's RRsets, by setId, and its RRSIG records, each once however
+ * often it is repeated.
+ */
+function gather(rrs: RR[]): { sets: Map<string, RRset>; sigs: RR[] } {
+	const sets = new Map<string, RRset>();
+	const sigs: RR[] = [];
+	const seen = new Set<string>();
+	for (const rr of rrs) {
+		const k = setId(rr.owner, rr.type);
+		if (rr.type === RRSIG) {
+			const one = `${k}/${hexOf(rr.rdata)}`;
+			if (!seen.has(one))
+				sigs.push(rr);
+			seen.add(one);
+			continue;
+		}
+		const s = sets.get(k);
+		if (s === undefined)
+			sets.set(k, { owner: rr.owner, type: rr.type,
+			    klass: rr.klass, rdatas: [rr.rdata] });
+		else
+			s.rdatas.push(rr.rdata);
+	}
+	for (const s of sets.values())
+		s.rdatas = sortedSet(s.rdatas);
+	return { sets, sigs };
+}
+
+/*
+ * The RRsets that a signed root zone must have signatures over, and
+ * this one does not: everything at the apex, and DS and NSEC below it.
+ * A delegation's NS and glue are not signed (RFC 4035 section 2.2), and
+ * an address under no cut, orphan glue, is not held against the zone.
+ */
+function unsignedSets(sets: Map<string, RRset>, sigs: RR[], origin: Name):
+    RRset[] {
+	const covered = new Set<string>();
+	for (const rr of sigs) {
+		const s = parseSig(rr.rdata);
+		if (s !== null)
+			covered.add(setId(rr.owner, s.typeCovered));
+	}
+	return [...sets].filter(([k, s]) => !covered.has(k) &&
+	    (s.type === DS || s.type === NSEC ||
+	    compareNames(s.owner, origin) === 0)).map(([, s]) => s);
+}
+
+/*
+ * What NSEC says the zone should hold and it does not, or null: every
+ * delegation has an NSEC (RFC 4035 section 2.3), and the types it lists
+ * are there.
+ */
+function missingByNsec(sets: Map<string, RRset>, sigs: RR[]):
+    string | null {
+	const signed = new Set(sigs.map((rr) => hexOf(nameWire(rr.owner))));
+	for (const s of sets.values()) {
+		if ((s.type === NS || s.type === SOA) &&
+		    !sets.has(setId(s.owner, NSEC)))
+			return `${nameText(s.owner)} has no NSEC`;
+		if (s.type !== NSEC)
+			continue;
+		for (const r of s.rdatas)
+			for (const t of parseNsec(r)?.types ?? [])
+				if (t === RRSIG ? !signed.has(hexOf(nameWire(
+				    s.owner))) : !sets.has(setId(s.owner, t)))
+					return `${nameText(s.owner)} has no ` +
+					    `${typeText(t)}, which its NSEC lists`;
+	}
+	return null;
+}
+
+/* An NSEC record's next name, lowercased, and the types its bitmap lists. */
+export function parseNsec(w: Uint8Array):
+    { next: Name, types: number[] } | null {
+	const next: Name = [];
+	let p = 0;
+	for (;;) {
+		if (p >= w.length)
+			return null;
+		const len = w[p];
+		if (len === 0)
+			break;
+		if (len > 63 || p + 1 + len > w.length)
+			return null;
+		next.push(w.subarray(p + 1, p + 1 + len));
+		p += 1 + len;
+	}
+	p++;
+	const types: number[] = [];
+	while (p < w.length) {
+		if (p + 2 > w.length)
+			return null;
+		const win = w[p], len = w[p + 1];
+		if (len === 0 || len > 32 || p + 2 + len > w.length)
+			return null;
+		for (let i = 0; i < len; i++)
+			for (let b = 0; b < 8; b++)
+				if (w[p + 2 + i] & (0x80 >> b))
+					types.push(win * 256 + i * 8 + b);
+		p += 2 + len;
+	}
+	return { next: lower(next.reverse()), types };
+}
+
 /*
  * For a zone from before ZONEMD, which has no digest to check: does
  * every signature in it verify, with a key from an apex DNSKEY RRset
- * that a trust anchor's key signs? Validity periods are not checked,
- * since an archived zone's signatures have long expired. A zone with
- * no signatures at all, from before the root was signed, fails.
+ * that a trust anchor's key signs, and is none missing? Validity
+ * periods are not checked, since an archived zone's signatures have
+ * long expired. A zone with no signatures at all, from before the root
+ * was signed, fails.
  */
 export async function checkSignatures(rrs: RR[], origin: Name,
     anchors: TrustAnchor[]): Promise<DnssecResult> {
@@ -383,35 +521,21 @@ export async function checkSignatures(rrs: RR[], origin: Name,
 	    compareNames(rr.owner, origin) === 0)
 	    .map((rr) => parseKey(rr.rdata))
 	    .filter((k): k is Key => k !== null && (k.flags & 0x0100) !== 0);
-	const sets = new Map<string, RR[]>();
-	const id = (owner: Name, type: number) =>
-	    `${hexOf(nameWire(owner))}/${type}`;
-	for (const rr of rrs)
-		if (rr.type !== RRSIG) {
-			const k = id(rr.owner, rr.type);
-			const l = sets.get(k);
-			if (l === undefined)
-				sets.set(k, [rr]);
-			else
-				l.push(rr);
-		}
+	const { sets, sigs } = gather(rrs);
 	const cache = new Map<Key, CryptoKey | null>();
 	let n = 0;
-	for (const rr of rrs) {
-		if (rr.type !== RRSIG)
-			continue;
+	for (const rr of sigs) {
 		const s = parseSig(rr.rdata);
 		const set = s === null ? undefined :
-		    sets.get(id(rr.owner, s.typeCovered));
+		    sets.get(setId(rr.owner, s.typeCovered));
 		let good = false;
 		if (s !== null && set !== undefined)
 			for (const k of keys) {
 				if (k.tag !== s.keyTag || ((k.flags & 0x0080) !== 0 &&
 				    s.typeCovered !== DNSKEY))
 					continue;
-				if (await verify(k, s, signedData(s, rr.owner,
-				    s.typeCovered, set[0].klass,
-				    set.map((x) => x.rdata)), cache)) {
+				if (await verify(k, s, signedSorted(s, rr.owner,
+				    s.typeCovered, set.klass, set.rdatas), cache)) {
 					good = true;
 					break;
 				}
@@ -423,6 +547,12 @@ export async function checkSignatures(rrs: RR[], origin: Name,
 			    "verify" };
 		n++;
 	}
+	const bare = unsignedSets(sets, sigs, origin);
+	const missing = bare.length > 0 ? "there is no signature over " +
+	    `${nameText(bare[0].owner)} ${typeText(bare[0].type)}` :
+	    missingByNsec(sets, sigs);
+	if (missing !== null)
+		return { ok: false, anchor: first.anchor, detail: missing };
 	return { ok: true, anchor: first.anchor, detail: `all ${n} ` +
 	    `signatures verify, the DNSKEY RRset's with the key with tag ` +
 	    `${first.anchor}` };
@@ -439,6 +569,7 @@ function hexOf(b: Uint8Array): string {
 export interface SignerReport {
 	total: number;		/* signatures of this kind */
 	bad: string[];		/* "OWNER TYPE" of each that does not verify */
+	missing: string[];	/* "OWNER TYPE" of each RRset without one */
 	unverifiable: string[];	/* algorithms this runtime cannot check */
 }
 
@@ -465,18 +596,7 @@ export async function signatureReport(rrs: RR[], origin: Name,
 	const keys = rrs.filter((rr) => rr.type === DNSKEY && atApex(rr))
 	    .map((rr) => parseKey(rr.rdata))
 	    .filter((k): k is Key => k !== null && (k.flags & 0x0100) !== 0);
-	const sets = new Map<string, RR[]>();
-	const id = (owner: Name, type: number) =>
-	    `${hexOf(nameWire(owner))}/${type}`;
-	for (const rr of rrs)
-		if (rr.type !== RRSIG) {
-			const k = id(rr.owner, rr.type);
-			const l = sets.get(k);
-			if (l === undefined)
-				sets.set(k, [rr]);
-			else
-				l.push(rr);
-		}
+	const { sets, sigs } = gather(rrs);
 	const named = new Set<Key>();
 	for (const k of keys)
 		for (const a of anchors)
@@ -484,11 +604,9 @@ export async function signatureReport(rrs: RR[], origin: Name,
 				named.add(k);
 	const cache = new Map<Key, CryptoKey | null>();
 	const out: SignatureReport = { anchored: false,
-	    ksk: { total: 0, bad: [], unverifiable: [] },
-	    zsk: { total: 0, bad: [], unverifiable: [] } };
-	for (const rr of rrs) {
-		if (rr.type !== RRSIG)
-			continue;
+	    ksk: { total: 0, bad: [], missing: [], unverifiable: [] },
+	    zsk: { total: 0, bad: [], missing: [], unverifiable: [] } };
+	for (const rr of sigs) {
 		const s = parseSig(rr.rdata);
 		const dnskey = s !== null && s.typeCovered === DNSKEY && atApex(rr);
 		const r = dnskey ? out.ksk : out.zsk;
@@ -496,7 +614,7 @@ export async function signatureReport(rrs: RR[], origin: Name,
 		const what = `${nameText(rr.owner)} ` +
 		    (s === null ? "RRSIG" : typeText(s.typeCovered));
 		const set = s === null ? undefined :
-		    sets.get(id(rr.owner, s.typeCovered));
+		    sets.get(setId(rr.owner, s.typeCovered));
 		if (s === null || set === undefined) {
 			r.bad.push(what);
 			continue;
@@ -516,9 +634,8 @@ export async function signatureReport(rrs: RR[], origin: Name,
 				unknown = true;
 				continue;
 			}
-			if (await verify(k, s, signedData(s, rr.owner,
-			    s.typeCovered, set[0].klass, set.map((x) => x.rdata)),
-			    cache)) {
+			if (await verify(k, s, signedSorted(s, rr.owner,
+			    s.typeCovered, set.klass, set.rdatas), cache)) {
 				good = true;
 				if (dnskey && named.has(k))
 					out.anchored = true;
@@ -532,5 +649,8 @@ export async function signatureReport(rrs: RR[], origin: Name,
 		else
 			r.bad.push(what);
 	}
+	for (const s of unsignedSets(sets, sigs, origin))
+		(s.type === DNSKEY ? out.ksk : out.zsk).missing.push(
+		    `${nameText(s.owner)} ${typeText(s.type)}`);
 	return out;
 }

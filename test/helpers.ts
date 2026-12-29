@@ -100,14 +100,18 @@ async function sign(rrs: RR[], type: number, key: Awaited<ReturnType<
 /*
  * A root zone from before ZONEMD: every authoritative RRset signed,
  * the DNSKEY RRset by the KSK and the rest by the ZSK, as the root
- * was from 2010. Delegations' NS and glue are not signed.
+ * was from 2010, with its NSEC chain. Delegations' NS and glue are not
+ * signed.
  */
-export async function fullySigned(serial: number, keys: Keys):
+export async function fullySigned(serial: number, keys: Keys, extra = ""):
     Promise<string> {
-	let text = baseZone(serial);
+	let text = baseZone(serial, extra);
 	for (const k of [keys.ksk, keys.zsk])
 		text += `.\t172800\tIN\tDNSKEY\t${(k.rdata[0] << 8) | k.rdata[1]} ` +
 		    `3 13 ${b64(k.rdata.subarray(4))}\n`;
+	text += ".\t86400\tIN\tNSEC\texample. NS SOA RRSIG NSEC DNSKEY\n" +
+	    "example.\t86400\tIN\tNSEC\txn--p1ai. NS DS RRSIG NSEC\n" +
+	    "xn--p1ai.\t86400\tIN\tNSEC\t. NS RRSIG NSEC\n";
 	const rrs = parseZone(text);
 	const lines: string[] = [];
 	const seen = new Set<string>();
@@ -117,7 +121,7 @@ export async function fullySigned(serial: number, keys: Keys):
 			continue;
 		seen.add(id);
 		const apex = rr.owner.length === 0;
-		if (!apex && rr.type !== 43)	/* DS alone below the apex */
+		if (!apex && rr.type !== 43 && rr.type !== 47)	/* DS and NSEC */
 			continue;
 		lines.push(await sign(rrs, rr.type, rr.type === 48 ? keys.ksk :
 		    keys.zsk, rr.ttl, rr.owner));

@@ -702,6 +702,18 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		await this.bucket.delete(keys);
 	}
 
+	async begin(item: string): Promise<number> {
+		const r = await this.db.prepare("INSERT INTO tries (item, n) " +
+		    "VALUES (?1, 1) ON CONFLICT (item) DO UPDATE SET n = n + 1 " +
+		    "RETURNING n").bind(item).first<{ n: number }>();
+		return r?.n ?? 1;
+	}
+
+	async finish(item: string): Promise<void> {
+		await this.db.prepare("DELETE FROM tries WHERE item = ?1")
+		    .bind(item).run();
+	}
+
 	async isSource(origin: string): Promise<boolean> {
 		return await this.db.prepare("SELECT 1 AS x FROM sources WHERE " +
 		    "name = ?1").bind(origin).first() !== null;
@@ -960,9 +972,14 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 			    "AND serial IN (" + some.map((_, j) => `?${j + 1}`)
 			    .join(",") + ") ORDER BY serial, ord").bind(...some)
 			    .all<EventKey & { serial: number }>();
-			for (const r of results)
-				m.set(r.serial, [...(m.get(r.serial) ?? []),
-				    { kind: r.kind, tld: r.tld, text: r.text }]);
+			for (const r of results) {
+				const e = { kind: r.kind, tld: r.tld, text: r.text };
+				const l = m.get(r.serial);
+				if (l === undefined)
+					m.set(r.serial, [e]);
+				else
+					l.push(e);
+			}
 		}
 		return m;
 	}
