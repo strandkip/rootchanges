@@ -159,11 +159,14 @@ export function diffKey(serial: number): string {
 }
 
 /*
- * The serials the feeds offer: those rootchanges fetched itself, as they
- * came. Revisions back-filled from archives are history, not news, and
- * filing them would otherwise fill the feeds with old serials.
+ * Whether the serial in a column is one the feeds offer: those
+ * rootchanges fetched itself, as they came. Revisions back-filled from
+ * archives are history, not news, and filing them would otherwise fill
+ * the feeds with old serials. It looks up that serial alone: serial IN
+ * (SELECT serial FROM shown ...) reads every revision held, each time.
  */
-const FETCHED = "(SELECT serial FROM shown WHERE origin = 'rootchanges')";
+const fetched = (column: string) => "EXISTS (SELECT 1 FROM shown f WHERE " +
+    `f.serial = ${column} AND f.origin = 'rootchanges')`;
 
 export interface ChangeRow {
 	serial: number;
@@ -359,9 +362,13 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 
 	async byObject(key: string): Promise<Row | null> {
 		/* Only our own fetches are offered as received (decision 0010). */
-		return this.db.prepare("SELECT * FROM shown WHERE object = ?1 " +
-		    "AND origin = 'rootchanges'")
-		    .bind(key).first<Row>();
+		/* By the serial that its name begins with, which has an index. */
+		const serial = /\/([0-9]+)[^/]*$/.exec(key);
+		if (serial === null)
+			return null;
+		return this.db.prepare("SELECT * FROM shown WHERE serial = ?2 " +
+		    "AND object = ?1 AND origin = 'rootchanges'")
+		    .bind(key, Number(serial[1])).first<Row>();
 	}
 
 	/*
@@ -378,24 +385,35 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * worked out.
 	 */
 	async pending(limit: number): Promise<Kept[]> {
-		const { results } = await this.db.prepare("SELECT r.serial, " +
-		    "r.kind, r.object, r.fetched_at AS fetchedAt, r.origin, " +
-		    "r.checks, (SELECT min(coalesce(a.filed_at, CASE WHEN " +
-		    "a.origin = 'rootchanges' THEN a.fetched_at END)) FROM shown a " +
-		    "WHERE a.serial = r.serial) AS found FROM preferred r " +
-		    "LEFT JOIN changes c ON c.serial = r.serial LEFT JOIN stats s " +
-		    "ON s.serial = r.serial WHERE c.serial IS NULL OR " +
-		    "((s.serial IS NULL OR s.keys IS NULL OR c.events IS NULL OR " +
+		/*
+		 * The serials first, and only then, for those, the preferred copy:
+		 * the preferred view sorts every revision held when it is not
+		 * given serials, and this runs every minute.
+		 */
+		const due = await this.db.prepare("SELECT serial FROM (SELECT " +
+		    "r.serial FROM shown r WHERE r.quarantined = 0 AND NOT EXISTS " +
+		    "(SELECT 1 FROM changes c WHERE c.serial = r.serial) UNION " +
+		    "SELECT c.serial FROM changes c LEFT JOIN stats s ON s.serial " +
+		    "= c.serial WHERE " +
+		    "(s.serial IS NULL OR s.keys IS NULL OR c.events IS NULL OR " +
 		    "c.compliance IS NULL OR (c.computed_at < c.fetched_at + ?2 " +
 		    "AND ?3 >= c.fetched_at + ?2 AND c.fetched_at >= (SELECT " +
 		    "min(at) FROM dns_lookups) - ?2) OR (EXISTS (SELECT 1 FROM " +
 		    "dns_lookups l WHERE l.serial = c.serial AND l.at > " +
 		    "c.computed_at) AND NOT EXISTS (SELECT 1 FROM ns_due n WHERE " +
-		    "n.serial = c.serial))) " +
-		    "AND c.error IS NULL) " +
-		    "ORDER BY r.serial DESC LIMIT ?1").bind(limit, LOOKUP_WINDOW,
-		    this.now()).all<Kept>();
-		return results;
+		    "n.serial = c.serial))) AND c.error IS NULL AND EXISTS (SELECT " +
+		    "1 FROM shown x WHERE x.serial = c.serial AND x.quarantined = " +
+		    "0)) ORDER BY serial DESC LIMIT ?1").bind(limit, LOOKUP_WINDOW,
+		    this.now()).all<{ serial: number }>();
+		if (due.results.length === 0)
+			return [];
+		const rows = await this.db.batch<Kept>(due.results.map((d) =>
+		    this.db.prepare("SELECT r.serial, r.kind, r.object, " +
+		    "r.fetched_at AS fetchedAt, r.origin, r.checks, (SELECT " +
+		    "min(coalesce(a.filed_at, CASE WHEN a.origin = 'rootchanges' " +
+		    "THEN a.fetched_at END)) FROM shown a WHERE a.serial = ?1) AS " +
+		    "found FROM preferred r WHERE r.serial = ?1").bind(d.serial)));
+		return rows.flatMap((r) => r.results);
 	}
 
 	/*
@@ -420,10 +438,29 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	async before(serial: number): Promise<Kept | null> {
-		return this.db.prepare("SELECT serial, kind, object, fetched_at " +
-		    "AS fetchedAt, origin, checks FROM preferred WHERE serial < ?1 " +
-		    "ORDER BY " +
-		    "serial DESC LIMIT 1").bind(serial).first<Kept>();
+		return this.preferred(await this.beside(serial, "<"));
+	}
+
+	/*
+	 * The nearest serial held either side of one, among those the
+	 * preferred view has. It walks the index from serial, and stops at
+	 * the first, where a min() or max() of the view reads all of it.
+	 */
+	private async beside(serial: number, side: "<" | ">"):
+	    Promise<number | null> {
+		return this.db.prepare("SELECT serial FROM shown WHERE " +
+		    `quarantined = 0 AND serial ${side} ?1 ORDER BY serial ` +
+		    (side === "<" ? "DESC " : "") + "LIMIT 1").bind(serial)
+		    .first<number>("serial");
+	}
+
+	/* A serial's preferred copy. */
+	private async preferred(serial: number | null): Promise<Kept | null> {
+		if (serial === null)
+			return null;
+		return this.db.prepare("SELECT serial, kind, object, fetched_at AS " +
+		    "fetchedAt, origin, checks FROM preferred WHERE serial = ?1")
+		    .bind(serial).first<Kept>();
 	}
 
 	/* From every source, held ones too, so that copies can be compared. */
@@ -485,7 +522,8 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	/* Serials with a copy graded by an older rule, newest first. */
 	async ungraded(limit: number): Promise<number[]> {
 		const { results } = await this.db.prepare("SELECT DISTINCT serial " +
-		    "FROM revisions WHERE graded < ?1 ORDER BY serial DESC LIMIT ?2")
+		    "FROM revisions INDEXED BY revisions_graded WHERE graded < ?1 " +
+		    "ORDER BY serial DESC LIMIT ?2")
 		    .bind(CONFIDENCE_RULE, limit).all<{ serial: number }>();
 		return results.map((r) => r.serial);
 	}
@@ -569,10 +607,11 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	async unrecordedNewest(): Promise<Kept | null> {
-		return this.db.prepare("SELECT serial, kind, object, fetched_at AS " +
-		    "fetchedAt, origin, checks FROM preferred WHERE serial = " +
-		    "(SELECT max(serial) FROM preferred) AND serial NOT IN " +
-		    "(SELECT serial FROM ns_recorded)").first<Kept>();
+		const newest = await this.beside(Number.MAX_SAFE_INTEGER, "<");
+		if (newest === null || await this.db.prepare("SELECT 1 AS x FROM " +
+		    "ns_recorded WHERE serial = ?1").bind(newest).first() !== null)
+			return null;
+		return this.preferred(newest);
 	}
 
 	async recordGlue(serial: number, at: number, names: string[],
@@ -728,10 +767,12 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	}
 
 	async rederiveAfter(serial: number): Promise<void> {
-		const next = "(SELECT min(serial) FROM preferred WHERE serial > ?1)";
+		const next = await this.beside(serial, ">");
+		if (next === null)
+			return;
 		await this.db.batch(["changes", "tld_changes"].map((t) =>
-		    this.db.prepare(`DELETE FROM ${t} WHERE serial = ${next}`)
-		    .bind(serial)));
+		    this.db.prepare(`DELETE FROM ${t} WHERE serial = ?1`)
+		    .bind(next)));
 	}
 
 	async read(object: string): Promise<Uint8Array | null> {
@@ -797,7 +838,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 
 	async changes(serial: number): Promise<ChangeRow | null> {
 		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1 " +
-		    "AND serial IN (SELECT serial FROM shown)")
+		    "AND EXISTS (SELECT 1 FROM shown WHERE serial = ?1)")
 		    .bind(serial).first<ChangeRow>();
 	}
 
@@ -806,14 +847,15 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 			return new Map();
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
 		    `WHERE serial IN (${serials.map((_, i) => `?${i + 1}`).join(",")}) ` +
-		    "AND serial IN (SELECT serial FROM shown)")
+		    "AND EXISTS (SELECT 1 FROM shown s WHERE s.serial = " +
+		    "changes.serial)")
 		    .bind(...serials).all<ChangeRow>();
 		return new Map(results.map((r) => [r.serial, r]));
 	}
 
 	async recentChanges(limit: number): Promise<ChangeRow[]> {
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
-		    "WHERE error IS NULL AND serial IN " + FETCHED +
+		    "WHERE error IS NULL AND " + fetched("changes.serial") +
 		    " ORDER BY serial DESC LIMIT ?1").bind(limit)
 		    .all<ChangeRow>();
 		return results;
@@ -828,7 +870,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		const { results } = await this.db.prepare("SELECT * FROM changes " +
 		    "WHERE error IS NULL AND previous IS NOT NULL AND (events > 0 " +
 		    "OR (events IS NULL AND (changed > 0 OR apex = 1))) AND " +
-		    "serial IN " + FETCHED + " ORDER BY serial DESC LIMIT ?1")
+		    fetched("changes.serial") + " ORDER BY serial DESC LIMIT ?1")
 		    .bind(limit).all<ChangeRow>();
 		return results;
 	}
@@ -838,7 +880,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		return this.db.prepare("SELECT * FROM changes WHERE serial = ?1 " +
 		    "AND error IS NULL AND previous IS NOT NULL AND (events > 0 " +
 		    "OR (events IS NULL AND (changed > 0 OR apex = 1))) AND " +
-		    "serial IN " + FETCHED).bind(serial).first<ChangeRow>();
+		    fetched("changes.serial")).bind(serial).first<ChangeRow>();
 	}
 
 	/* The apex keys worked out for some revisions, for pictures. */
@@ -995,8 +1037,8 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	    Promise<{ serial: number; text: string; fetched_at: number }[]> {
 		const { results } = await this.db.prepare("SELECT t.serial, " +
 		    "t.text, c.fetched_at FROM tld_changes t JOIN changes c ON " +
-		    "c.serial = t.serial WHERE t.tld = ?1 AND t.serial IN " +
-		    FETCHED + " ORDER BY t.serial DESC " +
+		    "c.serial = t.serial WHERE t.tld = ?1 AND " +
+		    fetched("t.serial") + " ORDER BY t.serial DESC " +
 		    "LIMIT ?2").bind(tld, limit)
 		    .all<{ serial: number; text: string; fetched_at: number }>();
 		return results;

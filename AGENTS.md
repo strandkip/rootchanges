@@ -173,6 +173,13 @@ reference: never work in it). Get the DNS exactly right.
 - Master files from archives omit TTLs in the ways BIND allows, and
   `zone.ts` reads them as BIND's `master.c` does: `$TTL` before the
   last TTL given, and an SOA with neither takes its MINIMUM.
+- D1 charges for rows read, by the billion here. What runs each minute,
+  for each zone filed or for each page a robot can ask for looks up its
+  serials by index: `EXISTS (SELECT 1 FROM shown WHERE serial = ...)`,
+  never `serial IN (SELECT serial FROM shown)`, and never `min()`,
+  `max()` or a join over all of `preferred`. A test reads the plans of
+  these queries; `pending()` alone may scan, each table once (January
+  2027).
 - Public queries read the `shown` view, never `revisions`, and the
   tables worked out from revisions (`changes`, `tld_changes`, `stats`)
   only for serials in it: a source's revisions are shown only once
