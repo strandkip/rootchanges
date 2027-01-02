@@ -113,6 +113,9 @@ reference: never work in it). Get the DNS exactly right.
   R2, can be rebuilt from those objects and their metadata. Never
   delete or rewrite a revision. To redo what changed in one, delete
   its row in `changes`: the next scheduled run works it out again.
+  `pending()` looks only when a trigger has counted something that could
+  make one pending (`look`, migration 0033), or after an hour: a new
+  reason to be pending needs a trigger too.
   Pending revisions are worked out newest first, so that a back-fill
   never holds up today's; a revision's `stats` row depends on it
   alone, so filing an older one never deletes it.
