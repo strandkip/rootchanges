@@ -27,13 +27,13 @@
 #
 #   tools/import [-o DIR] [-P JOBS] [-x COMMIT] SOURCE REPO [FIRST [LAST]]
 #
-# SOURCE is a name in D1's sources; REPO is a git clone of it, or
-# for tuatara a directory of its files. A
-# shallow clone without file contents is quickest: only the years
-# asked for are then fetched. Only serials from FIRST to LAST are taken,
+# SOURCE is a name in D1's sources; REPO is a git clone of it, or for
+# tuatara a directory of its files. A shallow clone without file
+# contents is quickest: only the years asked for are then fetched. Only serials from FIRST to LAST are taken,
 # all of them by default. Each is a whole serial, YYYYMMDDNN, or 0. The
-# YYYYMMDD serials of 1993 and 1994 are below every YYYYMMDDNN one, so
-# a range from 0 takes them: 0 1998123199 takes those years alone.
+# zones of 1993 and 1994, named YYYYMMDD by the archives though their
+# SOAs say YYMMDD, are below every YYYYMMDDNN one, so a range from 0
+# takes them: 0 1998123199 takes those years alone.
 # With -o, the objects are written under DIR instead of uploaded.
 # Uploading needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and
 # uses Cloudflare's API as wrangler does,
@@ -381,6 +381,9 @@ fi
 
 if [ "$kind" = files ]; then
   # The files to take, each with its name and time in milliseconds.
+  # Names are YYYY/root-YYYYMMDDNN, or YYYY/root-YYYYMMDD in 1993 and
+  # 1994, as the archive has them; a zone's serial is its SOA's, which
+  # for those two years is YYMMDD.
   (cd "$repo" && find . -type f) | sed 's,^\./,,' | LC_ALL=C sort |
   awk -v first="$first" -v last="$last" "$DAYS"'
     /^[0-9][0-9][0-9][0-9]\/root-[0-9]+(\.xz|\.gz)?$/ {

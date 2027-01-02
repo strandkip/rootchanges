@@ -153,6 +153,10 @@ jobs:
                   "$BASE" "$year" "$f" "$dir" "$year" "$f"
               done >>"$RUNNER_TEMP/fetch"
           done
+          if ! [ -s "$RUNNER_TEMP/fetch" ]; then
+            echo "no files in range: has the listing changed shape?" >&2
+            exit 1
+          fi
           echo "$(($(wc -l <"$RUNNER_TEMP/fetch") / 2)) files to fetch"
           curl -sSf --retry 5 --parallel --parallel-max 8 --create-dirs \
             --netrc-file "$RUNNER_TEMP/netrc" -K "$RUNNER_TEMP/fetch"
