@@ -27,6 +27,7 @@ import { test } from "node:test";
 import { CloudStore, gunzip, gzip, recordsFile } from "../src/store.ts";
 import { database, MemoryBucket } from "./helpers.ts";
 import { notable } from "../src/page.ts";
+import { keepPageRows, pageRows } from "../src/pagerows.ts";
 
 
 test("held counts the distinct unquarantined serials of each day",
@@ -1127,4 +1128,66 @@ test("What runs often does not read the whole archive", async (t) => {
 	assert.match(plan("SELECT serial, sha256, kind, object FROM revisions " +
 	    "WHERE content IS NULL ORDER BY serial, fetched_at LIMIT 10"),
 	    /revisions_uncanonical/);
+});
+
+test("The big pages' rows are made once, when something has changed",
+    async (t) => {
+	let d: any;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const MIN = 60_000;
+	let now = Date.UTC(2026, 11, 21, 12);
+	const bucket = new MemoryBucket();
+	let asked = 0;
+	const store = new CloudStore({ batch: d.d1.batch, prepare: (q: string) => {
+		asked++;
+		return d.d1.prepare(q);
+	} } as any, bucket as any, () => now);
+	const add = async (serial: number) => store.save({ serial,
+	    sha256: `h${serial}`, kind: "zone", source: "s", fetchedAt: now,
+	    size: 1, verified: true, checks: 2, detail: "", zonemd: null,
+	    anchor: null, provenance: "p", origin: "rootchanges",
+	    dataSource: "x" }, new Uint8Array([1]));
+	await add(2026122000);
+	assert.equal((await pageRows(store, "held", now)).count, 1,
+	    "from D1, before any are kept");
+	assert.equal(await keepPageRows(store, now), true, "never made");
+	asked = 0;
+	assert.equal((await pageRows(store, "held", now)).count, 1);
+	assert.equal((await pageRows(store, "compliance", now)).from, 20261101);
+	await pageRows(store, "stats", now);
+	await pageRows(store, "sources", now);
+	assert.equal(asked, 0, "a page asks D1 for none of them");
+
+	now += MIN;
+	assert.equal(await keepPageRows(store, now), false, "nothing changed");
+	await add(2026122001);
+	now += MIN;
+	assert.equal(await keepPageRows(store, now), false, "too soon");
+	assert.equal((await pageRows(store, "held", now)).count, 1);
+	now += 12 * MIN;
+	assert.equal(await keepPageRows(store, now), true, "changed, and time");
+	assert.equal((await pageRows(store, "held", now)).count, 2);
+	now += 30 * MIN;
+	assert.equal(await keepPageRows(store, now), false, "nothing since");
+	d.db.prepare("UPDATE sources SET usable = 0 WHERE name = 'rootchanges'")
+	    .run();
+	assert.equal(await keepPageRows(store, now), true, "a source withdrawn");
+	assert.equal((await pageRows(store, "held", now)).count, 0);
+	now += 6 * 60 * MIN;
+	assert.equal(await keepPageRows(store, now), true, "old");
+
+	/* A new month moves the compliance window. */
+	now = Date.UTC(2027, 0, 1, 0, 0, 30);
+	assert.equal((await pageRows(store, "compliance", now)).from, 20261201,
+	    "not last month's");
+	assert.equal(await keepPageRows(store, now), true);
+	bucket.objects.get("derived/pages/held.json")!.body =
+	    new TextEncoder().encode("{");
+	assert.equal((await pageRows(store, "held", now)).count, 0,
+	    "from D1 if what is kept is broken");
 });

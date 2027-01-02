@@ -36,6 +36,7 @@ import { deriveStep } from "./derive.ts";
 import { gradeStep } from "./confidence.ts";
 import { recordsSidecar, type SidecarCopy } from "./sidecar.ts";
 import { quiet, share } from "./work.ts";
+import { keepPageRows, pageRows } from "./pagerows.ts";
 import { ianaDbStep } from "./ianadb.ts";
 import { cymruStep, dnsStep, glueStep, httpLookup, radarStep,
     revisionLookups } from "./nameservers.ts";
@@ -108,14 +109,15 @@ async function themeData(store: CloudStore,
 	    compliance: null, now };
 	if (which === "compliance" || which === "") {
 		const w = windowDays(now);
-		d.compliance = summarise(await store.complianceRows(w[0]), w);
+		d.compliance = summarise((await pageRows(store, "compliance",
+		    now)).rows, w);
 		if (which === "compliance")
 			return d;
 	}
 	if (which === "archive") {
-		const [revisions, problems, hist, count, held, filling] =
+		const [revisions, problems, hist, { held, count }, filling] =
 		    await Promise.all([store.revisions(50), store.problems(10),
-		    store.history(), store.count(), store.held(),
+		    store.history(), pageRows(store, "held", now),
 		    store.filling(now - FILLING_MS)]);
 		d.revisions = revisions.map(page);
 		d.changes = await store.changesFor([...new Set(
@@ -137,8 +139,9 @@ async function themeData(store: CloudStore,
 		    notesFor(NOTES, k, v, false)]));
 		return d;
 	}
-	const [stats, held, events] = await Promise.all([store.statRows(),
-	    which === "" ? store.held() : [],
+	const [stats, held, events] = await Promise.all([pageRows(store,
+	    "stats", now),
+	    which === "" ? pageRows(store, "held", now).then((h) => h.held) : [],
 	    which === "" ? store.recentChanges(FEED_ENTRIES) : []]);
 	d.size = sizePoints(stats);
 	d.signing = signPoints(stats);
@@ -293,7 +296,7 @@ async function answer(req: Request, env: Env): Promise<Response> {
 	}
 	if (url.pathname === "/coverage" || url.pathname === "/coverage.txt") {
 		const now = Date.now();
-		const c = coverage(await store.held(), now,
+		const c = coverage((await pageRows(store, "held", now)).held, now,
 		    await store.filling(now - FILLING_MS));
 		const text = url.pathname === "/coverage.txt";
 		const h = headers(text ? "text/plain; charset=utf-8" :
@@ -321,7 +324,7 @@ async function answer(req: Request, env: Env): Promise<Response> {
 		if (req.method === "HEAD")
 			return new Response(null, { headers: h });
 		const [list, held] = await Promise.all([store.sources(),
-		    store.sourceHeld()]);
+		    pageRows(store, "sources", Date.now())]);
 		const s = sourceStats(list, held);
 		return new Response(text ? sourcesTextPage(s) : sourcesPage(s),
 		    { headers: h });
@@ -334,7 +337,7 @@ async function answer(req: Request, env: Env): Promise<Response> {
 		h.set("cache-control", FRESH);
 		if (req.method === "HEAD")
 			return new Response(null, { headers: h });
-		const rows = await store.statRows();
+		const rows = await pageRows(store, "stats", Date.now());
 		return new Response(tm[1] === "size" ? (text ?
 		    sizeTextPage(sizePoints(rows)) : sizePage(sizePoints(rows))) :
 		    tm[1] === "dnssec" ? (text ?
@@ -446,6 +449,8 @@ export default {
 			    { headers: { "user-agent": "rootchanges",
 			    accept: "application/json" } }), at)]
 			    .map(quiet), until);
+			/* Last, with what this run did in them. */
+			await keepPageRows(store, Date.now()).catch(() => false);
 		})());
 	},
 };

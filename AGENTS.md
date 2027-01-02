@@ -173,6 +173,13 @@ reference: never work in it). Get the DNS exactly right.
 - Master files from archives omit TTLs in the ways BIND allows, and
   `zone.ts` reads them as BIND's `master.c` does: `$TTL` before the
   last TTL given, and an SOA with neither takes its MINIMUM.
+- The pages that draw the whole archive (`/`, `/compliance`, `/size`,
+  `/dnssec`, `/keys`, `/archive`, `/coverage`, `/sources`) get their rows
+  through `pageRows` in `src/pagerows.ts`: a scheduled run works them out
+  once for everybody and keeps them in R2 under `derived/pages/`, at most
+  every 14 minutes and at least every 6 hours. A write that changes what
+  they show calls `noteChange` in `src/store.ts` first; a migration that
+  does sets `changed_at` in `page_rows`.
 - D1 charges for rows read, by the billion here. What runs each minute,
   for each zone filed or for each page a robot can ask for looks up its
   serials by index: `EXISTS (SELECT 1 FROM shown WHERE serial = ...)`,
