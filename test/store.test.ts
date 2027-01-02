@@ -1270,6 +1270,11 @@ test("Revisions to work out are looked for only when there may be some",
 	assert.deepEqual(await ask(), [1, []]);
 	run("UPDATE sources SET usable = usable");
 	assert.deepEqual(await ask(), [1, []], "a source changed");
+	run("INSERT INTO sources (name, title, url, credit, usable, note) " +
+	    "VALUES ('new', 'n', '', '', 1, '')");
+	assert.deepEqual(await ask(), [1, []], "a source added");
+	run("UPDATE revisions SET quarantined = 0");
+	assert.deepEqual(await ask(), [1, []], "out of quarantine");
 	now += 3_599_999;
 	assert.deepEqual(await ask(), [0, []], "within the hour");
 	now++;
