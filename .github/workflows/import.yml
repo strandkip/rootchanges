@@ -112,14 +112,22 @@ jobs:
               ;;
 
           esac
-          case $FIRST$LAST in
-            *[!0-9]*)
-              echo "FIRST and LAST are serials" >&2
-              exit 2
-              ;;
+          # As tools/import takes them: 0, or a whole YYYYMMDDNN.
+          for serial in "$FIRST" "$LAST"
+          do
+            case $serial in
+              0 | [0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9])
+                ;;
 
-          esac
+              *)
+                echo "FIRST and LAST are YYYYMMDDNN, or 0" >&2
+                exit 2
+                ;;
+
+            esac
+          done
           umask 077
+          trap 'rm -f "$RUNNER_TEMP/netrc" "$RUNNER_TEMP/fetch"' EXIT
           host=${BASE#https://}
           host=${host%%/*}
           printf 'machine %s login %s password %s\n' "$host" "$LOGIN" \
@@ -129,7 +137,7 @@ jobs:
           # Links in an index, one a line.
           links() {
             curl -sSf --retry 5 --netrc-file "$RUNNER_TEMP/netrc" "$1" |
-              grep -o 'href="[^"]*"' | sed 's/^href="//; s/"$//'
+              sed -n 's/.*href="\([^"]*\)".*/\1/p'
           }
           from=$((FIRST / 1000000))
           to=$((LAST / 1000000))
@@ -148,7 +156,6 @@ jobs:
           echo "$(($(wc -l <"$RUNNER_TEMP/fetch") / 2)) files to fetch"
           curl -sSf --retry 5 --parallel --parallel-max 8 --create-dirs \
             --netrc-file "$RUNNER_TEMP/netrc" -K "$RUNNER_TEMP/fetch"
-          rm -f "$RUNNER_TEMP/netrc" "$RUNNER_TEMP/fetch"
       - name: Import
         env:
           SOURCE: ${{ inputs.source }}
