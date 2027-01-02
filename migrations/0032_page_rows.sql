@@ -16,3 +16,6 @@ CREATE TRIGGER sources_page_rows AFTER UPDATE OF usable ON sources
     WHEN OLD.usable IS NOT NEW.usable BEGIN
 	UPDATE page_rows SET made_at = 0;
 END;
+CREATE TRIGGER sources_page_rows_new AFTER INSERT ON sources BEGIN
+	UPDATE page_rows SET made_at = 0;
+END;

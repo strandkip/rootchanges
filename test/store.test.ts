@@ -1178,6 +1178,10 @@ test("The big pages' rows are made once, when something has changed",
 	    .run();
 	assert.equal(await keepPageRows(store, now), true, "a source withdrawn");
 	assert.equal((await pageRows(store, "held", now)).count, 0);
+	now += MIN;
+	d.db.prepare("INSERT INTO sources (name, title, url, credit, usable, " +
+	    "note) VALUES ('new', 'n', '', '', 1, '')").run();
+	assert.equal(await keepPageRows(store, now), true, "a source added");
 	now += 6 * 60 * MIN;
 	assert.equal(await keepPageRows(store, now), true, "old");
 

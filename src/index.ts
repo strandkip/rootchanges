@@ -441,6 +441,14 @@ export default {
 			 */
 			await revisionLookups(store, net, c.scheduledTime + RUN_MS / 2)
 			    .catch(() => 0);
+			/*
+			 * The big pages' rows, if earlier runs changed them: before
+			 * the queues, which may take all the time there is, and not
+			 * in a polling run, so that a new revision is worked out
+			 * first and the next run has all of it.
+			 */
+			if (!pollDue(c.scheduledTime) && Date.now() < until)
+				await keepPageRows(store, Date.now()).catch(() => false);
 			const at = Date.now();
 			await share([inboxStep(store, at), deriveStep(store, at),
 			    canonicalStep(store, at), gradeStep(store),
@@ -449,8 +457,6 @@ export default {
 			    { headers: { "user-agent": "rootchanges",
 			    accept: "application/json" } }), at)]
 			    .map(quiet), until);
-			/* Last, with what this run did in them. */
-			await keepPageRows(store, Date.now()).catch(() => false);
 		})());
 	},
 };

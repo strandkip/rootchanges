@@ -35,8 +35,10 @@ import type { SignRow } from "./signing.ts";
 import type { SizeRow } from "./size.ts";
 import type { SourceHeld } from "./sources.ts";
 
-/* Just under the quarter of an hour between polls, so that one that
- * finds a new revision is not held off by the one before it. */
+/*
+ * Just under the quarter of an hour between polls, so that what one poll
+ * brought does not hold off what the next one does.
+ */
 export const EVERY_MS = 14 * 60_000;
 
 /* However quiet it is, no older than this. */

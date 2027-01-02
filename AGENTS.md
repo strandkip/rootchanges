@@ -177,7 +177,8 @@ reference: never work in it). Get the DNS exactly right.
   `/dnssec`, `/keys`, `/archive`, `/coverage`, `/sources`) get their rows
   through `pageRows` in `src/pagerows.ts`: a scheduled run works them out
   once for everybody and keeps them in R2 under `derived/pages/`, at most
-  every 14 minutes and at least every 6 hours. A write that changes what
+  every 14 minutes and at least every 6 hours, before its queues, which
+  may use up its time, and never in a polling run. A write that changes what
   they show calls `noteChange` in `src/store.ts` first; a migration that
   does sets `changed_at` in `page_rows`.
 - D1 charges for rows read, by the billion here. What runs each minute,
