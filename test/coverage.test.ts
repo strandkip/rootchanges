@@ -24,7 +24,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { coverage, coverageText, dayOf, DAY_MS, fillingText, isoDay,
-    type Held, needText, normalSerial, strip, yearBars, yearLabel }
+    type Held, needText, NORMAL_SERIAL_SQL, normalSerial, strip, yearBars,
+    yearLabel }
     from "../src/coverage.ts";
 import { coveragePage, coverageTextPage, GAPS_LISTED } from "../src/page.ts";
 
@@ -48,6 +49,10 @@ test("A serial's day is its date, if it is one", () => {
 	assert.equal(dayOf(19941310), null);
 	assert.equal(dayOf(1993031), null, "seven digits");
 	assert.equal(dayOf(199303111), null, "nine digits");
+	/* As the SOAs of 1993 and 1994 have them: YYMMDD. */
+	assert.equal(dayOf(930311), day("1993-03-11"));
+	assert.equal(dayOf(940810), day("1994-08-10"));
+	assert.equal(dayOf(941310), null);
 	assert.equal(isoDay(day("1999-03-04")), "1999-03-04");
 });
 
@@ -61,6 +66,28 @@ test("A serial's normal form: YYYYMMDDNN as it is, YYYYMMDD as YYYYMMDD99", () =
 	assert.equal(normalSerial(null), null);
 	assert.ok(normalSerial(19940810)! < normalSerial(1999053100)!,
 	    "in the order published");
+	assert.equal(normalSerial(930311), 1993031199, "YYMMDD");
+	assert.equal(normalSerial(991231), 1999123199);
+	assert.equal(normalSerial(800101), 1980010199);
+	assert.equal(normalSerial(800100), null, "before 1980");
+	assert.equal(normalSerial(1000000), null, "seven digits");
+	assert.ok(normalSerial(940810)! < normalSerial(1999053100)!);
+});
+
+test("NORMAL_SERIAL_SQL agrees with normalSerial", async (t) => {
+	let sqlite;
+	try {
+		sqlite = await import("node:sqlite");
+	} catch {
+		t.skip("needs node:sqlite");
+		return;
+	}
+	const db = new sqlite.DatabaseSync(":memory:");
+	const q = db.prepare(`SELECT ${NORMAL_SERIAL_SQL} AS n FROM ` +
+	    "(SELECT ? AS serial)");
+	for (const s of [930311, 940810, 800100, 800101, 999999, 1000000,
+	    19930311, 1993031, 199303111, 1999053100, 2026122203, 42, 0])
+		assert.equal((q.get(s) as any).n, normalSerial(s), String(s));
 });
 
 test("A day of 1993, from a YYYYMMDD serial, is held on its date", () => {

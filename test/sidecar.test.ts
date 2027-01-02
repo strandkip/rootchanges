@@ -44,6 +44,9 @@ test("The sidecar says what the file is, how it was made and why it is " +
 		    confidence: 3, agreeing: 1 },
 		{ ...copy, sha256: "04".repeat(32), quarantined: true }],
 	    sources: [{ name: "tldr", title: "TLDR", url: "https://x.example/",
+		credit: "", terms: "", derived: 0 },
+		/* A private source: no address. */
+		{ name: "root-zone-history", title: "Tuatara", url: "",
 		credit: "", terms: "", derived: 0 }],
 	    compliance: [{ check: "serial", verdict: "consistent",
 		detail: "after 2017010101" }] }));
@@ -67,7 +70,9 @@ test("The sidecar says what the file is, how it was made and why it is " +
 	]);
 	assert.equal(j.copies[0].received, "2017-01-02T03:04:05.000Z");
 	assert.equal(j.copies[0].collection_title, "TLDR");
-	assert.equal(j.copies[1].collection_title, null);
+	assert.equal(j.copies[0].collection_url, "https://x.example/");
+	assert.equal(j.copies[1].collection_title, "Tuatara");
+	assert.equal(j.copies[1].collection_url, null);
 	assert.equal(j.copies[0].file, null);
 	assert.equal(j.other_copies, 2);
 	assert.deepEqual(j.compliance.results, [{ check: "serial",

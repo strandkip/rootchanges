@@ -1146,12 +1146,12 @@ ${nav(ARCHIVE)}
 thanks to those who kept them.</p>
 ${list.length === 0 ? "<p>None yet.</p>" : `<table>
 <tr><th>Source</th><th>Held</th><th>Days covered</th></tr>
-${list.map((s) => `<tr><td><a href="${esc(s.url)}">${esc(s.title)}</a></td>` +
+${list.map((s) => `<tr><td>${sourceLink(s.url, s.title)}</td>` +
 	    `<td>${esc(heldText(s))}</td><td>${esc(densityText(s))}</td></tr>`)
 	    .join("\n")}
 </table>
-${list.map((s) => `<h2>${esc(s.title)}</h2>\n<p>${esc(s.credit)} ` +
-	    `<a href="${esc(s.url)}">${esc(s.url)}</a></p>\n` +
+${list.map((s) => `<h2>${esc(s.title)}</h2>\n<p>${esc(s.credit)}` +
+	    `${s.url === "" ? "" : ` ${sourceLink(s.url, s.url)}`}</p>\n` +
 	    `<p>Terms: ${esc(s.terms)} ${esc(offered(s))}</p>`).join("\n")}`}
 <p class="dim">Days covered counts the days, by the dates in the
 serials, from a source's first to its last, and how many of them it
@@ -1164,6 +1164,12 @@ ${footer(contact, "/sources.txt")}
 `;
 }
 
+/* A source's title or address, linked if it has an address: a private
+ * source has none. */
+function sourceLink(url: string, text: string): string {
+	return url === "" ? esc(text) : `<a href="${esc(url)}">${esc(text)}</a>`;
+}
+
 export function sourcesTextPage(list: SourceStats[]): string {
 	return ["# Sources of the rootchanges archive", "",
 	    "Where the revisions in the archive come from, with thanks to " +
@@ -1174,7 +1180,7 @@ export function sourcesTextPage(list: SourceStats[]): string {
 	    "the coverage (/coverage.txt), which counts each serial once.", "",
 	    mdRow(["Source", "URL", "Held", "Days covered"]),
 	    mdRow(["---", "---", "---", "---"]),
-	    ...list.map((s) => mdRow([s.title, s.url, heldText(s),
+	    ...list.map((s) => mdRow([s.title, s.url === "" ? "-" : s.url, heldText(s),
 	    densityText(s)])), "",
 	    ...list.flatMap((s) => [`## ${s.title}`, "", s.credit, "",
 	    `Terms: ${s.terms} ${offered(s)}`, ""]), TERMS_LINE, ""]

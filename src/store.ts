@@ -78,7 +78,7 @@ export async function recordsFile(header: string, records: Uint8Array):
 
 /*
  * Where a revision is kept: zones/YEAR/SERIAL.zone.gz or .axfr.gz, the
- * year from the serial's YYYYMMDDNN, or YYYYMMDD as in 1993 and 1994;
+ * year from the serial's YYYYMMDDNN, or YYMMDD as in 1993 and 1994;
  * a second, different copy of one serial gets its hash in its name, as
  * does anything quarantined.
  */
@@ -86,7 +86,7 @@ export function objectKey(rev: Revision, first: boolean,
     quarantined: boolean): string {
 	const s = String(rev.serial);
 	const year = /^(19|20)[0-9]{6}(?:[0-9]{2})?$/.test(s) ? s.slice(0, 4) :
-	    "other";
+	    /^[89][0-9]{5}$/.test(s) ? `19${s.slice(0, 2)}` : "other";
 	const ext = rev.kind === "zone" ? "zone.gz" : "axfr.gz";
 	if (quarantined)
 		return `quarantine/${s}-${rev.sha256}.${ext}`;

@@ -132,7 +132,7 @@ export function recordsSidecar(i: SidecarInput): string {
 			return {
 				collection: c.origin,
 				collection_title: s?.title ?? null,
-				collection_url: s?.url ?? null,
+				collection_url: s === undefined || s.url === "" ? null : s.url,
 				data_source: c.dataSource,
 				received: iso(c.fetchedAt),
 				as: c.kind === "axfr" ? "AXFR, the DNS messages as " +

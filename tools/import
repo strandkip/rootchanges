@@ -27,12 +27,13 @@
 #
 #   tools/import [-o DIR] [-P JOBS] [-x COMMIT] SOURCE REPO [FIRST [LAST]]
 #
-# SOURCE is a name in D1's sources; REPO is a git clone of it. A
-# shallow clone without file contents is quickest: only the years
-# asked for are then fetched. Only serials from FIRST to LAST are taken,
+# SOURCE is a name in D1's sources; REPO is a git clone of it, or for
+# tuatara a directory of its files. A shallow clone without file
+# contents is quickest: only the years asked for are then fetched. Only serials from FIRST to LAST are taken,
 # all of them by default. Each is a whole serial, YYYYMMDDNN, or 0. The
-# YYYYMMDD serials of 1993 and 1994 are below every YYYYMMDDNN one, so
-# a range from 0 takes them: 0 1998123199 takes those years alone.
+# zones of 1993 and 1994, named YYYYMMDD by the archives though their
+# SOAs say YYMMDD, are below every YYYYMMDDNN one, so a range from 0
+# takes them: 0 1998123199 takes those years alone.
 # With -o, the objects are written under DIR instead of uploaded.
 # Uploading needs CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID, and
 # uses Cloudflare's API as wrangler does,
@@ -71,6 +72,17 @@
 #                      from, so its one data source is unknown. Commit
 #                      0d0f47e of 5 September 2014 is left out: its
 #                      README calls that copy corrupt.
+#   tuatara            a placeholder name for a private archive, offered
+#                      for one import, whose address is not to be
+#                      written down. REPO is a directory holding its
+#                      files as fetched: YYYY/root-SERIAL, each
+#                      compressed with xz or gzip (.xz, .gz) or not at
+#                      all. Each is dated by its serial, as
+#                      root-zone-history's are. From 2014 each is
+#                      dig's output for a zone transfer, and its
+#                      header names the server, which becomes the data
+#                      source; earlier ones are master files, from an
+#                      unknown one.
 
 set -eu
 
@@ -163,6 +175,11 @@ case $source in
     files=root
     server=unknown
     skip="$skip 0d0f47e3c052cbc09483318c8b1a337c861dbd7d"
+    ;;
+
+  tuatara)
+    url=Tuatara
+    kind=files
     ;;
 
   *)
@@ -346,6 +363,82 @@ if [ "$kind" = history ]; then
       "$source_text" "${t}000" \
       "$url commit $c, $path, dated by its commit; these records $came $times" \
       "$from" >"$stage/$name.json"
+    { one "$name" || echo "$name" >>"$stage/failed"; } &
+    n=$((n + 1))
+    if [ $((n % jobs)) -eq 0 ]; then
+      wait
+    fi
+  done <"$stage/list"
+  wait
+  if [ -s "$stage/failed" ]; then
+    echo "import: these failed, and can be imported again:" >&2
+    cat "$stage/failed" >&2
+    exit 1
+  fi
+  echo "import: $n zones from $source" >&2
+  exit 0
+fi
+
+if [ "$kind" = files ]; then
+  # The files to take, each with its name and time in milliseconds.
+  # Names are YYYY/root-YYYYMMDDNN, or YYYY/root-YYYYMMDD in 1993 and
+  # 1994, as the archive has them; a zone's serial is its SOA's, which
+  # for those two years is YYMMDD.
+  (cd "$repo" && find . -type f) | sed 's,^\./,,' | LC_ALL=C sort |
+  awk -v first="$first" -v last="$last" "$DAYS"'
+    /^[0-9][0-9][0-9][0-9]\/root-[0-9]+(\.xz|\.gz)?$/ {
+      s = $0
+      sub(/^.*root-/, "", s)
+      sub(/\..*$/, "", s)
+      if ((length(s) != 10 && length(s) != 8) || s + 0 < first + 0 ||
+          s + 0 > last + 0 || substr($0, 1, 4) != substr(s, 1, 4))
+        next
+      y = substr(s, 1, 4) + 0
+      m = substr(s, 5, 2) + 0
+      d = substr(s, 7, 2) + 0
+      h = length(s) == 10 ? substr(s, 9, 2) + 0 : 0
+      if (!realday(y, m, d) || s in seen)
+        next
+      seen[s] = 1
+      if (h > 23)
+        h = 23
+      printf "%s root.%s %.0f\n", $0, s,
+        ((days(y, m, d) * 24 + h) * 3600) * 1000
+    }
+  ' >"$stage/list"
+
+  n=0
+  while read -r path name ms
+  do
+    case $path in
+      *.xz)
+        xz -dc "$repo/$path" >"$stage/$name.zone"
+        ;;
+
+      *.gz)
+        gzip -dc "$repo/$path" >"$stage/$name.zone"
+        ;;
+
+      *)
+        cp "$repo/$path" "$stage/$name.zone"
+        ;;
+
+    esac
+    # The server dig's header names, if it has one.
+    from=$(sed -n '1,5{/^; <<>> DiG /p;}' "$stage/$name.zone" |
+      tr ' ' '\n' | sed -n 's/^@//p' | tr 'A-Z' 'a-z' | sed 's/\.$//' |
+      sed -n '/^[a-z0-9][a-z0-9.-]*$/{p;q;}')
+    if [ -n "$from" ]; then
+      source_text="AXFR from $from, in $url"
+    else
+      from=unknown
+      source_text=$url
+    fi
+    gzip -9n <"$stage/$name.zone" >"$stage/$name.zone.gz"
+    rm -f "${stage:?}/${name:?}.zone"
+    printf '{"source":"%s","fetchedAt":%s,"provenance":"%s","dataSource":"%s"}\n' \
+      "$source_text" "$ms" "$url, $path, dated by its serial" "$from" \
+      >"$stage/$name.json"
     { one "$name" || echo "$name" >>"$stage/failed"; } &
     n=$((n + 1))
     if [ $((n % jobs)) -eq 0 ]; then
