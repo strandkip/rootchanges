@@ -26,7 +26,8 @@
  * beyond the newest 100 (docs/decisions/0003).
  */
 
-import { type ComplianceRows, LOOKUP_WINDOW } from "./compliance.ts";
+import { type ComplianceRows, LOOKUP_WINDOW, windowDays } from
+    "./compliance.ts";
 import type { SizeRow } from "./size.ts";
 import type { KeyRow } from "./keys.ts";
 import type { SourceHeld, SourceRow } from "./sources.ts";
@@ -46,6 +47,8 @@ import { type CanonicalStore, canonicalKey, type Uncanonical } from
 import { type InboxStore } from "./inbox.ts";
 import { GLUE, DNS, type Mapping, type NsStore } from "./nameservers.ts";
 import { type IanaStore, type TldDb } from "./ianadb.ts";
+import { type PageRows, type PageRowsState, type PageRowsStore } from
+    "./pagerows.ts";
 
 /* An event, as a note is matched against it. */
 export interface EventKey {
@@ -154,6 +157,9 @@ export async function gunzipMax(s: ReadableStream<Uint8Array>, max: number):
 const claimKey = (key: string) => key.replace(/^derived\/pictures\//,
     "derived/drawing/");
 
+/* Where the big pages' rows are kept: derived too. */
+const pageRowsKey = (name: string) => `derived/pages/${name}.json`;
+
 export function diffKey(serial: number): string {
 	return `derived/diffs/${serial}.diff.gz`;
 }
@@ -205,17 +211,73 @@ export function headlineOf(r: ChangeRow): Headline {
 const BATCH = 50;
 
 export class CloudStore implements Store, DeriveStore, CanonicalStore,
-    InboxStore, NsStore, IanaStore, GradeStore {
+    InboxStore, NsStore, IanaStore, GradeStore, PageRowsStore {
 	private db: D1Database;
 	private bucket: R2Bucket;
 	private now: () => number;
 	/* The newest IANA database, read once a run. */
 	private iana: Promise<TldDb | null> | null = null;
+	/* Has this run said that the big pages' rows have changed? */
+	private changed = false;
 
 	constructor(db: D1Database, bucket: R2Bucket, now = () => Date.now()) {
 		this.db = db;
 		this.bucket = bucket;
 		this.now = now;
+	}
+
+	/*
+	 * Notes, before the first write of a run that the big pages would
+	 * show, that their rows are out of date (src/pagerows.ts). Before, so
+	 * that a run cut short has said so.
+	 */
+	private async noteChange(): Promise<void> {
+		if (this.changed)
+			return;
+		await this.db.prepare("UPDATE page_rows SET changed_at = ?1")
+		    .bind(this.now()).run();
+		this.changed = true;
+	}
+
+	async pageRowsState(): Promise<PageRowsState> {
+		const r = await this.db.prepare("SELECT changed_at AS changedAt, " +
+		    "made_at AS madeAt, from_day AS \"from\" FROM page_rows")
+		    .first<PageRowsState>();
+		return r ?? { changedAt: 0, madeAt: 0, from: 0 };
+	}
+
+	async pageRowsMade(at: number, from: number): Promise<void> {
+		await this.db.prepare("UPDATE page_rows SET made_at = ?1, " +
+		    "from_day = ?2").bind(at, from).run();
+		this.changed = false;
+	}
+
+	async makePageRows<K extends keyof PageRows>(name: K, now: number):
+	    Promise<PageRows[K]> {
+		const make: { [N in keyof PageRows]: () => Promise<PageRows[N]> } = {
+			stats: () => this.statRows(),
+			held: async () => ({ held: await this.held(),
+			    count: await this.count() }),
+			sources: () => this.sourceHeld(),
+			compliance: async () => {
+				const from = windowDays(now)[0];
+				return { from, rows: await this.complianceRows(from) };
+			},
+		};
+		return make[name]();
+	}
+
+	async putPageRows<K extends keyof PageRows>(name: K, rows: PageRows[K]):
+	    Promise<void> {
+		await this.bucket.put(pageRowsKey(name), JSON.stringify(rows), {
+		    httpMetadata: { contentType: "application/json" } });
+	}
+
+	async getPageRows<K extends keyof PageRows>(name: K):
+	    Promise<PageRows[K] | null> {
+		const o = await this.bucket.get(pageRowsKey(name));
+		return o === null ? null : JSON.parse(new TextDecoder().decode(
+		    await o.arrayBuffer())) as PageRows[K];
 	}
 
 	/*
@@ -274,6 +336,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		 * is; a first copy's name holding other bytes means another copy
 		 * came first, so this one gets its hash in its name.
 		 */
+		await this.noteChange();
 		const gz = await gzip(body);
 		const options = {
 			httpMetadata: { contentType: "application/gzip" },
@@ -513,6 +576,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    counts: r.usable === 1 })));
 		if (results.length === 0)
 			return;
+		await this.noteChange();
 		await this.db.batch(results.map((r, i) => this.db.prepare(
 		    "UPDATE revisions SET confidence = ?3, agreeing = ?4, " +
 		    "graded = ?5 WHERE serial = ?1 AND sha256 = ?2").bind(serial,
@@ -784,6 +848,7 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 
 	async saveDerived(d: Derived, at: number): Promise<void> {
 		const c = d.changes;
+		await this.noteChange();
 		if (d.full !== null)
 			await this.bucket.put(diffKey(c.serial),
 			    await gzip(new TextEncoder().encode(d.full)),
