@@ -158,6 +158,9 @@ const claimKey = (key: string) => key.replace(/^derived\/pictures\//,
     "derived/drawing/");
 
 /* Where the big pages' rows are kept: derived too. */
+/* How long pending() goes without looking, if nothing has happened. */
+const LOOK_MS = 3_600_000;
+
 const pageRowsKey = (name: string) => `derived/pages/${name}.json`;
 
 export function diffKey(serial: number): string {
@@ -446,8 +449,22 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 	 * so that its glue is checked against them (decision 0013); and,
 	 * once, a revision whose own lookups were all made after it was
 	 * worked out.
+	 *
+	 * Finding that there are none reads every revision, and this runs
+	 * every minute, so having found none it does not look again until
+	 * something has happened that could make one, which triggers count
+	 * (migration 0033), or for an hour, since time can too: a window
+	 * closes. The count is taken first, so that what happens meanwhile
+	 * is not missed.
 	 */
 	async pending(limit: number): Promise<Kept[]> {
+		const look = await this.db.prepare("SELECT changes, seen, " +
+		    "looked_at AS at FROM look").first<{ changes: number;
+		    seen: number; at: number }>();
+		const since = this.now() - (look?.at ?? 0);
+		if (look && look.changes === look.seen && since >= 0 &&
+		    since < LOOK_MS)
+			return [];
 		/*
 		 * The serials first, and only then, for those, the preferred copy:
 		 * the preferred view sorts every revision held when it is not
@@ -468,8 +485,13 @@ export class CloudStore implements Store, DeriveStore, CanonicalStore,
 		    "1 FROM shown x WHERE x.serial = c.serial AND x.quarantined = " +
 		    "0)) ORDER BY serial DESC LIMIT ?1").bind(limit, LOOKUP_WINDOW,
 		    this.now()).all<{ serial: number }>();
-		if (due.results.length === 0)
+		if (due.results.length === 0) {
+			if (look)
+				await this.db.prepare("UPDATE look SET seen = ?1, " +
+				    "looked_at = ?2").bind(look.changes, this.now())
+				    .run();
 			return [];
+		}
 		const rows = await this.db.batch<Kept>(due.results.map((d) =>
 		    this.db.prepare("SELECT r.serial, r.kind, r.object, " +
 		    "r.fetched_at AS fetchedAt, r.origin, r.checks, (SELECT " +

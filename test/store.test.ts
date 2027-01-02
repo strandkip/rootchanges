@@ -285,8 +285,11 @@ test("0028 works out again every revision we fetched", async (t) => {
 	    "VALUES (?, 0, 0, 0, 0, 0, 0, 0, '{}', '{}', '[]')");
 	for (const serial of [2026121901, 2026121900, 2026121800])
 		stat.run(serial);
+	/* pending() needs one; 0033 makes the real one. */
+	d.db.exec("CREATE TABLE look (changes, seen, looked_at)");
 	const store = new CloudStore(d.d1, {} as any);
 	assert.deepEqual(await store.pending(10), [], "all worked out");
+	d.db.exec("DROP TABLE look");
 	d.migrate(27);
 	assert.deepEqual(d.db.prepare("SELECT serial, events, fetched_at, " +
 	    "summary FROM changes ORDER BY serial").all().map((r: any) =>
@@ -1194,4 +1197,98 @@ test("The big pages' rows are made once, when something has changed",
 	    new TextEncoder().encode("{");
 	assert.equal((await pageRows(store, "held", now)).count, 0,
 	    "from D1 if what is kept is broken");
+});
+
+test("Revisions to work out are looked for only when there may be some",
+    async (t) => {
+	let d: any;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	let now = Date.UTC(2026, 11, 21, 12);
+	let looks = 0;
+	const store = new CloudStore({ batch: d.d1.batch, prepare: (q: string) => {
+		if (/FROM shown r WHERE/.test(q))
+			looks++;
+		return d.d1.prepare(q);
+	} } as any, new MemoryBucket() as any, () => now);
+	const run = (sql: string) => d.db.prepare(sql).run();
+	const file = (serial: number) => run("INSERT INTO revisions (serial, " +
+	    "sha256, kind, source, fetched_at, size, verified, detail, " +
+	    `provenance, object, quarantined, origin, checks) VALUES (${serial}, ` +
+	    `'h${serial}', 'zone', 's', ${now}, 1, 1, '', 'p', 'o${serial}', ` +
+	    "0, 'rootchanges', 2)");
+	const done = (serial: number) => {
+		run("INSERT OR REPLACE INTO stats (serial, tlds, cc, generic, " +
+		    "special, test, idn, signed, algorithms, digests, keys) " +
+		    `VALUES (${serial}, 1, 1, 0, 0, 0, 0, 1, '{}', '{}', '[]')`);
+		run("INSERT INTO changes (serial, fetched_at, computed_at, tlds, " +
+		    "changed, apex, added, removed, rrsig_added, rrsig_removed, " +
+		    "nsec_added, nsec_removed, summary, events, compliance) " +
+		    `VALUES (${serial}, ${now}, ${now}, 1, 0, 0, 0, 0, 0, 0, ` +
+		    "0, 0, '', 0, 0)");
+	};
+	/* Whether it looked, and what it found. */
+	const ask = async (): Promise<[number, number[]]> => {
+		looks = 0;
+		return [(await store.pending(10)).map((k) => k.serial)]
+		    .map((s): [number, number[]] => [looks, s])[0];
+	};
+	const S = 2026122000;
+	assert.deepEqual(await ask(), [1, []], "never looked");
+	assert.deepEqual(await ask(), [0, []], "nothing has happened");
+	file(S);
+	assert.deepEqual(await ask(), [1, [S]], "one filed");
+	assert.deepEqual(await ask(), [1, [S]], "and still to be worked out");
+	done(S);
+	assert.deepEqual(await ask(), [1, []]);
+	assert.deepEqual(await ask(), [0, []]);
+	for (const [what, sql] of [
+	    ["its changes deleted by hand", "DELETE FROM changes"],
+	    ["no compliance", "UPDATE changes SET compliance = NULL"],
+	    ["no events", "UPDATE changes SET events = NULL"],
+	    ["no keys", "UPDATE stats SET keys = NULL"],
+	    ["no stats", "DELETE FROM stats"]]) {
+		run(sql);
+		assert.deepEqual(await ask(), [1, [S]], what);
+		run("DELETE FROM changes");
+		done(S);
+		assert.deepEqual(await ask(), [1, []], what);
+		assert.deepEqual(await ask(), [0, []], what);
+	}
+	run("INSERT INTO ns_due (serial, name) VALUES (2026122000, 'a'), " +
+	    "(2026122000, 'b')");
+	now += 1000;
+	await store.recordDns("a", now, ["192.0.2.1"], "", true, S);
+	assert.deepEqual(await ask(), [0, []], "one lookup to come");
+	await store.recordDns("b", now, ["192.0.2.2"], "", true, S);
+	assert.deepEqual(await ask(), [1, [S]], "looked up");
+	run(`UPDATE changes SET computed_at = ${now}`);
+	assert.deepEqual(await ask(), [1, []]);
+	run("UPDATE sources SET usable = usable");
+	assert.deepEqual(await ask(), [1, []], "a source changed");
+	run("INSERT INTO sources (name, title, url, credit, usable, note) " +
+	    "VALUES ('new', 'n', '', '', 1, '')");
+	assert.deepEqual(await ask(), [1, []], "a source added");
+	run("UPDATE revisions SET quarantined = 0");
+	assert.deepEqual(await ask(), [1, []], "out of quarantine");
+	now += 3_599_999;
+	assert.deepEqual(await ask(), [0, []], "within the hour");
+	now++;
+	assert.deepEqual(await ask(), [1, []], "an hour on");
+	/* Filed while it was looking: counted, and not missed. */
+	file(S + 1);
+	done(S + 1);
+	const real = d.d1.prepare;
+	d.d1.prepare = (q: string) => {
+		if (/^UPDATE look/.test(q))
+			file(S + 2);
+		return real.call(d.d1, q);
+	};
+	assert.deepEqual(await ask(), [1, []]);
+	d.d1.prepare = real;
+	assert.deepEqual(await ask(), [1, [S + 2]]);
 });
