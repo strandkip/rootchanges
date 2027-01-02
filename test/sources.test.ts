@@ -90,3 +90,14 @@ test("The sources page gives each source's terms, and whether they allow derived
 	assert.match(t, /\nTerms: Ours to give\. Its terms allow derived datasets: /);
 	assert.match(t, /\nTerms: Not <known>\. Nothing derived from it is offered /);
 });
+
+test("A private source, with no address, is named without a link", () => {
+	const s = sourceStats([{ name: "tuatara", title: "Tuatara", url: "",
+	    credit: "A private archive.", terms: "Unknown.", derived: 0 }],
+	    [h("tuatara", 20140305, 1)]);
+	const p = sourcesPage(s);
+	assert.match(p, /<tr><td>Tuatara<\/td><td>1 zone/);
+	assert.match(p, /<h2>Tuatara<\/h2>\n<p>A private archive\.<\/p>/);
+	assert.doesNotMatch(p, /href=""/);
+	assert.match(sourcesTextPage(s), /\n\| Tuatara \| - \| 1 zone/);
+});

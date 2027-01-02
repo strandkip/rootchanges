@@ -34,7 +34,7 @@ on:
       source:
         description: The source, a name in D1's sources
         type: choice
-        options: [root-zone-history, tldr, tldr-2, saveroot]
+        options: [root-zone-history, tldr, tldr-2, saveroot, tuatara]
       first:
         description: The first serial to take (YYYYMMDDNN)
         default: "0"
@@ -58,6 +58,7 @@ jobs:
       # commit alone; TLDR, TLDR-2 and saveroot through their whole
       # histories.
       - name: Clone the source
+        if: inputs.source != 'tuatara'
         env:
           SOURCE: ${{ inputs.source }}
         run: |
@@ -87,6 +88,67 @@ jobs:
           # shellcheck disable=SC2086
           git clone -q --filter=blob:none $depth --no-checkout "$url" \
             "$RUNNER_TEMP/source"
+      # Tuatara is a placeholder name for a private archive, offered for
+      # one import, whose address and login are secrets, so that its
+      # keeper is not named until they agree to be. Its directory
+      # listing has a folder for each year and a file for each serial;
+      # only the years in the range are fetched, as they are.
+      - name: Fetch Tuatara's files
+        if: inputs.source == 'tuatara'
+        env:
+          BASE: ${{ secrets.TUATARA_URL }}
+          LOGIN: ${{ secrets.TUATARA_USERNAME }}
+          PASSWORD: ${{ secrets.TUATARA_PASSWORD }}
+          FIRST: ${{ inputs.first }}
+          LAST: ${{ inputs.last }}
+        run: |
+          : "${BASE:?TUATARA_URL is not set}"
+          case $BASE in
+            */)
+              ;;
+
+            *)
+              BASE=$BASE/
+              ;;
+
+          esac
+          case $FIRST$LAST in
+            *[!0-9]*)
+              echo "FIRST and LAST are serials" >&2
+              exit 2
+              ;;
+
+          esac
+          umask 077
+          host=${BASE#https://}
+          host=${host%%/*}
+          printf 'machine %s login %s password %s\n' "$host" "$LOGIN" \
+            "$PASSWORD" >"$RUNNER_TEMP/netrc"
+          dir=$RUNNER_TEMP/source
+          mkdir -p "$dir"
+          # Links in an index, one a line.
+          links() {
+            curl -sSf --retry 5 --netrc-file "$RUNNER_TEMP/netrc" "$1" |
+              grep -o 'href="[^"]*"' | sed 's/^href="//; s/"$//'
+          }
+          from=$((FIRST / 1000000))
+          to=$((LAST / 1000000))
+          : >"$RUNNER_TEMP/fetch"
+          for year in $(links "$BASE" | sed -n 's,^\([0-9]\{4\}\)/$,\1,p')
+          do
+            [ "$year" -ge "$from" ] && [ "$year" -le "$to" ] || continue
+            links "$BASE$year/" |
+              grep -E '^root-[0-9]+(\.xz|\.gz)?$' |
+              while read -r f
+              do
+                printf 'url = "%s%s/%s"\noutput = "%s/%s/%s"\n' \
+                  "$BASE" "$year" "$f" "$dir" "$year" "$f"
+              done >>"$RUNNER_TEMP/fetch"
+          done
+          echo "$(($(wc -l <"$RUNNER_TEMP/fetch") / 2)) files to fetch"
+          curl -sSf --retry 5 --parallel --parallel-max 8 --create-dirs \
+            --netrc-file "$RUNNER_TEMP/netrc" -K "$RUNNER_TEMP/fetch"
+          rm -f "$RUNNER_TEMP/netrc" "$RUNNER_TEMP/fetch"
       - name: Import
         env:
           SOURCE: ${{ inputs.source }}

@@ -95,9 +95,11 @@ export interface Coverage {
  * A serial in one form, YYYYMMDDNN, for working with inside rootchanges
  * and never for showing (Joe, 23 December 2026). The root zone's
  * serials have been YYYYMMDDNN since 1999; before that, in 1993 and
- * 1994 at least, they were YYYYMMDD, which becomes YYYYMMDD99. That
+ * 1994 at least, they were YYMMDD (930311; archives name the files
+ * 19930311), which becomes 19YYMMDD99, as YYYYMMDD does YYYYMMDD99. That
  * could be mistaken for a published serial only if the same day had
- * been published in both forms. Only the number of digits is checked,
+ * been published in two forms. YYMMDD is taken for 1980 to 1999 alone.
+ * Only the number of digits is checked,
  * and anything else is null, since serials come from the network and
  * this must not throw; whether it is a real day is dayOf's to say.
  */
@@ -106,13 +108,16 @@ export function normalSerial(serial: number | null): number | null {
 		return null;
 	if (serial >= 1e9 && serial < 1e10)
 		return serial;
+	if (serial >= 800101 && serial < 1e6)
+		return (19000000 + serial) * 100 + 99;
 	return serial >= 1e7 && serial < 1e8 ? serial * 100 + 99 : null;
 }
 
-/* normalSerial in SQL, for a column named serial: NULL if neither form. */
+/* normalSerial in SQL, for a column named serial: NULL if no form. */
 export const NORMAL_SERIAL_SQL = "(CASE WHEN serial >= 1000000000 AND " +
     "serial < 10000000000 THEN serial WHEN serial >= 10000000 AND " +
-    "serial < 100000000 THEN serial * 100 + 99 END)";
+    "serial < 100000000 THEN serial * 100 + 99 WHEN serial >= 800101 " +
+    "AND serial < 1000000 THEN (19000000 + serial) * 100 + 99 END)";
 
 /* A serial's date, YYYYMMDD, unchecked, or null if it is not a date. */
 export function serialDate(serial: number | null): number | null {

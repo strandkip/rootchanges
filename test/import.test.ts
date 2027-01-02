@@ -366,3 +366,92 @@ test("saveroot's history: one copy of each serial's records, from a server not n
 	    "WHERE name = 'saveroot'").get() }, { usable: 1, derived: 0 },
 	    "shown, but nothing derived from it offered");
 });
+
+test("Tuatara's files: compressed or not, dated by serial, server from dig's header",
+    async (t) => {
+	let d;
+	try {
+		d = await database();
+		execFileSync("xz", ["--version"], { stdio: "ignore" });
+	} catch {
+		t.skip("needs node:sqlite (Node.js 22.13 or later) and xz");
+		return;
+	}
+	const top = mkdtempSync(join(tmpdir(), "import-test-"));
+	t.after(() => rmSync(top, { recursive: true, force: true }));
+	const repo = join(top, "files");
+	const put = (p: string, text: string, how: "xz" | "gzip" | null) => {
+		mkdirSync(join(repo, p, ".."), { recursive: true });
+		writeFileSync(join(repo, p), how === null ? text :
+		    execFileSync(how, ["-c"], { input: text }));
+	};
+	/* As the archive has them: a blank line, then dig's header. */
+	const axfr = (server: string, zone: string) =>
+	    `\n; <<>> DiG 9.18.39 <<>> +noidnout @${server} . AXFR\n` +
+	    `; (2 servers found)\n;; global options: +cmd\n${zone}`;
+	put("1993/root-19930311.xz", baseZone(19930311), "xz");
+	put("2009/root-2009010100.xz", baseZone(2009010100), "xz");
+	/* The same serial twice: taken once, the first by name. */
+	put("2009/root-2009010100", baseZone(2009010100), null);
+	put("2023/root-2023060100.gz", axfr("b.root-servers.net",
+	    baseZone(2023060100)), "gzip");
+	put("2026/root-2026010101", axfr("D.Root-Servers.NET.",
+	    baseZone(2026010101)), null);
+	/* Not taken: not a real day, the wrong year, not a zone's name. */
+	put("2009/root-2009023100.xz", baseZone(2009023100), "xz");
+	put("2010/root-2009010200", baseZone(2009010200), null);
+	put("2009/index.html", "<html>", null);
+
+	const out = join(top, "out");
+	const run = (...args: string[]) => spawnSync("sh",
+	    ["tools/import", "-o", out, ...args], { encoding: "utf-8" });
+	let r = run("tuatara", repo, "2009010100");
+	assert.equal(r.status, 0, r.stderr);
+	assert.equal(r.stderr, "import: 3 zones from tuatara\n");
+	r = run("tuatara", repo, "0", "1998123199");
+	assert.equal(r.stderr, "import: 1 zones from tuatara\n");
+	const dir = join(out, "inbox", "tuatara");
+	const sides = Object.fromEntries(readdirSync(dir)
+	    .filter((f) => f.endsWith(".json")).sort()
+	    .map((f) => [f, JSON.parse(readFileSync(join(dir, f), "utf-8"))]));
+	assert.deepEqual(sides, {
+		"root.19930311.json": { source: "Tuatara",
+		    fetchedAt: Date.UTC(1993, 2, 11), dataSource: "unknown",
+		    provenance: "Tuatara, 1993/root-19930311.xz, dated by its serial" },
+		"root.2009010100.json": { source: "Tuatara",
+		    fetchedAt: Date.UTC(2009, 0, 1), dataSource: "unknown",
+		    provenance: "Tuatara, 2009/root-2009010100, dated by its serial" },
+		"root.2023060100.json": {
+		    source: "AXFR from b.root-servers.net, in Tuatara",
+		    fetchedAt: Date.UTC(2023, 5, 1), dataSource: "b.root-servers.net",
+		    provenance: "Tuatara, 2023/root-2023060100.gz, dated by its serial" },
+		"root.2026010101.json": {
+		    source: "AXFR from d.root-servers.net, in Tuatara",
+		    fetchedAt: Date.UTC(2026, 0, 1, 1), dataSource: "d.root-servers.net",
+		    provenance: "Tuatara, 2026/root-2026010101, dated by its serial" },
+	});
+	/* The bytes as received, whatever they were compressed with. */
+	assert.equal(execFileSync("gzip", ["-dc",
+	    join(dir, "root.2023060100.zone.gz")], { encoding: "utf-8" }),
+	    axfr("b.root-servers.net", baseZone(2023060100)));
+	for (const s of JSON.stringify(sides).match(/[A-Za-z.-]+\.(com|net)\b/g)
+	    ?? [])
+		assert.match(s, /root-servers\.net$/, "no address but the servers'");
+
+	const bucket = new MemoryBucket();
+	for (const f of readdirSync(dir))
+		await bucket.put(`inbox/tuatara/${f}`,
+		    new Uint8Array(readFileSync(join(dir, f))));
+	const store = new CloudStore(d.d1, bucket as any);
+	assert.equal(await fileInbox(store, NOW), 4);
+	assert.deepEqual(d.db.prepare("SELECT serial, data_source AS ds FROM " +
+	    "revisions WHERE origin = 'tuatara' ORDER BY serial").all()
+	    .map((x: any) => `${x.serial} ${x.ds}`), ["19930311 unknown",
+	    "2009010100 unknown", "2023060100 b.root-servers.net",
+	    "2026010101 d.root-servers.net"]);
+	assert.deepEqual(d.db.prepare("SELECT text FROM problems").all(), []);
+	assert.deepEqual({ ...d.db.prepare("SELECT usable, derived, url FROM " +
+	    "sources WHERE name = 'tuatara'").get() },
+	    { usable: 1, derived: 0, url: "" },
+	    "shown, with no address, nothing derived from it offered");
+});

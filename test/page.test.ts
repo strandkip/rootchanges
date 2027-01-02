@@ -54,7 +54,11 @@ test("Revisions are kept by year and serial", () => {
 	assert.equal(objectKey(rev(42, "zone"), true, false),
 	    "zones/other/42.zone.gz");
 	assert.equal(objectKey(rev(19930311, "zone"), true, false),
-	    "zones/1993/19930311.zone.gz", "YYYYMMDD, as in 1993");
+	    "zones/1993/19930311.zone.gz", "YYYYMMDD");
+	assert.equal(objectKey(rev(930311, "zone"), true, false),
+	    "zones/1993/930311.zone.gz", "YYMMDD, as in 1993");
+	assert.equal(objectKey(rev(700101, "zone"), true, false),
+	    "zones/other/700101.zone.gz");
 	assert.equal(objectKey(rev(199303111, "zone"), true, false),
 	    "zones/other/199303111.zone.gz");
 });
