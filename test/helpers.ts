@@ -296,14 +296,20 @@ export async function database(upTo = Infinity): Promise<any> {
 	const statement = (sql: string, args: unknown[]): any => ({
 		bind: (...a: unknown[]) => statement(sql, a),
 		all: async () => ({ results: db.prepare(sql).all(...args as []) }),
-		first: async () => db.prepare(sql).get(...args as []) ?? null,
+		first: async (column?: string) => {
+			const row = db.prepare(sql).get(...args as []) as any;
+			return row === undefined ? null : column === undefined ? row :
+			    row[column];
+		},
 		run: async () => db.prepare(sql).run(...args as []),
 	});
 	return { db, migrate, d1: {
 		prepare: (sql: string) => statement(sql, []),
 		batch: async (l: any[]) => {
+			const done = [];
 			for (const st of l)
-				await st.run();
+				done.push(await st.all());
+			return done;
 		},
 	} };
 }

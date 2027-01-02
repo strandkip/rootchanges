@@ -1056,3 +1056,67 @@ test("A copy whose names both hold other bytes is not filed", async (t) => {
 	assert.equal(bucket.objects.get("zones/2016/2016072601.zone.gz")!
 	    .customMetadata!.sha256, "1".repeat(64));
 });
+
+/*
+ * D1 charges for each row read, so what runs every minute, for every
+ * zone filed or for every page a robot fetches must use an index, not
+ * read every revision held. In December 2026 these read billions of rows
+ * a day.
+ */
+test("What runs often does not read the whole archive", async (t) => {
+	let d: any;
+	try {
+		d = await database();
+	} catch {
+		t.skip("node:sqlite needs Node.js 22.13 or later");
+		return;
+	}
+	const scans: string[] = [];
+	const watched = (st: any, sql: string): any => ({
+		bind: (...a: unknown[]) => watched(st.bind(...a), sql),
+		all: () => st.all(), run: () => st.run(),
+		first: (c?: string) => st.first(c),
+	});
+	const d1 = { batch: d.d1.batch, prepare: (sql: string) => {
+		const plan = d.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as
+		    { detail: string }[];
+		/* An ordered scan that stops at its first row is no scan. */
+		if (!/ORDER BY .*LIMIT/.test(sql))
+			scans.push(...plan.filter((p) =>
+			    /^SCAN (r|revisions|compliance|changes)\b/.test(p.detail))
+			    .map((p) => `${p.detail}: ${sql}`));
+		return watched(d.d1.prepare(sql), sql);
+	} };
+	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
+	    "kind, source, fetched_at, size, verified, detail, zonemd, anchor, " +
+	    "provenance, object, quarantined, content) VALUES (?, ?, 'zone', " +
+	    "'s', 0, 1, 1, '', NULL, NULL, 'p', ?, ?, 'c')");
+	for (const s of [2026121900, 2026121901, 2026122000, 2026122100])
+		add.run(s, "a", `zones/2026/${s}.zone.gz`, 0);
+	add.run(2026122001, "a", "quarantine/2026122001-a.zone.gz", 1);
+	const store = new CloudStore(d1 as any, {} as any);
+	assert.equal((await store.before(2026122100))?.serial, 2026122000,
+	    "passing over one in quarantine");
+	assert.equal(await store.before(2026121900), null);
+	assert.equal((await store.unrecordedNewest())?.serial, 2026122100);
+	d.db.prepare("INSERT INTO ns_recorded (serial, at) VALUES " +
+	    "(2026122100, 0)").run();
+	assert.equal(await store.unrecordedNewest(), null);
+	await store.rederiveAfter(2026121900);
+	await store.rederiveAfter(2026122100);
+	await store.changes(2026121900);
+	await store.changesFor([2026121900, 2026121901]);
+	await store.copies(2026121900);
+	await store.neighbours(2026121900);
+	await store.tldLines("nl", 10);
+	assert.equal((await store.byObject("zones/2026/2026121900.zone.gz"))
+	    ?.serial, 2026121900);
+	await store.uncanonical(10);
+	await store.ungraded(10);
+	assert.deepEqual(scans, []);
+	const plan = (sql: string) => (d.db.prepare(`EXPLAIN QUERY PLAN ${sql}`)
+	    .all() as { detail: string }[]).map((p) => p.detail).join("; ");
+	assert.match(plan("SELECT serial, sha256, kind, object FROM revisions " +
+	    "WHERE content IS NULL ORDER BY serial, fetched_at LIMIT 10"),
+	    /revisions_uncanonical/);
+});
