@@ -177,8 +177,9 @@ reference: never work in it). Get the DNS exactly right.
   for each zone filed or for each page a robot can ask for looks up its
   serials by index: `EXISTS (SELECT 1 FROM shown WHERE serial = ...)`,
   never `serial IN (SELECT serial FROM shown)`, and never `min()`,
-  `max()` or a join over all of `preferred`. A test holds the queries
-  to that (January 2027).
+  `max()` or a join over all of `preferred`. A test reads the plans of
+  these queries; `pending()` alone may scan, each table once (January
+  2027).
 - Public queries read the `shown` view, never `revisions`, and the
   tables worked out from revisions (`changes`, `tld_changes`, `stats`)
   only for serials in it: a source's revisions are shown only once

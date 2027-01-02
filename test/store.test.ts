@@ -1080,11 +1080,11 @@ test("What runs often does not read the whole archive", async (t) => {
 	const d1 = { batch: d.d1.batch, prepare: (sql: string) => {
 		const plan = d.db.prepare(`EXPLAIN QUERY PLAN ${sql}`).all() as
 		    { detail: string }[];
-		/* An ordered scan that stops at its first row is no scan. */
-		if (!/ORDER BY .*LIMIT/.test(sql))
-			scans.push(...plan.filter((p) =>
-			    /^SCAN (r|revisions|compliance|changes)\b/.test(p.detail))
-			    .map((p) => `${p.detail}: ${sql}`));
+		/* All of the partial index is only what has no canonical form. */
+		scans.push(...plan.filter((p) =>
+		    /^SCAN (r|c|revisions|compliance|changes)\b/.test(p.detail) &&
+		    !/INDEX revisions_uncanonical/.test(p.detail))
+		    .map((p) => `${p.detail}: ${sql}`));
 		return watched(d.d1.prepare(sql), sql);
 	} };
 	const add = d.db.prepare("INSERT INTO revisions (serial, sha256, " +
@@ -1111,9 +1111,17 @@ test("What runs often does not read the whole archive", async (t) => {
 	await store.tldLines("nl", 10);
 	assert.equal((await store.byObject("zones/2026/2026121900.zone.gz"))
 	    ?.serial, 2026121900);
+	assert.equal((await store.byObject("quarantine/2026122001-a.zone.gz"))
+	    ?.serial, 2026122001, "a hash in its name, after the serial");
 	await store.uncanonical(10);
 	await store.ungraded(10);
 	assert.deepEqual(scans, []);
+	/*
+	 * pending() does read the revisions and the changes, once each, to
+	 * find what is missing; what it must not do is sort every copy.
+	 */
+	await store.pending(10);
+	assert.equal(scans.length, 2);
 	const plan = (sql: string) => (d.db.prepare(`EXPLAIN QUERY PLAN ${sql}`)
 	    .all() as { detail: string }[]).map((p) => p.detail).join("; ");
 	assert.match(plan("SELECT serial, sha256, kind, object FROM revisions " +
